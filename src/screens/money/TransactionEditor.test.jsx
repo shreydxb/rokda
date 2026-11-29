@@ -251,6 +251,29 @@ describe('Category picker: a group with subcategories needs one of them', () => 
   });
 });
 
+describe('Category picker: a savings group pre-filled from a commitment', () => {
+  it('says to choose where it was spent, rather than asking for a subcategory it does not offer', async () => {
+    const withSavings = [
+      ...CATEGORIES,
+      { id: 'save', name: 'Savings & Investments', kind: 'expense', parent_id: null, is_savings: true },
+      { id: 'annual', name: 'Annual Bills', kind: 'expense', parent_id: 'save', is_savings: true },
+    ];
+    renderScreen(
+      <TransactionEditor tx={null} initial={{ category_id: 'save' }} householdId="hh" accounts={ACCOUNTS} categories={withSavings} members={[]} allTransactions={[]} onClose={() => {}} onSaved={async () => {}} />,
+    );
+    const fieldgrids = document.querySelectorAll('.te-fieldgrid');
+    fireEvent.change(document.querySelector('.te-hero-input'), { target: { value: '250' } });
+    fireEvent.change(fieldgrids[0].querySelectorAll('select')[0], { target: { value: 'acc-1' } });
+    await act(async () => {
+      fireEvent.submit(document.querySelector('form'));
+    });
+    expect(calls.inserts).toHaveLength(0);
+    expect(screen.getByText(/Savings & Investments holds money set aside, not spent/)).toBeTruthy();
+    expect(screen.queryByText(/Choose a subcategory/)).toBeNull();
+    cleanup();
+  });
+});
+
 describe('Category picker: savings categories are not somewhere spending goes', () => {
   it('leaves a savings category out of the list', () => {
     const withSavings = [...CATEGORIES, { id: 'save', name: 'Savings & Investments', kind: 'expense', parent_id: null, is_savings: true }];

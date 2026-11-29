@@ -171,6 +171,11 @@ rather than spent (a household's "Savings & Investments", say).
   losing it.
 - Transaction arithmetic is unchanged: spend and income are still decided by
   `transactionKind.js` alone, in the app and the bot alike.
+- **The editor says so, rather than asking for a subcategory it will not
+  offer.** A new record pre-filled from a recurring commitment filed under a
+  savings group used to answer "Choose a subcategory of ..." while the picker
+  hid every subcategory, all of them savings too. It now says the category
+  holds money set aside, and to choose where the money was spent.
 
 ## Goals: today's cost, their own inflation, and funding in priority order
 
