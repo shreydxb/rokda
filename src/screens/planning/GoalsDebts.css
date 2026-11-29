@@ -170,7 +170,9 @@
 }
 
 /* Fixed columns, as the prototype's, so the goal cards line up with one
-   another. Each is as wide as its content needs and the name column takes
+   another. Each is as wide as its content needs, its header included with
+   room for a wider fallback font ("Needs a month" spilt out of a 110px
+   column and pushed off its numbers), and the name column takes
    the rest; the minimum only stops a narrow window squeezing the name to a
    sliver, and fits a 1280px window (a laptop at 150%) without scrolling. */
 .gd-goal-table,
@@ -179,7 +181,7 @@
   width: 100%;
 }
 .gd-goal-table {
-  min-width: 860px;
+  min-width: 890px;
 }
 .gd-debt-cols {
   min-width: 780px;
@@ -201,10 +203,10 @@
   width: 170px;
 }
 .gd-goal-table th:nth-child(5) {
-  width: 110px;
+  width: 124px;
 }
 .gd-goal-table th:nth-child(6) {
-  width: 72px;
+  width: 86px;
 }
 .gd-goal-table th:nth-child(7) {
   width: 126px;

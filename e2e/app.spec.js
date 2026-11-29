@@ -411,17 +411,15 @@ test('goals and debts: the tables fit at 1280px and number headers line up', asy
     const table = wrap.querySelector('table');
     const row = table.querySelector('tbody tr');
     const right = (el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().right; };
-    // A header ending in an (i) button is measured to the button, whose box
-    // depends on the font the machine renders with; plain headers line up
-    // exactly. A misaligned header sat a whole column's width away.
-    const offsets = [...table.querySelectorAll('thead th')].map((th, i) => (th.classList.contains('gd-num') && row?.children[i] ? { off: Math.abs(right(th) - right(row.children[i])), icon: !!th.querySelector('button') } : null)).filter(Boolean);
-    return { overflow: wrap.scrollWidth - wrap.clientWidth, plain: Math.max(0, ...offsets.filter((o) => !o.icon).map((o) => o.off)), icon: Math.max(0, ...offsets.filter((o) => o.icon).map((o) => o.off)) };
+    // A header wider than its column spills out to the right and stops
+    // lining up, so this also catches a column too narrow for its header.
+    const offsets = [...table.querySelectorAll('thead th')].map((th, i) => (th.classList.contains('gd-num') && row?.children[i] ? Math.abs(right(th) - right(row.children[i])) : 0));
+    return { overflow: wrap.scrollWidth - wrap.clientWidth, worst: Math.max(...offsets) };
   }));
   expect(tables.length).toBeGreaterThan(0);
   for (const t of tables) {
     expect(t.overflow, 'the table fits its card').toBeLessThanOrEqual(0);
-    expect(t.plain, 'a number header sits over its numbers').toBeLessThan(2);
-    expect(t.icon, 'a header with an (i) sits over its numbers').toBeLessThan(8);
+    expect(t.worst, 'a number header sits over its numbers').toBeLessThan(1);
   }
 });
 
