@@ -5008,10 +5008,42 @@ long name, so the initial and the name no longer lined up.
 
 - **The avatar and the name are one line.** The cell no longer wraps; a long
   name wraps inside its own block, next to the avatar, which is centred on it.
-- **The name column keeps room.** The fixed-width tables have a minimum width,
-  so a narrow window scrolls the card sideways instead of squeezing the name.
+- **The name column keeps room, and a laptop needs no scrollbar.** Each fixed
+  column is as wide as its content needs (the longest status, "Beyond the
+  plan", sets the last), and the name column takes the rest. The tables'
+  minimum width fits a 1280px window, a 1920px screen at 150%, without a
+  scrollbar; only a narrower window scrolls the card rather than squeezing the
+  name. A first version set the minimum at 1,000px and put a scrollbar under
+  every goal card at that width.
+- **A number's header sits over its numbers.** Target, Saved, Needs a month,
+  Pace, Owed, Rate and Minimum are right-aligned like their cells; the table's
+  own left-aligned headers had won over the column's alignment.
 - **A debt's flags sit under its name.** "Not in net worth" and "Link account"
   were siblings of the avatar and wrapped on their own; they are now part of
   the name block.
 - Every other avatar-and-name cell in the app was checked in a browser at
   1008px wide and none wraps.
+
+## A debt's payments are the records filed under its category
+
+A loan's instalments are recorded as ordinary expenses under the category the
+household keeps for them (Car EMI, say), so nothing tied a debt to what was
+paid on it, and its drawer could not say how much had gone in.
+
+- **One setting ties them:** `debts.payment_category_id`, chosen on the
+  debt's details as "Payments filed under". The Payments tab lists the money
+  that went out under it: a whole record filed there, or a split record's
+  line filed there. Money coming back in under it is not a payment.
+- **A category, not a link per payment.** Every instalment is already filed
+  under it, by hand, the bot or a statement, so nothing more has to be done
+  for each one, and a payment recorded later shows at once.
+- **Honest about how far back it goes.** The tab says where Rokda's record
+  starts: a loan paid for months before the household started recording is
+  not read as paid only since then. The bank's own balance stays the debt's
+  balance; the payments are not subtracted from it.
+- **In the drawer, not a row that expands.** The drawer already opens from
+  the row, and a table that grows under one debt would push the others down.
+- Payments are not transfers into the loan's account: an instalment is part
+  interest, which is spending, and the household records the whole of it as
+  the expense it budgets for.
+

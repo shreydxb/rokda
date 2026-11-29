@@ -113,7 +113,7 @@ export default function Planning() {
           open (the revamp, phase 6b), as Wealth draws an account or a
           holding. */}
       {!loading && <GoalDrawer household={household} members={members} accounts={inputs.accounts} holdings={inputs.holdings} data={planning} />}
-      {!loading && <DebtDrawer household={household} members={members} accounts={inputs.accounts} data={planning} onAccountsChanged={inputs.reload} />}
+      {!loading && <DebtDrawer household={household} members={members} accounts={inputs.accounts} categories={inputs.categories} transactions={inputs.transactions} data={planning} onAccountsChanged={inputs.reload} />}
       </ToolsSlot>
     </div>
   );

@@ -503,7 +503,13 @@ went: Overview's Plan strip and To do say what it said.
     extra is the household's.
   - **A debt** opens through its address (`/planning?debt={id}`) in the
     kit's drawer: the balance, the account that carries it (or Create a
-    loan account), name, note, rate, minimum, original amount and owner.
+    loan account), name, note, rate, minimum, original amount, owner and the
+    category its payments are filed under. Its **Payments** tab
+    (`&view=payments`) lists every payment filed under that category (a
+    split record's line included), newest first, with the date, the account
+    it came from and the amount; above them, what has been paid so far, how
+    many payments, the last one, and where Rokda's record starts; and a link
+    to them in Activity. Until a category is chosen it asks for one.
 - **Notes**: the household plan in words, private to the household. The
   list of notes sits beside the chosen one, due checks first, then yearly
   notes, then the rest; the chosen note is in the address

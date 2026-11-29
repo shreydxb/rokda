@@ -1064,6 +1064,32 @@ begin
   raise notice 'debt accounts ok: one loan or card account per debt, in its own household';
 end $$;
 
+-- Debt payment categories: a debt's payments are filed under one of its own
+-- household's categories, and deleting the category leaves the debt with none.
+do $$
+declare
+  kept uuid;
+begin
+  insert into categories (id, household_id, name, kind)
+  values ('cdcdcdcd-0000-0000-0000-0000000000c1', '11111111-1111-1111-1111-111111111111', 'Car EMI', 'expense');
+  insert into debts (id, household_id, name, balance, apr_pct, minimum_payment, payment_category_id)
+  values ('cdcdcdcd-0000-0000-0000-0000000000d1', '11111111-1111-1111-1111-111111111111', 'Car loan', 40000, 3.5, 2193, 'cdcdcdcd-0000-0000-0000-0000000000c1');
+  begin
+    update debts set payment_category_id = '99999999-9999-9999-9999-99999999000c' where id = 'cdcdcdcd-0000-0000-0000-0000000000d1';
+    raise exception 'debt payment categories FAILED: another household''s category was accepted';
+  exception when foreign_key_violation then null;
+  end;
+  delete from categories where id = 'cdcdcdcd-0000-0000-0000-0000000000c1';
+  select payment_category_id into kept from debts where id = 'cdcdcdcd-0000-0000-0000-0000000000d1';
+  if (kept is not null) is not false then
+    raise exception 'debt payment categories FAILED: the debt kept a deleted category';
+  end if;
+  if (not exists (select 1 from debts where id = 'cdcdcdcd-0000-0000-0000-0000000000d1')) is not false then
+    raise exception 'debt payment categories FAILED: deleting the category deleted the debt';
+  end if;
+  raise notice 'debt payment categories ok: the household''s own, cleared when the category goes';
+end $$;
+
 -- A holding's cost is its units at their average price, in its own currency,
 -- converted the way its value is: AED as is, USD at the peg, INR at the
 -- household's current rate. No rate, no AED cost. Without units, the cost is
