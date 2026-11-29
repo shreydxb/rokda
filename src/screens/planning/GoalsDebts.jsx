@@ -498,17 +498,17 @@ function DebtsHalf({ household, members, accounts, data, sources, onRetry, scope
                             {d.name}
                           </button>
                           {d.note && <div className="gd-sub">{d.note}</div>}
+                          {!d.inNetWorth && (
+                            <div className="gd-flags">
+                              <Chip tone="warn" title={d.account ? 'Its account has no value, so net worth leaves it out.' : 'No account carries it, so net worth leaves it out.'}>
+                                Not in net worth
+                              </Chip>
+                              <button type="button" className="ds-link ds-link-accent" onClick={() => onOpen(d.id)}>
+                                Link account
+                              </button>
+                            </div>
+                          )}
                         </div>
-                        {!d.inNetWorth && (
-                          <>
-                            <Chip tone="warn" title={d.account ? 'Its account has no value, so net worth leaves it out.' : 'No account carries it, so net worth leaves it out.'}>
-                              Not in net worth
-                            </Chip>
-                            <button type="button" className="ds-link ds-link-accent" onClick={() => onOpen(d.id)}>
-                              Link account
-                            </button>
-                          </>
-                        )}
                       </div>
                     </td>
                     <td className={`gd-num${Number(d.balance) > 0 ? ' ds-neg' : ''}`}>{d.inCredit ? 'In credit' : Number(d.balance) > 0 ? `−${fmt(d.balance)}` : '0'}</td>
