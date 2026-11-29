@@ -461,6 +461,29 @@ test('a drawer tab starts at its top after scrolling down another', async ({ pag
   expect(await body.evaluate((b) => b.scrollTop), 'Payments starts at its top').toBe(0);
 });
 
+// Activity's calendar opens a day's records in a dialog in the middle of the
+// screen, rather than beneath the calendar where they had to be scrolled to;
+// Escape closes it and gives focus back to the day.
+test("the calendar opens a day's records in a dialog in the middle", async ({ page }, testInfo) => {
+  await stubSupabase(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await gotoReady(page, '/money?view=calendar');
+  const day = page.locator('button.cal-cell:not([data-none])').first();
+  await day.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.evaluate((d) => Promise.all(d.getAnimations({ subtree: true }).map((a) => a.finished)));
+  const box = await dialog.boundingBox();
+  expect(Math.abs(box.x + box.width / 2 - 640), 'centred across').toBeLessThan(2);
+  expect(box.y, 'below the top').toBeGreaterThan(0);
+  expect(box.y + box.height, 'inside the window').toBeLessThanOrEqual(720);
+  await expect(dialog.locator('.om-tx-row').first()).toBeVisible();
+  await dialog.screenshot({ path: testInfo.outputPath('calendar-day.png') });
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(day).toBeFocused();
+});
+
 // An editor drawer is a modal in fact: it takes focus, Tab stays inside it,
 // and closing it gives focus back to what opened it (lib/useDrawerFocus.js).
 test('a drawer holds keyboard focus and gives it back', async ({ page }) => {

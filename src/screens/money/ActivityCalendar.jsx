@@ -1,16 +1,27 @@
 import { useMemo, useState } from 'react';
 import { formatMoney } from '../../lib/money';
 import { dayKeyOf, dayTotals } from '../../lib/activity';
-import { Card } from '../../design-system/kit';
+import { Card, Modal } from '../../design-system/kit';
 import { parseDay } from '../../lib/day';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
+// The day's figures in a line, as its cell shows them.
+function daySummary(bucket) {
+  const parts = [`${bucket.items.length} transaction${bucket.items.length === 1 ? '' : 's'}`];
+  if (bucket.spend > 0.005) parts.push(`spent ${formatMoney(bucket.spend)}`);
+  if (bucket.spend < -0.005) parts.push(`${formatMoney(bucket.spend)} back`);
+  if (bucket.income > 0) parts.push(`income ${formatMoney(bucket.income)}`);
+  return parts.join(' · ');
+}
+
 // Each day shows what the list's totals would say for that day alone: the
 // selected person's share, net of refunds (dayTotals). A day whose refunds
 // outweigh its purchases shows the money back, not income. The month is the
-// header stepper's (the revamp, phase 4); a day chosen lists its records
-// beneath the calendar, as a table like the list's.
+// header stepper's (the revamp, phase 4). A day chosen opens its records in a
+// dialog in the middle of the screen, as a table like the list's, rather than
+// beneath the calendar where they had to be scrolled to. renderDay is given
+// the dialog's close, so opening a record closes it first.
 export default function ActivityCalendar({ rows, scopeMemberId = null, month, amountOf, renderDay }) {
   const [selectedKey, setSelectedKey] = useState(null);
   const byDay = useMemo(() => dayTotals(rows, scopeMemberId, amountOf), [rows, scopeMemberId, amountOf]);
@@ -59,7 +70,16 @@ export default function ActivityCalendar({ rows, scopeMemberId = null, month, am
           </div>
         </div>
       </Card>
-      {selectedKey && selected && renderDay(parseDay(selectedKey), selected.items)}
+      {selectedKey && selected && (
+        <Modal
+          title={parseDay(selectedKey).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+          sub={daySummary(selected)}
+          wide
+          onClose={() => setSelectedKey(null)}
+        >
+          {renderDay(parseDay(selectedKey), selected.items, () => setSelectedKey(null))}
+        </Modal>
+      )}
     </>
   );
 }

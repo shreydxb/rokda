@@ -5051,3 +5051,21 @@ paid on it, and its drawer could not say how much had gone in.
   interest, which is spending, and the household records the whole of it as
   the expense it budgets for.
 
+## A calendar day opens in a dialog, not beneath the calendar
+
+A day chosen on Activity's calendar listed its records under the whole month,
+so they had to be scrolled to and scrolled back from.
+
+- **A dialog in the middle of the screen** (the kit's Modal): the day, how
+  many records and what was spent and earned that day, then every record of
+  the day, the dialog scrolling on its own rather than offering Show more.
+  It closes with ×, Escape or a click on the dimmed page.
+- **Not a side drawer.** The drawer is where a record is edited; a day is
+  read and closed, and a dialog over the calendar keeps the month in view
+  around it.
+- **Opening a record closes the day.** The transaction editor is a modal of
+  its own, and two modals cannot both hold focus, so the day's dialog closes
+  as the editor opens.
+- **The kit's Modal** holds focus, makes the page behind inert and gives
+  focus back to what opened it, as the drawer does.
+

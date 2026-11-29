@@ -254,12 +254,20 @@ export default function Activity({ household, members, me, data, loading }) {
           scopeMemberId={scopeMemberId}
           month={period.month}
           amountOf={amountOf}
-          renderDay={(day, items) => (
+          renderDay={(day, items, close) => (
             <ActivityTable
               {...table}
               title={`${day.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }).replace('Sept', 'Sep')} · ${items.length} transaction${items.length === 1 ? '' : 's'}`}
               showTotals={false}
               rows={sortRows(items, sort)}
+              // A day's records all show: the dialog scrolls, not a Show more.
+              visibleCount={items.length}
+              // The editor is a modal of its own, so the day's dialog closes
+              // before it opens.
+              onOpen={(t) => {
+                close();
+                table.onOpen(t);
+              }}
             />
           )}
         />
