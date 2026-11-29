@@ -312,6 +312,13 @@ export function Drawer({ kicker, title, dirty = false, tabs, tab, onTab, footer,
     tabRefs.current[next]?.focus();
   };
   const tabId = (id) => `${tabsId}-${id}`;
+  // Each tab starts at its top. The body is one scroller shared by the tabs,
+  // so a tab chosen after scrolling down another opened part way down its
+  // own list (a debt's Payments after its long Details).
+  const bodyRef = useRef(null);
+  useEffect(() => {
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+  }, [tab]);
   return (
     <div className="ds-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
       <div className={`ds-drawer${wide ? ' ds-drawer-wide' : ''}`} ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId} onKeyDown={onKeyDown}>
@@ -353,7 +360,7 @@ export function Drawer({ kicker, title, dirty = false, tabs, tab, onTab, footer,
             ))}
           </div>
         )}
-        <div className="ds-drawer-body" role={tabs ? 'tabpanel' : undefined} aria-labelledby={tabs ? tabId(tab) : undefined}>
+        <div ref={bodyRef} className="ds-drawer-body" role={tabs ? 'tabpanel' : undefined} aria-labelledby={tabs ? tabId(tab) : undefined}>
           {children}
         </div>
         {footer && <div className="ds-drawer-foot">{footer}</div>}

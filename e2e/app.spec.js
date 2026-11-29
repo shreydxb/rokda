@@ -441,6 +441,26 @@ test('a debt lists its payments on its Payments tab', async ({ page }, testInfo)
   await drawer.screenshot({ path: testInfo.outputPath('debt-payments.png') });
 });
 
+// A tab chosen after scrolling down another starts at its own top: a debt's
+// Payments, opened from the bottom of its long Details, opened part way down
+// its list of payments.
+test('a drawer tab starts at its top after scrolling down another', async ({ page }) => {
+  const debt = { ...data.debts[0], payment_category_id: ids.C_GROCERIES };
+  const paid = Array.from({ length: 12 }, (_, i) => ({ ...data.transactions[0], id: `eeeeeeee-0000-4000-8000-0000000000${String(i).padStart(2, '0')}`, amount: -2193, category_id: ids.C_GROCERIES, is_split: false, transaction_splits: [], occurred_at: `2026-${String((i % 11) + 1).padStart(2, '0')}-03` }));
+  await stubSupabase(page, { tables: { debts: [debt], transactions: [...data.transactions, ...paid] } });
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await gotoReady(page, `/planning?tab=goals&debt=${debt.id}`);
+  const body = page.locator('.ds-drawer-body');
+  await body.evaluate((b) => {
+    b.scrollTop = b.scrollHeight;
+  });
+  expect(await body.evaluate((b) => b.scrollTop), 'Details scrolls').toBeGreaterThan(0);
+  await page.getByRole('tab', { name: 'Payments' }).click();
+  await expect(page.getByText('Paid so far')).toBeVisible();
+  expect(await body.evaluate((b) => b.scrollHeight > b.clientHeight), 'the payments are long enough to scroll').toBe(true);
+  expect(await body.evaluate((b) => b.scrollTop), 'Payments starts at its top').toBe(0);
+});
+
 // An editor drawer is a modal in fact: it takes focus, Tab stays inside it,
 // and closing it gives focus back to what opened it (lib/useDrawerFocus.js).
 test('a drawer holds keyboard focus and gives it back', async ({ page }) => {
