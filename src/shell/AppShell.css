@@ -384,3 +384,12 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* A dialog in the middle (the kit's Modal) sits in the middle of the page
+   beside the sidebar, not of the whole window, so it never covers the menu;
+   below 900px the sidebar is a bar on top and the dialog uses the width. */
+@container (min-width: 901px) {
+  .ds-scrim-centre {
+    padding-left: calc(240px + 16px);
+  }
+}

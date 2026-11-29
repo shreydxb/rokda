@@ -474,7 +474,9 @@ test("the calendar opens a day's records in a dialog in the middle", async ({ pa
   await expect(dialog).toBeVisible();
   await dialog.evaluate((d) => Promise.all(d.getAnimations({ subtree: true }).map((a) => a.finished)));
   const box = await dialog.boundingBox();
-  expect(Math.abs(box.x + box.width / 2 - 640), 'centred across').toBeLessThan(2);
+  // In the middle of the page beside the 240px sidebar, clear of the menu.
+  expect(box.x, 'clear of the sidebar').toBeGreaterThan(240);
+  expect(Math.abs(box.x + box.width / 2 - (240 + 16 + 1280 - 16) / 2), 'centred beside the sidebar').toBeLessThan(2);
   expect(box.y, 'below the top').toBeGreaterThan(0);
   expect(box.y + box.height, 'inside the window').toBeLessThanOrEqual(720);
   await expect(dialog.locator('.om-tx-row').first()).toBeVisible();
