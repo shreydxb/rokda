@@ -4,10 +4,12 @@ import DiscardPrompt from '../DiscardPrompt';
 import { Drawer, WarningRow } from '../../design-system/kit';
 import { supabase } from '../../lib/supabaseClient';
 import { amountOwed, isArchived } from '../../lib/accounts';
+import { fileableCategories } from '../../lib/fileableCategories';
 import { accountOwner } from '../../lib/debt';
 import { formatMoney } from '../../lib/money';
 import '../money/TransactionEditor.css';
 import OwnerPicker from '../OwnerPicker';
+import DebtPayments from './DebtPayments';
 import './PlanningDrawers.css';
 
 // Where a debt's balance lives: a loan or card account, so net worth counts it.
@@ -16,6 +18,10 @@ const NEW = 'new';
 
 const blank = (v) => String(v).trim() === '';
 const FIELDS = ['balance', 'name', 'apr', 'minimum'];
+const TABS = [
+  { id: 'details', label: 'Details' },
+  { id: 'payments', label: 'Payments' },
+];
 
 function initialForm(debt, linked) {
   if (debt) {
@@ -28,14 +34,17 @@ function initialForm(debt, linked) {
       apr_pct: String(debt.apr_pct ?? ''),
       minimum_payment: String(debt.minimum_payment ?? ''),
       owner: debt.is_shared ? 'shared' : (debt.owner_member_id ?? ''),
+      payment_category: debt.payment_category_id ?? '',
     };
   }
-  return { name: '', note: '', account: NEW, balance: '', original_amount: '', apr_pct: '', minimum_payment: '', owner: 'shared' };
+  return { name: '', note: '', account: NEW, balance: '', original_amount: '', apr_pct: '', minimum_payment: '', owner: 'shared', payment_category: '' };
 }
 
 // The revamp, phase 6b (design/prototype open-debt): the kit's drawer, with
-// a warning while a debt is in no account, so not in net worth.
-export default function DebtEditor({ debt, householdId, members, accounts = [], debts = [], onClose, onSaved }) {
+// a warning while a debt is in no account, so not in net worth. A saved debt
+// has a Payments tab beside its details: what was paid on it, from the
+// records filed under its payment category (DebtPayments.jsx).
+export default function DebtEditor({ debt, householdId, members, accounts = [], debts = [], categories = [], transactions = [], tab = 'details', onTab, onClose, onSaved }) {
   // Open loan and card accounts no other debt already plans for: one plan per loan.
   const takenByOthers = new Set(debts.filter((d) => d.account_id && d.id !== debt?.id).map((d) => d.account_id));
   const liabilityAccounts = accounts.filter((a) => (a.type === 'loan' || a.type === 'credit_card') && !takenByOthers.has(a.id) && (!isArchived(a) || a.id === debt?.account_id));
@@ -69,6 +78,10 @@ export default function DebtEditor({ debt, householdId, members, accounts = [], 
   });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  // A new debt has only its details; Payments comes once it is saved.
+  const shownTab = debt && tab === 'payments' ? 'payments' : 'details';
+  // Expense categories a record can be filed under, and the one already chosen.
+  const paymentCategories = fileableCategories(categories, 'expense', debt?.payment_category_id ?? null);
   const [triedSave, setTriedSave] = useState(false);
   const uid = useId();
 
@@ -176,6 +189,7 @@ export default function DebtEditor({ debt, householdId, members, accounts = [], 
       // A linked debt belongs to whoever its account does.
       ...(linked ? accountOwner(linked) : { is_shared: form.owner === 'shared', owner_member_id: form.owner === 'shared' ? null : form.owner }),
       account_id: accountId,
+      payment_category_id: form.payment_category || null,
     };
 
     const query = debt ? supabase.from('debts').update(payload).eq('id', debt.id) : supabase.from('debts').insert(payload);
@@ -230,7 +244,23 @@ export default function DebtEditor({ debt, householdId, members, accounts = [], 
   );
 
   return (
-    <Drawer kicker={debt ? 'Edit debt' : 'New debt'} title={debt ? debt.name : 'Add a debt'} dirty={dirty} onClose={requestClose} onEscape={escapeKey} footer={footer}>
+    <Drawer
+      kicker={debt ? 'Edit debt' : 'New debt'}
+      title={debt ? debt.name : 'Add a debt'}
+      dirty={dirty}
+      tabs={debt ? TABS : undefined}
+      tab={shownTab}
+      onTab={onTab}
+      onClose={requestClose}
+      onEscape={escapeKey}
+      footer={footer}
+    >
+      {debt && shownTab === 'payments' && (
+        <DebtPayments debt={debt} categoryId={form.payment_category} transactions={transactions} accounts={accounts} categories={categories} onChooseCategory={onTab ? () => onTab('details') : undefined} />
+      )}
+      {/* The details stay mounted on Payments, so Save still finds its form
+          and a change made there is kept. */}
+      <div hidden={shownTab !== 'details'}>
         {debt && !debt.account_id && <WarningRow>Not in net worth until an account is linked.</WarningRow>}
         <form id={formId} className="te-form" onSubmit={handleSave} noValidate>
           <div>
@@ -331,6 +361,22 @@ export default function DebtEditor({ debt, householdId, members, accounts = [], 
               <span className="te-fieldlabel">Original amount</span>
               <input aria-label="Original amount" className="te-fieldvalue" type="number" step="0.01" value={form.original_amount} onChange={(e) => set('original_amount', e.target.value)} placeholder="optional — for a paid-down bar" />
             </div>
+            <div className="te-fieldcell te-span2">
+              <label className="te-fieldlabel" htmlFor={`${uid}-paycat`}>
+                Payments filed under
+              </label>
+              <select id={`${uid}-paycat`} className="te-fieldvalue" value={form.payment_category} onChange={(e) => set('payment_category', e.target.value)}>
+                <option value="">Not set</option>
+                {paymentCategories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+              <div className="ov-muted" style={{ fontSize: 11.5, marginTop: 6 }}>
+                The category its instalments are recorded under; Payments lists them.
+              </div>
+            </div>
           </div>
 
           <div>
@@ -351,6 +397,7 @@ export default function DebtEditor({ debt, householdId, members, accounts = [], 
           )}
 
         </form>
+      </div>
     </Drawer>
   );
 }

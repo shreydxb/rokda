@@ -1,5 +1,6 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { useState } from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { screen, fireEvent, waitFor } from '@testing-library/dom';
 import { renderScreen } from '../../test/renderScreen';
 import DebtEditor from './DebtEditor';
@@ -241,5 +242,67 @@ describe('DebtEditor: Escape over a pending delete', () => {
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy();
+  });
+});
+
+// A debt's payments are the records filed under its payment category, listed
+// on its Payments tab.
+describe('DebtEditor: payments', () => {
+  const EMI = { id: 'emi', name: 'Car EMI', kind: 'expense', parent_id: null };
+  const FOOD = { id: 'food', name: 'Food', kind: 'expense', parent_id: null };
+  const PAID = [
+    { id: 't1', occurred_at: '2026-10-03', amount: -2193, account_id: 'sav', category_id: 'emi', merchant: 'Car EMI' },
+    { id: 't2', occurred_at: '2026-11-03', amount: -2193, account_id: 'sav', category_id: 'emi', merchant: 'Car EMI' },
+    { id: 't3', occurred_at: '2026-11-04', amount: -40, account_id: 'sav', category_id: 'food', merchant: 'Cafe' },
+  ];
+  const debtWith = (extra = {}) => ({ id: 'd1', name: 'Car loan', note: '', balance: 40000, apr_pct: 3.5, minimum_payment: 2193, is_shared: true, account_id: 'loan', ...extra });
+
+  // The drawer keeps the tab in the address; here, in state.
+  function Tabbed(props) {
+    const [tab, setTab] = useState('details');
+    return <DebtEditor householdId="h" members={MEMBERS} accounts={[LOAN, SAVINGS]} categories={[EMI, FOOD]} transactions={PAID} onClose={vi.fn()} onSaved={vi.fn()} tab={tab} onTab={setTab} {...props} />;
+  }
+
+  it('saves the category its payments are filed under', async () => {
+    const debt = debtWith();
+    const { onSaved } = renderEditor({ debt, debts: [debt], categories: [EMI, FOOD] });
+    fireEvent.change(screen.getByLabelText('Payments filed under'), { target: { value: 'emi' } });
+    fireEvent.click(screen.getByText('Save changes'));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(calls.writes.at(-1)).toMatchObject({ table: 'debts', op: 'update', row: { payment_category_id: 'emi' } });
+  });
+
+  it('lists the payments filed under it, newest first, with what was paid', () => {
+    const debt = debtWith({ payment_category_id: 'emi' });
+    // Its link to Activity needs a router, as the app gives it.
+    renderScreen(
+      <MemoryRouter>
+        <Tabbed debt={debt} debts={[debt]} />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Payments' }));
+    const rows = [...document.querySelectorAll('.gd-pay-table tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent));
+    expect(rows).toEqual([
+      ['3 Nov 2026', 'FAB', '2,193.00'],
+      ['3 Oct 2026', 'FAB', '2,193.00'],
+    ]);
+    expect(screen.getByText('4,386')).toBeTruthy();
+    expect(screen.getByText('2 payments recorded · last 3 Nov 2026')).toBeTruthy();
+    expect(screen.getByText(/record starts 3 Oct 2026/)).toBeTruthy();
+    expect(screen.getByText(/See them in Activity, under Car EMI/).getAttribute('href')).toBe('/money?tab=activity&who=both&cat=emi&range=all');
+  });
+
+  it('asks for the category before it can list anything', () => {
+    const debt = debtWith();
+    renderScreen(<Tabbed debt={debt} debts={[debt]} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Payments' }));
+    expect(screen.getByText('Which category are its payments filed under?')).toBeTruthy();
+    fireEvent.click(screen.getByText('Choose on Details'));
+    expect(screen.getByLabelText('Payments filed under')).toBeTruthy();
+  });
+
+  it('has no Payments tab until the debt is saved', () => {
+    renderScreen(<Tabbed debt={null} debts={[]} />);
+    expect(screen.queryByRole('tab', { name: 'Payments' })).toBeNull();
   });
 });

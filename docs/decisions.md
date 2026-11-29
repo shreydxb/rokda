@@ -5023,3 +5023,27 @@ long name, so the initial and the name no longer lined up.
   the name block.
 - Every other avatar-and-name cell in the app was checked in a browser at
   1008px wide and none wraps.
+
+## A debt's payments are the records filed under its category
+
+A loan's instalments are recorded as ordinary expenses under the category the
+household keeps for them (Car EMI, say), so nothing tied a debt to what was
+paid on it, and its drawer could not say how much had gone in.
+
+- **One setting ties them:** `debts.payment_category_id`, chosen on the
+  debt's details as "Payments filed under". The Payments tab lists the money
+  that went out under it: a whole record filed there, or a split record's
+  line filed there. Money coming back in under it is not a payment.
+- **A category, not a link per payment.** Every instalment is already filed
+  under it, by hand, the bot or a statement, so nothing more has to be done
+  for each one, and a payment recorded later shows at once.
+- **Honest about how far back it goes.** The tab says where Rokda's record
+  starts: a loan paid for months before the household started recording is
+  not read as paid only since then. The bank's own balance stays the debt's
+  balance; the payments are not subtracted from it.
+- **In the drawer, not a row that expands.** The drawer already opens from
+  the row, and a table that grows under one debt would push the others down.
+- Payments are not transfers into the loan's account: an instalment is part
+  interest, which is spending, and the household records the whole of it as
+  the expense it budgets for.
+

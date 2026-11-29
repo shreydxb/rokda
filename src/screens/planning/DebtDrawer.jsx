@@ -5,11 +5,13 @@ import DebtEditor from './DebtEditor';
 // A debt opened through the address, `?debt={id}` (the revamp, phase 6b;
 // design/prototype open-debt), from Goals & debts' table and its "Link
 // account"; `?debt=new` adds one. Drawn over whichever Planning tab is open,
-// as the goal drawer is.
+// as the goal drawer is. It opens on its details, with what was paid on it a
+// tab away (`&view=payments`).
 
 const NONE = [];
+const VIEWS = ['payments'];
 
-export default function DebtDrawer({ household, members = NONE, accounts = NONE, data, onAccountsChanged }) {
+export default function DebtDrawer({ household, members = NONE, accounts = NONE, categories = NONE, transactions = NONE, data, onAccountsChanged }) {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -33,6 +35,18 @@ export default function DebtDrawer({ household, members = NONE, accounts = NONE,
   if (!id || closedFor === id) return null;
   if (id !== 'new' && !current) return null;
 
+  const view = params.get('view');
+  const tab = VIEWS.includes(view) ? view : 'details';
+  const setTab = (next) =>
+    setParams(
+      (prev) => {
+        const p = new URLSearchParams(prev);
+        if (next === 'details') p.delete('view');
+        else p.set('view', next);
+        return p;
+      },
+      { replace: true, state: location.state },
+    );
   const close = () => {
     if (closedFor === id || closing.current === id) return;
     closing.current = id;
@@ -45,6 +59,7 @@ export default function DebtDrawer({ household, members = NONE, accounts = NONE,
       (prev) => {
         const p = new URLSearchParams(prev);
         p.delete('debt');
+        p.delete('view');
         return p;
       },
       { replace: true },
@@ -59,6 +74,10 @@ export default function DebtDrawer({ household, members = NONE, accounts = NONE,
       members={members}
       accounts={accounts}
       debts={debts}
+      categories={categories}
+      transactions={transactions}
+      tab={tab}
+      onTab={setTab}
       onClose={close}
       onSaved={async () => {
         close();

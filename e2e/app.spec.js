@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { Buffer } from 'node:buffer';
-import { data, pickInShell, stubSupabase } from './fixtures.js';
+import { data, ids, pickInShell, stubSupabase } from './fixtures.js';
 
 const ROUTES = [
   { path: '/', name: 'overview' },
@@ -421,6 +421,24 @@ test('goals and debts: the tables fit at 1280px and number headers line up', asy
     expect(t.overflow, 'the table fits its card').toBeLessThanOrEqual(0);
     expect(t.worst, 'a number header sits over its numbers').toBeLessThan(1);
   }
+});
+
+// A debt's Payments tab (opened through its address, `&view=payments`) lists
+// what was filed under its payment category, with the totals, inside the
+// drawer and without scrolling sideways.
+test('a debt lists its payments on its Payments tab', async ({ page }, testInfo) => {
+  const debt = { ...data.debts[0], payment_category_id: ids.C_GROCERIES };
+  await stubSupabase(page, { tables: { debts: [debt] } });
+  await gotoReady(page, `/planning?tab=goals&debt=${debt.id}&view=payments`);
+  const drawer = page.getByRole('dialog');
+  await expect(drawer.getByRole('tab', { name: 'Payments' })).toHaveAttribute('aria-selected', 'true');
+  await expect(drawer.getByText('Paid so far')).toBeVisible();
+  const rows = drawer.locator('.gd-pay-table tbody tr');
+  expect(await rows.count()).toBeGreaterThan(0);
+  await expect(drawer.getByRole('link', { name: /See them in Activity, under Groceries/ })).toBeVisible();
+  const wrap = await drawer.locator('.gd-payments .ds-table-wrap').evaluate((w) => w.scrollWidth - w.clientWidth);
+  expect(wrap, 'the payments fit the drawer').toBeLessThanOrEqual(0);
+  await drawer.screenshot({ path: testInfo.outputPath('debt-payments.png') });
 });
 
 // An editor drawer is a modal in fact: it takes focus, Tab stays inside it,
