@@ -5008,8 +5008,16 @@ long name, so the initial and the name no longer lined up.
 
 - **The avatar and the name are one line.** The cell no longer wraps; a long
   name wraps inside its own block, next to the avatar, which is centred on it.
-- **The name column keeps room.** The fixed-width tables have a minimum width,
-  so a narrow window scrolls the card sideways instead of squeezing the name.
+- **The name column keeps room, and a laptop needs no scrollbar.** Each fixed
+  column is as wide as its content needs (the longest status, "Beyond the
+  plan", sets the last), and the name column takes the rest. The tables'
+  minimum width fits a 1280px window, a 1920px screen at 150%, without a
+  scrollbar; only a narrower window scrolls the card rather than squeezing the
+  name. A first version set the minimum at 1,000px and put a scrollbar under
+  every goal card at that width.
+- **A number's header sits over its numbers.** Target, Saved, Needs a month,
+  Pace, Owed, Rate and Minimum are right-aligned like their cells; the table's
+  own left-aligned headers had won over the column's alignment.
 - **A debt's flags sit under its name.** "Not in net worth" and "Link account"
   were siblings of the avatar and wrapped on their own; they are now part of
   the name block.

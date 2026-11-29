@@ -400,6 +400,27 @@ test('goals and debts: the avatar stays beside a long name in a narrow window', 
   }
 });
 
+// At a laptop width (1280px, a 1920px screen at 150%) the goal and debt
+// tables fit their cards without a scrollbar, and each number's header sits
+// over its numbers at the right.
+test('goals and debts: the tables fit at 1280px and number headers line up', async ({ page }) => {
+  await stubSupabase(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await gotoReady(page, '/planning?tab=goals');
+  const tables = await page.evaluate(() => [...document.querySelectorAll('.gd .ds-table-wrap')].map((wrap) => {
+    const table = wrap.querySelector('table');
+    const row = table.querySelector('tbody tr');
+    const right = (el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().right; };
+    const offsets = [...table.querySelectorAll('thead th')].map((th, i) => (th.classList.contains('gd-num') && row?.children[i] ? Math.abs(right(th) - right(row.children[i])) : 0));
+    return { overflow: wrap.scrollWidth - wrap.clientWidth, worst: Math.max(...offsets) };
+  }));
+  expect(tables.length).toBeGreaterThan(0);
+  for (const t of tables) {
+    expect(t.overflow, 'the table fits its card').toBeLessThanOrEqual(0);
+    expect(t.worst, 'a number header sits over its numbers').toBeLessThan(4);
+  }
+});
+
 // An editor drawer is a modal in fact: it takes focus, Tab stays inside it,
 // and closing it gives focus back to what opened it (lib/useDrawerFocus.js).
 test('a drawer holds keyboard focus and gives it back', async ({ page }) => {
