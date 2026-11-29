@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { needsSubcategory } from '../../lib/fileableCategories';
 import { useCloseGuard } from '../../lib/useCloseGuard';
 import DiscardPrompt from '../DiscardPrompt';
@@ -32,7 +32,11 @@ const SAVED_WITHOUT_RULE = { text: 'Transaction saved; merchant rule wasn’t sa
 // the memos below that depend on them.
 const NONE = [];
 
+// How many months a payment can cover (transactions.covers_months, lib/spread.js).
+const COVERS_CHOICES = [1, 2, 3, 4, 6, 12];
+
 export default function TransactionEditor({ tx, household, householdId, accounts, categories, members, allTransactions = NONE, links = NONE, categoryRules = NONE, fxHistory = NONE, initial, onClose, onSaved, onOpenOther, onSwitchToTransfer }) {
+  const coversId = useId();
   const drawerRef = useDrawerFocus();
   // Closed accounts aren't offered for new entries, but an existing record that
   // already points at one keeps it so saving doesn't move it (QA-01).
@@ -489,6 +493,26 @@ export default function TransactionEditor({ tx, household, householdId, accounts
             <span className="te-fieldlabel">Whose spend</span>
             <OwnerPicker value={form.owner} members={members} onChange={(id) => set('owner', id)} />
           </div>
+
+          {form.type !== 'transfer' && (
+            <div className="te-fieldcell">
+              <label className="te-fieldlabel" htmlFor={coversId}>
+                Covers
+              </label>
+              <select id={coversId} className="te-fieldvalue" value={form.covers_months} onChange={(e) => set('covers_months', e.target.value)}>
+                {COVERS_CHOICES.map((n) => (
+                  <option key={n} value={n === 1 ? '' : String(n)}>
+                    {n === 1 ? '1 month' : `${n} months`}
+                  </option>
+                ))}
+              </select>
+              <div className="ov-muted" style={{ fontSize: 11.5, marginTop: 4 }}>
+                {Number(form.covers_months) > 1
+                  ? `Counted a share in each of ${form.covers_months} months from this one, in Budget and the month's totals. Activity keeps it on its day.`
+                  : 'A payment for more than one month (a cheque for two months\' rent) can be counted a share in each.'}
+              </div>
+            </div>
+          )}
 
           <div className="te-fieldcell">
             <span className="te-fieldlabel">Note</span>

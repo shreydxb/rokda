@@ -1090,6 +1090,52 @@ begin
   raise notice 'debt payment categories ok: the household''s own, cleared when the category goes';
 end $$;
 
+-- Months a payment covers: a payment matching a bill paid every two months
+-- covers two; a number given is kept; one off the bill's amount, or a yearly
+-- bill's, is left as one month; more than 24 is refused.
+do $$
+declare
+  hh constant uuid := '11111111-1111-1111-1111-111111111111';
+  acct constant uuid := '33333333-3333-3333-3333-333333333333';
+  cat constant uuid := 'cdcdcdcd-0000-0000-0000-0000000000c2';
+  yearly constant uuid := 'cdcdcdcd-0000-0000-0000-0000000000c3';
+  got int;
+begin
+  insert into categories (id, household_id, name, kind) values (cat, hh, 'Rent', 'expense'), (yearly, hh, 'Insurance', 'expense');
+  insert into recurring (household_id, name, amount, cadence, interval_count, next_due_date, category_id)
+  values (hh, 'Rent', -1000, 'monthly', 2, '2026-11-06', cat), (hh, 'Insurance', -1200, 'yearly', 1, '2027-06-01', yearly);
+
+  insert into transactions (id, household_id, account_id, category_id, amount, occurred_at)
+  values ('cdcdcdcd-0000-0000-0000-0000000000e1', hh, acct, cat, -1000, '2026-11-06');
+  select covers_months into got from transactions where id = 'cdcdcdcd-0000-0000-0000-0000000000e1';
+  if (got <> 2) is not false then
+    raise exception 'covers months FAILED: a payment of a bill paid every two months covers % months', got;
+  end if;
+
+  insert into transactions (id, household_id, account_id, category_id, amount, occurred_at, covers_months)
+  values ('cdcdcdcd-0000-0000-0000-0000000000e2', hh, acct, cat, -1000, '2026-11-07', 1);
+  select covers_months into got from transactions where id = 'cdcdcdcd-0000-0000-0000-0000000000e2';
+  if (got <> 1) is not false then
+    raise exception 'covers months FAILED: a one-month payment given was changed to %', got;
+  end if;
+
+  insert into transactions (id, household_id, account_id, category_id, amount, occurred_at)
+  values ('cdcdcdcd-0000-0000-0000-0000000000e3', hh, acct, cat, -400, '2026-11-08'),
+         ('cdcdcdcd-0000-0000-0000-0000000000e4', hh, acct, yearly, -1200, '2026-11-09');
+  if (exists (select 1 from transactions where id in ('cdcdcdcd-0000-0000-0000-0000000000e3', 'cdcdcdcd-0000-0000-0000-0000000000e4') and covers_months is not null)) is not false then
+    raise exception 'covers months FAILED: a payment off the bill''s amount, or a yearly bill''s, was spread';
+  end if;
+
+  begin
+    insert into transactions (household_id, account_id, category_id, amount, occurred_at, covers_months)
+    values (hh, acct, cat, -1000, '2026-11-10', 25);
+    raise exception 'covers months FAILED: 25 months was accepted';
+  exception when check_violation then null;
+  end;
+  delete from transactions where id::text like 'cdcdcdcd-0000-0000-0000-0000000000e%';
+  raise notice 'covers months ok: filled from a bill paid every few months, kept when given, 1 to 24';
+end $$;
+
 -- A holding's cost is its units at their average price, in its own currency,
 -- converted the way its value is: AED as is, USD at the peg, INR at the
 -- household's current rate. No rate, no AED cost. Without units, the cost is

@@ -5073,3 +5073,42 @@ so they had to be scrolled to and scrolled back from.
   the 240px sidebar, and is at most 960px wide. Below 900px, where the
   sidebar is a bar on top, it uses the width.
 
+## A payment can cover several months
+
+The rent is paid by post-dated cheques, each for two months. Counted whole in
+the month it cleared, a cheque put that month twice over the Rent budget and
+left the next with nothing spent, so the budget and the month's spending read
+wrong every month.
+
+- **`transactions.covers_months`** (1 to 24; null is one) says how many
+  months a payment covers, from its own month on.
+- **Every total by month counts a share in each** (`lib/spread.js`,
+  `spreadForMonths`): Budget (the month, the year, a line's records, who
+  carries what), Overview's month, its chart, Where it went and the budget
+  track, To do's category running high, Month end's closed month, and the
+  bot's budget alerts, spending checks, brief and category questions (one
+  copy in `applib/spread.js`). The shares are divided in whole cents, the
+  first taking what is left over, on the same day of each month (the last
+  day where a month is shorter). A share dated after today counts once its
+  month comes, as a scheduled record would.
+- **The payment itself is still one record on its day.** Activity lists it as
+  paid, with "Covers 2 months"; a bill is settled by it; duplicates,
+  statements and the editor see it as it is. A line's records in Budget show
+  the share, marked "share 2 of 2".
+- **Filled in from the bill, once, in the database.** A payment can be
+  recorded by the app, the bot's autopay question, a statement or a message,
+  so a trigger fills it in on the way in rather than each path knowing: a new
+  payment left blank that matches an active bill repeating every N months (2
+  to 24) covers N. It matches when it is in the bill's category, moves money
+  the bill's way, is within a fifth of its amount, and is on its account when
+  the bill names one. Mark paid fills the editor's "Covers" the same way; a
+  number chosen is kept.
+- **Yearly bills are left alone for now.** Spreading an annual premium over
+  twelve months was not asked for; a yearly payment counts in its month.
+- **Planning's long-run averages still read payments on their dates.** Over
+  several months the difference is a share moved by a month, and those
+  inputs also match pay and loans to their records, which need the records
+  as made.
+- The bot reads payments covering several months made up to 23 months before
+  a window as well, so a share inside it is not missed.
+

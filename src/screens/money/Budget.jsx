@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { spreadForMonths } from '../../lib/spread';
 import { useNow } from '../../lib/useNow';
 import { useMonthParam } from '../../lib/useMonthParam';
 import { useScope } from '../../lib/ScopeContext';
@@ -34,7 +35,10 @@ const limitText = (v) => formatMoney(v, { decimals: Number.isInteger(Number(v)) 
 export default function Budget({ household, me, members, data, loading, onOpenRecords }) {
   const { scope } = useScope();
   const scopeMemberId = resolveScopeMemberId(scope, me, members);
-  const { transactions, categories, budgets, accounts = [], recurring = [], reload } = data;
+  const { transactions: records, categories, budgets, accounts = [], recurring = [], reload } = data;
+  // A payment covering several months counts a share in each month here
+  // (lib/spread.js): a rent cheque for two months is half in each.
+  const transactions = useMemo(() => spreadForMonths(records), [records]);
   // A savings category's budget is a savings target, not money to spend: it
   // stays out of every spending total below and is shown against what the
   // month actually saved.
@@ -400,7 +404,10 @@ function LineRecords({ line, categories, transactions, year, month, scopeMemberI
           {records.map(({ t, amount }) => (
             <li key={t.id}>
               <span className="bud-record-date">{rowDateLabel(t.occurred_at, now)}</span>
-              <span className="bud-record-name">{t.merchant || 'Transaction'}</span>
+              <span className="bud-record-name">
+                {t.merchant || 'Transaction'}
+                {t.spreadOf && <span className="bud-ink3">{` · share ${t.spreadPart} of ${t.spreadMonths}`}</span>}
+              </span>
               {t.kind === 'refund' && <Chip tone="pos">Refund</Chip>}
               <span className="ds-num">{formatSigned(amount)}</span>
             </li>

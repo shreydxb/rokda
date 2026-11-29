@@ -2,6 +2,7 @@ import { scopedValue } from './scope';
 import { matchWindowDays, rollForward, settlesReminder, CADENCES } from './recurring';
 import { trailingAverageByCategory } from './insights';
 import { monthActualsByCategory } from './budget';
+import { spreadForMonths } from './spread';
 import { isClosedHolding, scopedHoldingValue, visibleHoldings } from './holdings';
 import { daysSincePriced, isStale } from './valuation';
 import { parseDay } from './day';
@@ -298,7 +299,9 @@ export function buildAttentionItems({ transactions, recurring, accounts, holding
     ...cardDueItems(accounts, scopeMemberId, now),
     ...unconfirmedBalanceItems(accounts, scopeMemberId, now),
     ...missingRecurringItems(recurring, transactions, scopeMemberId, now),
-    ...categoryAnomalyItems(transactions, categories, scopeMemberId, now),
+    // A category's month counts a payment covering several months a share in
+    // each (lib/spread.js); a bill is still settled by the payment itself.
+    ...categoryAnomalyItems(spreadForMonths(transactions), categories, scopeMemberId, now),
     ...staleHoldingItems(holdings, scopeMemberId, now),
     ...monthCloseItems(accounts, snapshots, now),
     ...backupItems(accounts, backupRecords, now),

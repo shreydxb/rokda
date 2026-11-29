@@ -28,6 +28,8 @@ export function initialForm(tx, accounts) {
       owner: tx.is_shared ? 'shared' : (tx.owner_member_id ?? ''),
       note: tx.note ?? '',
       needs_review: !!tx.needs_review,
+      // How many months it covers; blank is one (lib/spread.js).
+      covers_months: Number(tx.covers_months) > 1 ? String(tx.covers_months) : '',
       // A payment in another currency opens in that currency, with the AED
       // debited beside it, or blank while the AED is still an estimate
       // (docs/decisions.md, "A payment in rupees keeps both amounts").
@@ -46,6 +48,9 @@ export function initialForm(tx, accounts) {
     owner: 'shared',
     note: '',
     needs_review: false,
+    // Blank is one month, unless a bill paid every few months matches it
+    // when it is saved (the database fills that in).
+    covers_months: '',
     entry_currency: 'AED',
     aed_debited: '',
   };
@@ -102,6 +107,7 @@ export function transactionPayload(form, { amountAed, typed, foreign, aedEstimat
     is_shared: form.owner === 'shared',
     owner_member_id: form.owner === 'shared' ? null : form.owner,
     needs_review: form.needs_review,
+    covers_months: Number(form.covers_months) > 1 ? Number(form.covers_months) : null,
   };
   if (splitting) {
     payload.category_id = null;
@@ -194,5 +200,16 @@ export function billPaymentInitial(bill, accounts = [], today = householdToday()
     ...(bill.account_id && accounts.some((a) => a.id === bill.account_id && !a.archived_at) ? { account_id: bill.account_id } : {}),
     category_id: bill.category_id ?? '',
     owner: bill.is_shared ? 'shared' : (bill.owner_member_id ?? ''),
+    // A bill paid every few months covers its months (lib/spread.js).
+    covers_months: billMonths(bill) > 1 ? String(billMonths(bill)) : '',
   };
+}
+
+// How many months one payment of a bill covers: its interval for a monthly
+// bill, three of them for a quarterly one; a yearly or weekly bill, one.
+export function billMonths(bill) {
+  const every = Math.max(1, Number(bill?.interval_count) || 1);
+  if (bill?.cadence === 'monthly') return every;
+  if (bill?.cadence === 'quarterly') return 3 * every;
+  return 1;
 }
