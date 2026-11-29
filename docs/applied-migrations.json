@@ -730,5 +730,12 @@
   "fingerprint": "07d8f17110b7d61525dbb77a9ef878e8",
   "framingFingerprint": "c9f5b25ea594340b02bfd105ac8b0802",
   "fingerprintVersion": 2
+ },
+ {
+  "version": "20261129134654",
+  "name": "debt_payment_category",
+  "fingerprint": "7cdb4327b1db3110a845ec4ead9902c2",
+  "framingFingerprint": "332baf824065d760347a2664d6deb7b8",
+  "fingerprintVersion": 2
  }
 ]
