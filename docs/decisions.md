@@ -5043,6 +5043,10 @@ paid on it, and its drawer could not say how much had gone in.
   balance; the payments are not subtracted from it.
 - **In the drawer, not a row that expands.** The drawer already opens from
   the row, and a table that grows under one debt would push the others down.
+- **Each tab starts at its top.** The drawer's tabs share one scrolling body,
+  so Payments chosen after scrolling down Details to its category opened part
+  way down the payments. Every kit drawer now scrolls a newly chosen tab to
+  its top.
 - Payments are not transfers into the loan's account: an instalment is part
   interest, which is spending, and the household records the whole of it as
   the expense it budgets for.
