@@ -413,14 +413,29 @@ describe('Activity: the calendar', () => {
     expect(day.querySelector('.cal-spend').textContent).toBe('−70');
   });
 
-  it("lists a day's records beneath it, and opens one", () => {
+  it("opens a day's records in a dialog, and opens one from it", () => {
     renderActivity(ROWS, { url: '/money?view=calendar' });
     const day = [...document.querySelectorAll('.cal-cell')].find((c) => c.querySelector('.cal-daynum')?.textContent === '10');
     fireEvent.click(day);
-    const list = screen.getByRole('region', { name: '10 Oct · 2 transactions' });
+    const dialog = screen.getByRole('dialog', { name: /10 October 2026/ });
+    expect(within(dialog).getByText('2 transactions · spent 100')).toBeTruthy();
+    const list = within(dialog).getByRole('region', { name: '10 Oct · 2 transactions' });
     expect(within(list).getByText('Grocer')).toBeTruthy();
+    // The day's dialog closes, and the editor opens on its own.
     fireEvent.click(within(list).getByText('Cafe'));
+    expect(screen.queryByRole('dialog', { name: /10 October 2026/ })).toBeNull();
     expect(screen.getByRole('dialog', { name: 'Edit transaction' })).toBeTruthy();
+  });
+
+  it("closes the day's dialog on Escape and on its close button", () => {
+    renderActivity(ROWS, { url: '/money?view=calendar' });
+    const day = () => [...document.querySelectorAll('.cal-cell')].find((c) => c.querySelector('.cal-daynum')?.textContent === '10');
+    fireEvent.click(day());
+    fireEvent.keyDown(screen.getByRole('dialog', { name: /10 October 2026/ }), { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: /10 October 2026/ })).toBeNull();
+    fireEvent.click(day());
+    fireEvent.click(within(screen.getByRole('dialog', { name: /10 October 2026/ })).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog', { name: /10 October 2026/ })).toBeNull();
   });
 });
 

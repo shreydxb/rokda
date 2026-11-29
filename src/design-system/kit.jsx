@@ -369,6 +369,41 @@ export function Drawer({ kicker, title, dirty = false, tabs, tab, onTab, footer,
   );
 }
 
+// A dialog in the middle of the screen, for something read and closed rather
+// than edited (a calendar day's records): a title with a short line under it,
+// a body that scrolls on its own, and a close button. Like the drawer it is a
+// modal in fact: it takes focus and holds it, the page behind is inert, and
+// Escape, the close button or a click on the dimmed page closes it, giving
+// focus back to what opened it (lib/useDrawerFocus.js).
+export function Modal({ title, sub, onClose, wide = false, children }) {
+  const ref = useDrawerFocus();
+  const titleId = useId();
+  const onKeyDown = (e) => {
+    if (e.key !== 'Escape') return;
+    e.stopPropagation();
+    e.nativeEvent?.stopImmediatePropagation?.();
+    onClose?.();
+  };
+  return (
+    <div className="ds-scrim ds-scrim-centre" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
+      <div className={`ds-modal${wide ? ' ds-modal-wide' : ''}`} ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId} onKeyDown={onKeyDown}>
+        <div className="ds-modal-head">
+          <div className="ds-drawer-titles">
+            <h2 className="ds-drawer-title" id={titleId}>
+              {title}
+            </h2>
+            {sub && <div className="ds-modal-sub">{sub}</div>}
+          </div>
+          <button type="button" className="ds-btn ds-btn-icon" aria-label="Close" onClick={onClose}>
+            <Icon name="x" />
+          </button>
+        </div>
+        <div className="ds-modal-body">{children}</div>
+      </div>
+    </div>
+  );
+}
+
 const pct = (v) => `${Math.round(Math.max(0, Math.min(1, v)) * 1000) / 10}%`;
 
 // A bar filled to a share, with an optional tick at an amount (the month's

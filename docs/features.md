@@ -111,8 +111,11 @@ plan holds.
   gets one chosen in place, saved only while it still has none and written to
   its history. Under Me or the partner's name, totals are that person's share
   and a shared row shows their half with the whole beneath. The calendar
-  follows the month stepper and adds up the same way; a day chosen lists its
-  records beneath. Merchants is the month's spending by merchant, net of
+  follows the month stepper and adds up the same way; a day chosen opens its
+  records in a dialog in the middle of the screen (the day, how many, what was
+  spent and earned, then every record, scrolling inside the dialog), closed
+  with ×, Escape or a click outside; opening a record closes it for the
+  editor. Merchants is the month's spending by merchant, net of
   refunds, with how many payments each, how many merchants were paid and the
   top three's share; a merchant opens its records. The list shows 200 rows
   at a time; the totals cover everything matching. The month is shared with
