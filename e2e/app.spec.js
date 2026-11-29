@@ -383,6 +383,23 @@ test('goal and debt drawers: the foot spans the drawer, and the fields keep thei
   }
 });
 
+// A goal or debt's avatar sits beside its name, never above it, even in a
+// narrow window and with a long name (the avatar wrapped onto its own line
+// when the name column was squeezed).
+test('goals and debts: the avatar stays beside a long name in a narrow window', async ({ page }) => {
+  const long = { ...data.goals[1], id: 'dddddddd-0000-4000-8000-000000000009', name: 'A goal with a name long enough to wrap in its column', priority: 2 };
+  await stubSupabase(page, { tables: { goals: [...data.goals, long] } });
+  await page.setViewportSize({ width: 1008, height: 700 });
+  await gotoReady(page, '/planning?tab=goals');
+  for (const row of await page.locator('.gd-row').all()) {
+    const avatar = await row.locator('.ds-avatar').first().boundingBox();
+    const name = await row.locator('.gd-name').first().boundingBox();
+    expect(name.x, 'the name starts to the right of its avatar').toBeGreaterThan(avatar.x + avatar.width - 1);
+    expect(avatar.y + avatar.height / 2, 'the avatar is level with its name').toBeGreaterThan(name.y);
+    expect(avatar.y + avatar.height / 2).toBeLessThan(name.y + name.height + 24);
+  }
+});
+
 // An editor drawer is a modal in fact: it takes focus, Tab stays inside it,
 // and closing it gives focus back to what opened it (lib/useDrawerFocus.js).
 test('a drawer holds keyboard focus and gives it back', async ({ page }) => {

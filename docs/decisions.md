@@ -171,6 +171,11 @@ rather than spent (a household's "Savings & Investments", say).
   losing it.
 - Transaction arithmetic is unchanged: spend and income are still decided by
   `transactionKind.js` alone, in the app and the bot alike.
+- **The editor says so, rather than asking for a subcategory it will not
+  offer.** A new record pre-filled from a recurring commitment filed under a
+  savings group used to answer "Choose a subcategory of ..." while the picker
+  hid every subcategory, all of them savings too. It now says the category
+  holds money set aside, and to choose where the money was spent.
 
 ## Goals: today's cost, their own inflation, and funding in priority order
 
@@ -4994,3 +4999,19 @@ disagree. No security problem was found. What changed:
   about fifty unused Overview classes. Two shared with the bot's library
   (`liquidAssets`, `formatCashCoverLine`) stay for now, as their tests
   reach across both copies.
+
+## An avatar stays beside its name on Goals & debts
+
+On a narrow window the name column of the goal and debt tables was squeezed
+to a sliver, and the row's flex-wrap pushed the avatar onto a line above a
+long name, so the initial and the name no longer lined up.
+
+- **The avatar and the name are one line.** The cell no longer wraps; a long
+  name wraps inside its own block, next to the avatar, which is centred on it.
+- **The name column keeps room.** The fixed-width tables have a minimum width,
+  so a narrow window scrolls the card sideways instead of squeezing the name.
+- **A debt's flags sit under its name.** "Not in net worth" and "Link account"
+  were siblings of the avatar and wrapped on their own; they are now part of
+  the name block.
+- Every other avatar-and-name cell in the app was checked in a browser at
+  1008px wide and none wraps.

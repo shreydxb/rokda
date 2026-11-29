@@ -112,7 +112,17 @@ export default function TransactionEditor({ tx, household, householdId, accounts
   // A group with subcategories is not where a record newly goes
   // (lib/fileableCategories.js); one already filed there may stay.
   const groupChosen = !split && form.category_id !== (tx?.category_id ?? null) && needsSubcategory(categories, form.category_id);
-  const categoryError = groupChosen ? `Choose a subcategory of ${categories.find((c) => c.id === form.category_id)?.name}.` : '';
+  // A savings category is not somewhere spending goes either, and its
+  // subcategories are left out of the picker too, so asking for one would be a
+  // dead end: say what to do instead (a bill pre-filled from a recurring
+  // commitment filed under a savings group lands here).
+  const chosenCategory = categories.find((c) => c.id === form.category_id);
+  const savingsChosen = !split && form.category_id !== (tx?.category_id ?? null) && !!chosenCategory?.is_savings;
+  const categoryError = savingsChosen
+    ? `${chosenCategory.name} holds money set aside, not spent. Choose the category this was spent on.`
+    : groupChosen
+      ? `Choose a subcategory of ${chosenCategory?.name}.`
+      : '';
 
   // findDuplicate reads only these four fields of a new record.
   const { merchant, amount, occurred_at: occurredAt, account_id: accountId } = form;

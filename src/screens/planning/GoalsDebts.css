@@ -35,11 +35,16 @@
 .gd-goal {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
 }
+/* The avatar stays beside the name, never above it: a long name wraps in its
+   own block rather than pushing the avatar onto a line of its own. */
+.gd-goal > .ds-avatar {
+  flex: none;
+}
 .gd-goal-text {
+  flex: 1 1 auto;
   min-width: 0;
 }
 .gd-name {
@@ -48,9 +53,18 @@
   background: none;
   font: inherit;
   font-weight: 500;
+  line-height: 1.35;
   color: var(--ink);
   text-align: left;
   cursor: pointer;
+}
+/* What a debt is missing, under its name. */
+.gd-flags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 2px;
 }
 .gd-name:hover {
   color: var(--accent);
@@ -161,6 +175,14 @@
 .gd-debt-cols {
   table-layout: fixed;
   width: 100%;
+}
+/* The fixed columns take their widths and the name column the rest, so a
+   narrow window scrolls the card instead of squeezing the name to a sliver. */
+.gd-goal-table {
+  min-width: 1000px;
+}
+.gd-debt-cols {
+  min-width: 900px;
 }
 .gd-goal-table th:nth-child(2) {
   width: 130px;
