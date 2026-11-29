@@ -776,7 +776,7 @@ a.ds-btn {
   outline: none;
 }
 .ds-modal-wide {
-  width: min(1000px, 100%);
+  width: min(960px, 100%);
 }
 .ds-modal-head {
   padding: 16px 20px 12px;

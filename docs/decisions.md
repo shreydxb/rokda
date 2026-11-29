@@ -5068,4 +5068,8 @@ so they had to be scrolled to and scrolled back from.
   as the editor opens.
 - **The kit's Modal** holds focus, makes the page behind inert and gives
   focus back to what opened it, as the drawer does.
+- **In the middle of the page, beside the sidebar.** Centred on the whole
+  window, the wide dialog covered the menu; it now centres in the page beside
+  the 240px sidebar, and is at most 960px wide. Below 900px, where the
+  sidebar is a bar on top, it uses the width.
 
