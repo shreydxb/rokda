@@ -20,7 +20,7 @@ describe('initialForm', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-10-05T08:00:00Z'));
     expect(initialForm(null, ACCOUNTS)).toEqual({
-      type: 'expense', amount: '', merchant: '', occurred_at: '2026-10-05', account_id: 'bank', category_id: '', owner: 'shared', note: '', needs_review: false, entry_currency: 'AED', aed_debited: '',
+      type: 'expense', amount: '', merchant: '', occurred_at: '2026-10-05', account_id: 'bank', category_id: '', owner: 'shared', note: '', needs_review: false, covers_months: '', entry_currency: 'AED', aed_debited: '',
     });
   });
 
@@ -62,7 +62,7 @@ describe('transactionPayload', () => {
     const payload = transactionPayload({ ...initialForm(EXPENSE, ACCOUNTS), owner: 'm1', merchant: ' Shop ', note: '' }, figures, { householdId: 'h1' });
     expect(payload).toEqual({
       household_id: 'h1', account_id: 'bank', category_id: 'food', amount: -100, kind: 'expense', currency: 'AED', native_amount: null, aed_estimated: false,
-      merchant: 'Shop', note: null, occurred_at: '2026-10-02', is_shared: false, owner_member_id: 'm1', needs_review: false,
+      merchant: 'Shop', note: null, occurred_at: '2026-10-02', is_shared: false, owner_member_id: 'm1', needs_review: false, covers_months: null,
     });
   });
 
@@ -141,9 +141,17 @@ describe('billPaymentInitial', () => {
   ];
   const bill = { name: 'Gym', amount: -250, account_id: 'a1', category_id: 'c1', is_shared: true };
 
+  // A payment of a bill paid every few months covers its months (lib/spread.js).
+  it('says a payment of a bill paid every two months covers two', async () => {
+    const { billPaymentInitial } = await import('./transactionForm');
+    expect(billPaymentInitial({ name: 'Rent', amount: -11700, cadence: 'monthly', interval_count: 2 }, [], '2026-11-06')).toMatchObject({ covers_months: '2' });
+    expect(billPaymentInitial({ name: 'Water', amount: -300, cadence: 'quarterly', interval_count: 1 }, [], '2026-11-06')).toMatchObject({ covers_months: '3' });
+    expect(billPaymentInitial({ name: 'Insurance', amount: -3000, cadence: 'yearly', interval_count: 1 }, [], '2026-11-06')).toMatchObject({ covers_months: '' });
+  });
+
   it('fills the amount, payee, account, category and owner from the bill, dated today', async () => {
     const { billPaymentInitial } = await import('./transactionForm');
-    expect(billPaymentInitial(bill, accounts, '2026-11-15')).toEqual({ type: 'expense', amount: '250', merchant: 'Gym', occurred_at: '2026-11-15', account_id: 'a1', category_id: 'c1', owner: 'shared' });
+    expect(billPaymentInitial(bill, accounts, '2026-11-15')).toEqual({ type: 'expense', amount: '250', merchant: 'Gym', occurred_at: '2026-11-15', account_id: 'a1', category_id: 'c1', owner: 'shared', covers_months: '' });
   });
 
   it('keeps a bill set in rupees in rupees', async () => {

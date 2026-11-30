@@ -512,3 +512,26 @@ describe('Budget: an open editor keeps its month', () => {
     expect(upserts[0]).toEqual([expect.objectContaining({ category_id: 'rent', year: 2026, month: 9, amount: 500 })]);
   });
 });
+
+// A payment covering two months (a rent cheque for two) counts half in each:
+// its month is not twice over its budget and the next is not empty.
+describe('Budget: a payment covering several months', () => {
+  const CATS = [{ id: 'rent', name: 'Rent', kind: 'expense', parent_id: null }];
+  const cheque = { id: 'r1', amount: -11700, kind: 'expense', occurred_at: '2026-09-01', is_shared: true, category_id: 'rent', merchant: 'House Rent', covers_months: 2 };
+  const budgetFor = (month) => ({ id: `b${month}`, category_id: 'rent', year: 2026, month, amount: 5850 });
+  const render = (month) =>
+    renderBare(
+      <MemoryRouter initialEntries={[`/money?tab=budget&month=2026-${String(month).padStart(2, '0')}`]}>
+        <Budget household={{ id: 'h' }} me={{ id: 'm1' }} members={MEMBERS} loading={false} data={{ transactions: [cheque], categories: CATS, budgets: [budgetFor(9), budgetFor(10)], reload: vi.fn() }} />
+      </MemoryRouter>,
+    );
+
+  it('counts half in the month it was paid, and the other half the next month', () => {
+    vi.setSystemTime(new Date(2026, 9, 5));
+    const first = render(9);
+    expect(screen.getByRole('region', { name: 'Spent of budget' }).textContent).toMatch(/5,850\s*of 5,850/);
+    first.unmount();
+    render(10);
+    expect(screen.getByRole('region', { name: 'Spent of budget' }).textContent).toMatch(/5,850\s*of 5,850/);
+  });
+});

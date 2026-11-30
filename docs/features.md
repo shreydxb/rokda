@@ -111,7 +111,8 @@ plan holds.
   gets one chosen in place, saved only while it still has none and written to
   its history. Under Me or the partner's name, totals are that person's share
   and a shared row shows their half with the whole beneath. The calendar
-  follows the month stepper and adds up the same way; a day chosen opens its
+  follows the month stepper and adds up the same way; a payment covering
+  several months is marked "Covers N months" (see Budget); a day chosen opens its
   records in a dialog in the middle of the screen (the day, how many, what was
   spent and earned, then every record, scrolling inside the dialog), closed
   with ×, Escape or a click outside; opening a record closes it for the
@@ -165,6 +166,12 @@ plan holds.
   refund whose category followed the purchase shows both in the same save. A
   transfer's history shows both sides. Dates are recorded too. A change with
   no member behind it (the bot) reads "Automatic".
+- **A payment covering several months** (a rent cheque for two) counts a
+  share in each month it covers in every total by month: Budget, Overview's
+  month and chart, Month end and the bot's budget and spending answers. The
+  transaction editor's "Covers" sets how many (1 to 12 months); a payment of
+  a bill paid every few months covers its months by itself, filled in when it
+  is saved, and Mark paid shows it. Activity keeps the payment on its day.
 - **Budget**: month and year views (Month / Year, the stepper and
   + Budget in the page header). Spending is budgeted by subcategory and
   rolled up to its group. The month opens with the spent of budget, its bar

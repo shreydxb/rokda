@@ -11,6 +11,7 @@ import { buildTodo } from '../lib/todo';
 import { monthActualsByCategory, monthBudgetTrack, monthSpendBreakdown } from '../lib/budget';
 import { UNCATEGORISED } from '../lib/activityLink';
 import { trailingAverageByCategory } from '../lib/insights';
+import { spreadForMonths } from '../lib/spread';
 import { statementRows } from '../lib/statements';
 import { buildDividendInput, needsYou } from '../lib/dividendSummary';
 import { cashCoverStatus } from '../lib/cashCover';
@@ -111,7 +112,10 @@ export default function Overview() {
   const nwSeries = useMemo(() => buildNetWorthSeries(netWorthSnapshots, nw.assets, nw.liabilities, now), [netWorthSnapshots, nw.assets, nw.liabilities, now]);
   const nwChange1mo = changeOverMonths(nwSeries, 1);
 
-  const p = useMemo(() => periodSummary(transactions, period, scopeMemberId, now), [transactions, period, scopeMemberId, now]);
+  // Totals by month count a payment covering several months a share in each
+  // (lib/spread.js); bills and lists keep the payment as it was made.
+  const spent = useMemo(() => spreadForMonths(transactions), [transactions]);
+  const p = useMemo(() => periodSummary(spent, period, scopeMemberId, now), [spent, period, scopeMemberId, now]);
   // Pay still to come this period, so Income reading 0 before payday says why.
   const expected = useMemo(() => expectedIncome(recurring, transactions, { kind: period, start: p.start, now, scopeMemberId }), [recurring, transactions, period, p.start, now, scopeMemberId]);
   const year = now.getFullYear();
@@ -119,26 +123,26 @@ export default function Overview() {
   // The budget is the household's, so its track is shown to both of you:
   // one person's share against it read as well under budget (fresh review of
   // the cockpit; Budget says the same).
-  const budget = useMemo(() => (scope === 'both' ? monthBudgetTrack({ budgets, categories, transactions, year, month, scopeMemberId, now }) : null), [scope, budgets, categories, transactions, year, month, scopeMemberId, now]);
-  const columns = useMemo(() => buildChartColumns(transactions, period, scopeMemberId, now), [transactions, period, scopeMemberId, now]);
+  const budget = useMemo(() => (scope === 'both' ? monthBudgetTrack({ budgets, categories, transactions: spent, year, month, scopeMemberId, now }) : null), [scope, budgets, categories, spent, year, month, scopeMemberId, now]);
+  const columns = useMemo(() => buildChartColumns(spent, period, scopeMemberId, now), [spent, period, scopeMemberId, now]);
 
   // Where this month went, and what moved against the usual: Insights' own
   // figures (lib/insights.js), net of refunds.
   const catById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const where = useMemo(() => {
-    const actual = monthActualsByCategory(transactions, year, month, scopeMemberId, now);
-    const { averages } = trailingAverageByCategory(transactions, year, month, USUAL_MONTHS, scopeMemberId);
+    const actual = monthActualsByCategory(spent, year, month, scopeMemberId, now);
+    const { averages } = trailingAverageByCategory(spent, year, month, USUAL_MONTHS, scopeMemberId);
     const rows = [...actual.entries()].map(([id, value]) => ({ id, name: catById.get(id)?.name ?? 'Uncategorised', value, usual: averages.get(id) ?? null }));
     // Spending with no category is a bar of its own, opening those records:
     // left out, a month whose biggest spend was uncategorised never said so
     // (the review of the whole revamp).
-    const uncategorised = monthSpendBreakdown(transactions, [], year, month, scopeMemberId, now).uncategorised;
+    const uncategorised = monthSpendBreakdown(spent, [], year, month, scopeMemberId, now).uncategorised;
     if (uncategorised > 0) rows.push({ id: UNCATEGORISED, name: 'Uncategorised', value: uncategorised, usual: null });
     return rows
       .filter((r) => r.value > 0)
       .sort((a, b) => b.value - a.value)
       .slice(0, 5);
-  }, [transactions, year, month, scopeMemberId, now, catById]);
+  }, [spent, year, month, scopeMemberId, now, catById]);
   const attention = useMemo(
     () => buildAttentionItems({ transactions, recurring, accounts, holdings, categories, snapshots: netWorthSnapshots, backupRecords, yearlyChecks, scopeMemberId, now }),
     [transactions, recurring, accounts, holdings, categories, netWorthSnapshots, backupRecords, yearlyChecks, scopeMemberId, now]

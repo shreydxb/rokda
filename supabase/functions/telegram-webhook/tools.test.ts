@@ -18,8 +18,22 @@ freshTest("a month with more than a thousand transactions is totalled in full", 
   seedExpenses(1085, thisMonthFirst(), 10, "t-month");
   await handler(textUpdate(9302, "brief"));
   assert(lastReply().includes("Spent this month: AED 10,850\n"), lastReply());
-  // Two pages each for the month's total and its budget alerts.
-  assertEquals(backend.requests.filter((r) => r.method === "GET" && r.path === "/rest/v1/transactions").length, 4);
+  // Two pages each for the month's total and its budget alerts, and for each
+  // one read of earlier payments covering several months (none here).
+  assertEquals(backend.requests.filter((r) => r.method === "GET" && r.path === "/rest/v1/transactions").length, 6);
+});
+
+// A payment covering two months, made last month, counts half in each: this
+// month's spending has its second share, as the app's Budget does.
+freshTest("a payment covering two months counts its share in the second month", async () => {
+  const first = thisMonthFirst();
+  const lastMonth = new Date(Date.UTC(Number(first.slice(0, 4)), Number(first.slice(5, 7)) - 2, 1)).toISOString().slice(0, 10);
+  backend.tables.transactions.push({
+    id: "t-rent", household_id: HOUSEHOLD, account_id: "a9100000-0000-4000-8000-0000000000a1", category_id: GROCERIES,
+    amount: -11700, kind: "expense", occurred_at: lastMonth, is_shared: true, owner_member_id: null, merchant: "Rent", covers_months: 2,
+  });
+  await handler(textUpdate(9310, "brief"));
+  assert(lastReply().includes("Spent this month: AED 5,850\n"), lastReply());
 });
 
 freshTest("a brief whose spending could not be read says so rather than AED 0", async () => {

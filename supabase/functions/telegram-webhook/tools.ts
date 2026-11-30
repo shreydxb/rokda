@@ -10,6 +10,7 @@ import { estimateAed } from "../_shared/applib/fxHistory.js";
 import { allocationByClass, holdingGain, isClosedHolding, portfolioValueChange, scopedHoldingValue, visibleHoldings } from "../_shared/applib/holdings.js";
 import { incompleteNote, netWorthSummary } from "../_shared/applib/overviewMath.js";
 import { readAllPages } from "../_shared/applib/pagedRead.js";
+import { spreadForMonths } from "../_shared/applib/spread.js";
 import { upcomingItems } from "../_shared/applib/recurring.js";
 import { scopedValue } from "../_shared/applib/scope.js";
 import { isSpendRow, spendDelta } from "../_shared/applib/transactionKind.js";
@@ -332,24 +333,37 @@ export type SpendRow = {
   merchant: string | null;
   is_split: boolean;
   transaction_splits?: Array<{ category_id: string; amount: number }>;
+  covers_months?: number | null;
 };
 
 // A split record's lines come with it, so every total by category counts each
 // line under its own category (applib/splits.js).
-export const SPEND_COLUMNS = "id, amount, kind, occurred_at, category_id, is_shared, owner_member_id, merchant, is_split, transaction_splits(category_id, amount)";
+export const SPEND_COLUMNS = "id, amount, kind, occurred_at, category_id, is_shared, owner_member_id, merchant, is_split, covers_months, transaction_splits(category_id, amount)";
 
 
 // A household's transactions dated from `from` up to but not including
 // `until`, optionally in one category. The window is applied by the database,
 // so a total for one month reads that month, not the whole history.
-export function transactionsBetween(householdId: string, from: string, until: string, categoryId?: string): Promise<SpendRow[]> {
-  return allRowsOf<SpendRow>("transactions", () => {
-    let query = supabase.from("transactions").select(SPEND_COLUMNS).eq("household_id", householdId).gte("occurred_at", from).lt("occurred_at", until);
-    // In one category: filed under it, or split with a line in it (the
-    // category totals then count only that line).
-    if (categoryId) query = query.or(`category_id.eq.${categoryId},is_split.eq.true`);
-    return query.order("id");
-  });
+//
+// A payment covering several months counts a share in each (applib/spread.js),
+// so one made up to 23 months before the window can have a share inside it:
+// those are read too, and every payment is returned as its shares that fall
+// in the window. The bot's totals are all made from this, so they count a
+// rent cheque for two months as the app's Budget does.
+export async function transactionsBetween(householdId: string, from: string, until: string, categoryId?: string): Promise<SpendRow[]> {
+  const read = (start: string, end: string, coveringOnly: boolean) =>
+    allRowsOf<SpendRow>("transactions", () => {
+      let query = supabase.from("transactions").select(SPEND_COLUMNS).eq("household_id", householdId).gte("occurred_at", start).lt("occurred_at", end);
+      if (coveringOnly) query = query.gt("covers_months", 1);
+      // In one category: filed under it, or split with a line in it (the
+      // category totals then count only that line).
+      if (categoryId) query = query.or(`category_id.eq.${categoryId},is_split.eq.true`);
+      return query.order("id");
+    });
+  const startDay = parseDay(from);
+  const earlier = monthStartIso(startDay.getFullYear(), startDay.getMonth() + 1 - 23);
+  const [inWindow, before] = await Promise.all([read(from, until, false), read(earlier, from, true)]);
+  return spreadForMonths([...inWindow, ...before]).filter((t) => t.occurred_at.slice(0, 10) >= from && t.occurred_at.slice(0, 10) < until);
 }
 
 

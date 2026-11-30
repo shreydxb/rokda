@@ -180,6 +180,8 @@ export default function ActivityTable({
                         {t.kind === 'refund' && <Chip tone="pos">Refund</Chip>}
                         {back != null && <Chip>{back + 0.005 >= -full ? 'Refunded' : 'Part refunded'}</Chip>}
                         {scheduled && <Chip>Scheduled</Chip>}
+                        {/* Counted a share in each month it covers (lib/spread.js). */}
+                        {Number(t.covers_months) > 1 && <Chip>{`Covers ${t.covers_months} months`}</Chip>}
                         {duplicateIds.has(t.id) && <Chip tone="warn">Possible duplicate</Chip>}
                       </div>
                       {t.kind === 'refund' && refundLinks.purchaseOf.has(t.id) && <div className="mn-sub">{refundFor(purchase)}</div>}

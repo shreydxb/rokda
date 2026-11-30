@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useNow } from '../../lib/useNow';
+import { spreadForMonths } from '../../lib/spread';
 import { formatBalance, formatMoney, formatSigned } from '../../lib/money';
 import { activityHref, monthRange, tabHref, UNCATEGORISED } from '../../lib/activityLink';
 import { monthParam } from '../../lib/useMonthParam';
@@ -199,7 +200,10 @@ function Delta({ value, was, goodUp, label }) {
 // A closed month, the month on a page (design/prototype meClosed): its
 // figures with what changed, its biggest changes against the usual, and how
 // it did against its budget.
-function ClosedMonth({ data, year, month, now, navigate }) {
+function ClosedMonth({ data: records, year, month, now, navigate }) {
+  // Its totals count a payment covering several months a share in each
+  // (lib/spread.js), as Budget does.
+  const data = useMemo(() => ({ ...records, transactions: spreadForMonths(records.transactions ?? []) }), [records]);
   const figures = closedMonthFigures({ year, month }, data, now);
   const changes = biggestChanges(data.transactions ?? [], data.categories ?? [], { year, month }, now);
   const budget = budgetSummary({ year, month }, data, now);
