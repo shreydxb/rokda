@@ -737,5 +737,12 @@
   "fingerprint": "7cdb4327b1db3110a845ec4ead9902c2",
   "framingFingerprint": "332baf824065d760347a2664d6deb7b8",
   "fingerprintVersion": 2
+ },
+ {
+  "version": "20261130155313",
+  "name": "transaction_covers_months",
+  "fingerprint": "3b87224a110a246e978de5d78eb15e63",
+  "framingFingerprint": "31b1f53eb3b1c5504fab1ea20fc88da2",
+  "fingerprintVersion": 2
  }
 ]
