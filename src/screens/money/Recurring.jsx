@@ -6,12 +6,13 @@ import { formatMoney, formatSigned } from '../../lib/money';
 import { billStatus, hasEnded, nativeAmountLabel, rollForward } from '../../lib/recurring';
 import { everyLabel, recurringStrip, statusWords } from '../../lib/recurringTotals';
 import { scopedValue } from '../../lib/scope';
-import { billPaymentInitial } from '../../lib/transactionForm';
+import { billPaymentInitial, billTransferInitial } from '../../lib/transactionForm';
 import { householdToday } from '../../lib/day';
 import { isoDay } from '../../lib/activityLink';
 import { Avatar, Card, Chip, EmptyState, Fold, InfoButton, KpiStrip } from '../../design-system/kit';
 import RecurringEditor from './RecurringEditor';
 import TransactionEditor from './TransactionEditor';
+import TransferEditor from './TransferEditor';
 import { Tools } from '../PageTools';
 import './Recurring.css';
 
@@ -137,7 +138,24 @@ export default function Recurring({ household, members, me, data, loading }) {
         />
       )}
 
-      {paying && (
+      {/* A bill that moves money between the household's accounts is paid as a transfer. */}
+      {paying?.bill.transfer_to_account_id && (
+        <TransferEditor
+          transfer={null}
+          household={household}
+          householdId={household?.id}
+          accounts={accounts}
+          members={members}
+          transactions={transactions}
+          initial={billTransferInitial(paying.bill, accounts, paying.on)}
+          onClose={() => setPaying(null)}
+          onSaved={async () => {
+            setPaying(null);
+            await reload();
+          }}
+        />
+      )}
+      {paying && !paying.bill.transfer_to_account_id && (
         <TransactionEditor
           household={household}
           householdId={household?.id}

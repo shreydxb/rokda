@@ -5112,3 +5112,38 @@ wrong every month.
 - The bot reads payments covering several months made up to 23 months before
   a window as well, so a share inside it is not missed.
 
+
+## A PPF account is kept by its rules
+
+A PPF account grew by a deposit each April and by interest nobody typed in,
+so its balance was a figure entered by hand that was wrong most of the year,
+and the deposit was a bill recorded as spending, which it is not.
+
+- **The value is worked out, as a fixed deposit's is** (`accounts.scheme =
+  'ppf'`, `private.ppf_value`). It starts from the passbook: the balance
+  (`principal`) on the day it was read (`balance_as_of`). Each month earns
+  the yearly rate over twelve on the balance after its 5th (a deposit by the
+  5th counts that month), the year's interest is added on 31 March, and
+  nothing is earned from maturity on, when the last year's interest is
+  added. `accounts.interest_building` holds what this year has earned and
+  not yet been added. The daily FD job touches the account so it moves with
+  the calendar; a deposit, edit or deletion re-values it at once.
+- **No extension is assumed.** An account held from abroad cannot be
+  extended past maturity, so To do asks for the withdrawal from 90 days
+  before it, and the value stops growing at maturity. The last deposit is
+  the April before maturity.
+- **A deposit is a transfer, in rupees.** It moves money between two of the
+  household's accounts, so it is neither spending nor income, and it is
+  recorded in rupees on both sides (`record_transfer` and `update_transfer`
+  take a currency and the rupee amount), the AED figure at the day's rate.
+  An edit that leaves the rupees alone keeps the AED it was recorded at.
+- **The yearly deposit is a bill that moves money**
+  (`recurring.transfer_to_account_id`). It reminds like any bill, and Mark
+  paid opens a transfer from the account it is paid from to the PPF. Such a
+  bill has no category. It is not meant to be autopay: the bot's autopay
+  confirmation records spending.
+- **The ₹1,50,000 limit is warned of, not refused.** The bank refuses the
+  excess; the app only says the year's deposits would pass it.
+- **The passbook corrects drift.** Bank rounding and a rate change mid-year
+  are not modelled; entering the next passbook balance and its day starts the
+  sum again from there.

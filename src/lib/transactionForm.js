@@ -205,6 +205,22 @@ export function billPaymentInitial(bill, accounts = [], today = householdToday()
   };
 }
 
+// A new transfer filled from a bill that moves money between the household's
+// own accounts (recurring.transfer_to_account_id: the yearly PPF deposit), as
+// TransferEditor takes it: rupees where the bill is in rupees, dated the day
+// it was due so the payment settles it.
+export function billTransferInitial(bill, accounts = [], today = householdToday()) {
+  const open = (id) => id && accounts.some((a) => a.id === id && !a.archived_at);
+  return {
+    amount: String(Math.abs(Number(bill.currency && bill.currency !== 'AED' && bill.native_amount != null ? bill.native_amount : bill.amount))),
+    occurred_at: today,
+    note: bill.name ?? '',
+    owner: bill.is_shared ? 'shared' : (bill.owner_member_id ?? 'shared'),
+    ...(open(bill.account_id) ? { from: bill.account_id } : {}),
+    ...(open(bill.transfer_to_account_id) ? { to: bill.transfer_to_account_id } : {}),
+  };
+}
+
 // How many months one payment of a bill covers: its interval for a monthly
 // bill, three of them for a quarterly one; a yearly or weekly bill, one.
 export function billMonths(bill) {

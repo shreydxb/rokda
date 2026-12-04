@@ -165,7 +165,10 @@ export function unvaluedNote(count, { capitalised = true } = {}) {
 // them and is mirrored into _shared/applib for the Edge Functions, which have
 // no copy of balance.js. balance.js re-exports them, so every existing import
 // keeps working and there is still exactly one definition.
+// An FD's value, and a PPF account's, are worked out by the database from
+// their terms (compute_account_derived_fields), not confirmed by hand.
 export function isDerivedBalance(account) {
+  if (account?.scheme === 'ppf') return account?.principal != null && account?.interest_rate_pct != null && account?.balance_as_of != null;
   return account?.type === 'fd' && account?.principal != null && account?.interest_rate_pct != null;
 }
 

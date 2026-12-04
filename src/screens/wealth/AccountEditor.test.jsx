@@ -171,3 +171,22 @@ describe('AccountEditor: where a broker fund\'s dividends land', () => {
     expect(calls.inserts[0].row.dividends_into_account_id).toBeNull();
   });
 });
+
+// A PPF account is kept by the database from its passbook, its deposits and
+// its rate, so it saves those and no typed balance.
+describe('AccountEditor: a PPF account', () => {
+  it('saves the passbook, rate and maturity, and no balance', async () => {
+    const { onSaved } = renderEditor('investment');
+    fireEvent.change(name(), { target: { value: 'PPF' } });
+    fireEvent.click(screen.getByText('A PPF account: kept by its rules from the passbook'));
+    fireEvent.change(screen.getByLabelText('Passbook balance'), { target: { value: '100000' } });
+    fireEvent.change(screen.getByLabelText('Passbook read on'), { target: { value: '2026-11-01' } });
+    fireEvent.change(screen.getByLabelText('Interest rate (annual %)'), { target: { value: '7.1' } });
+    fireEvent.change(screen.getByLabelText('Maturity date'), { target: { value: '2030-04-01' } });
+    fireEvent.click(screen.getByText('Add account'));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    const row = calls.inserts[0].row;
+    expect(row).toMatchObject({ scheme: 'ppf', principal: 100000, interest_rate_pct: 7.1, maturity_date: '2030-04-01', balance_as_of: '2026-11-01T08:00:00.000Z' });
+    expect(row).not.toHaveProperty('balance');
+  });
+});

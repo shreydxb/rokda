@@ -97,7 +97,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   if (url.origin === SUPABASE_URL && url.pathname === "/rest/v1/accounts") {
     if (req.method === "GET") {
-      fdFilters.push(`type=${url.searchParams.get("type")}&fd_status=${url.searchParams.get("fd_status")}`);
+      fdFilters.push(url.searchParams.get("or") ?? "");
       return json(fdAccounts);
     }
     const id = (url.searchParams.get("id") ?? "").replace(/^eq\./, "") || null;
@@ -212,16 +212,17 @@ test("fd-accrual runs for the daily job's scheduler secret", async () => {
 });
 
 // The outside review, F-04: the accrual itself, not only who may run it.
-// Every active FD is touched once (its trigger recomputes it against today),
-// and one whose write fails is counted, not lost, while the rest go on.
-test("fd-accrual touches every active FD once, and counts one it could not", async () => {
-  fdAccounts = [{ id: "fd1" }, { id: "fd2" }, { id: "fd3" }];
+// Every active FD and every PPF account is touched once (its trigger
+// recomputes it against today), and one whose write fails is counted, not
+// lost, while the rest go on.
+test("fd-accrual touches every active FD and PPF account once, and counts one it could not", async () => {
+  fdAccounts = [{ id: "fd1", scheme: null }, { id: "fd2", scheme: null }, { id: "fd3", scheme: null }, { id: "ppf1", scheme: "ppf" }];
   failFdUpdate = "fd2";
   const res = await call(fdAccrual, "POST", null, SCHEDULER_SECRET);
   assertEquals(res.status, 200);
-  assertEquals(await res.json(), { touched: 2, failed: 1 });
-  assertEquals(fdFilters, ["type=eq.fd&fd_status=eq.active"]);
-  assertEquals(fdPatches, [{ id: "fd1", body: { fd_status: "active" } }, { id: "fd3", body: { fd_status: "active" } }]);
+  assertEquals(await res.json(), { touched: 3, failed: 1 });
+  assertEquals(fdFilters, ["(and(type.eq.fd,fd_status.eq.active),scheme.eq.ppf)"]);
+  assertEquals(fdPatches, [{ id: "fd1", body: { fd_status: "active" } }, { id: "fd3", body: { fd_status: "active" } }, { id: "ppf1", body: { scheme: "ppf" } }]);
 });
 
 test("fd-accrual refuses every caller without the secret, and touches nothing", async () => {

@@ -24,6 +24,7 @@ function initialForm(item, accounts) {
       interval_count: String(item.interval_count ?? 1),
       next_due_date: item.next_due_date,
       account_id: item.account_id ?? '',
+      transfer_to: item.transfer_to_account_id ?? '',
       category_id: item.category_id ?? '',
       owner: item.is_shared ? 'shared' : (item.owner_member_id ?? ''),
       autopay: !!item.autopay,
@@ -41,6 +42,7 @@ function initialForm(item, accounts) {
     interval_count: '1',
     next_due_date: householdToday(),
     account_id: accounts[0]?.id ?? '',
+    transfer_to: '',
     category_id: '',
     owner: 'shared',
     autopay: false,
@@ -69,6 +71,11 @@ export default function RecurringEditor({ item, household = null, householdId, a
 
   const amountError = form.amount.trim() === '' || Number(form.amount) <= 0 ? 'Enter an amount greater than zero.' : '';
   const nameError = form.name.trim() === '' ? 'Name it.' : '';
+  // A bill that moves money to another of the household's accounts (the
+  // yearly PPF deposit) is paid as a transfer, from the account it is paid
+  // from, so it needs that account and a different one to go to.
+  const transferTo = form.type === 'expense' ? form.transfer_to : '';
+  const transferError = transferTo && (!form.account_id || form.account_id === transferTo) ? 'Choose the account it is paid from, and a different one it goes to.' : '';
   const endError = form.ends_on && form.ends_on < form.next_due_date ? 'The last date cannot be before the next due date.' : '';
   // The AED figure every total uses, at today's rate for rupees.
   const amountAed = form.currency === 'AED' ? null : convertToAed(Number(form.amount) || 0, form.currency, household);
@@ -78,8 +85,8 @@ export default function RecurringEditor({ item, household = null, householdId, a
 
   async function handleSave(e) {
     e.preventDefault();
-    if (amountError || nameError || intervalError || endError) {
-      setError(amountError || nameError || intervalError || endError);
+    if (amountError || nameError || intervalError || endError || transferError) {
+      setError(amountError || nameError || intervalError || endError || transferError);
       return;
     }
     setSaving(true);
@@ -90,7 +97,9 @@ export default function RecurringEditor({ item, household = null, householdId, a
       household_id: householdId,
       name: form.name.trim(),
       account_id: form.account_id || null,
-      category_id: form.category_id || null,
+      transfer_to_account_id: transferTo || null,
+      // A transfer is neither spending nor income, so it has no category.
+      category_id: transferTo ? null : form.category_id || null,
       // For another currency the database computes `amount` from
       // `native_amount`; this AED figure is only what it is replaced with.
       amount: form.currency === 'AED' ? signed : Math.sign(signed) * Math.abs(amountAed ?? 0),
@@ -257,8 +266,24 @@ export default function RecurringEditor({ item, household = null, householdId, a
                 ))}
               </select>
             </div>
+            {form.type === 'expense' && (
+              <div className="te-fieldcell te-span2">
+                <span className="te-fieldlabel">Moves money to</span>
+                <select aria-label="Moves money to" className="te-fieldvalue" value={form.transfer_to} onChange={(e) => set('transfer_to', e.target.value)}>
+                  <option value="">Nothing: it is spending</option>
+                  {selectableAccounts(accounts, item?.transfer_to_account_id ?? null)
+                    .filter((a) => a.id !== form.account_id)
+                    .map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {accountOptionLabel(a, { members, accounts: selectable })}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            )}
           </div>
 
+          {!transferTo && (
           <div>
             <span className="te-fieldlabel">Category</span>
             <div className="te-chips">
@@ -272,6 +297,7 @@ export default function RecurringEditor({ item, household = null, householdId, a
               ))}
             </div>
           </div>
+          )}
 
           <div>
             <span className="te-fieldlabel">Paid by</span>
