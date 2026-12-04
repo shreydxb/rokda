@@ -22,7 +22,10 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ error: "forbidden" }), { status: 403, headers: { "Content-Type": "application/json" } });
   }
 
-  const { data: fds, error } = await supabase.from("accounts").select("id").eq("type", "fd").eq("fd_status", "active");
+  // Active FDs, and PPF accounts, whose value the same trigger works out from
+  // the passbook, the deposits and the scheme's rules (migration ppf_accounts):
+  // a month's interest counts once the month ends, so it moves without a write.
+  const { data: fds, error } = await supabase.from("accounts").select("id, scheme").or("and(type.eq.fd,fd_status.eq.active),scheme.eq.ppf");
   if (error) {
     return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: { "Content-Type": "application/json" } });
   }
@@ -32,7 +35,7 @@ Deno.serve(async (req) => {
   for (const fd of fds ?? []) {
     // A no-op value write -- the row's own before-update trigger recomputes
     // balance/balance_aed/fd_status from principal/rate/dates against today.
-    const { error: updateError } = await supabase.from("accounts").update({ fd_status: "active" }).eq("id", fd.id);
+    const { error: updateError } = await supabase.from("accounts").update(fd.scheme === "ppf" ? { scheme: "ppf" } : { fd_status: "active" }).eq("id", fd.id);
     if (updateError) failed += 1;
     else touched += 1;
   }

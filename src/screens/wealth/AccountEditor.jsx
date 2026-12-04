@@ -28,6 +28,10 @@ function initialForm(account, defaultType) {
       opened_date: account.opened_date ?? '',
       maturity_date: account.maturity_date ?? '',
       dividends_into: account.dividends_into_account_id ?? '',
+      // A PPF account: its passbook balance (principal) and the day it was
+      // read (balance_as_of), from which the database keeps it.
+      ppf: account.scheme === 'ppf',
+      passbook_date: account.scheme === 'ppf' && account.balance_as_of ? String(account.balance_as_of).slice(0, 10) : '',
     };
   }
   return {
@@ -45,6 +49,8 @@ function initialForm(account, defaultType) {
     opened_date: '',
     maturity_date: '',
     dividends_into: '',
+    ppf: false,
+    passbook_date: '',
   };
 }
 
@@ -53,6 +59,15 @@ function initialForm(account, defaultType) {
 // (screens/wealth/AccountDrawer.jsx): `tabs` and `onTab` draw them, and
 // leaving the details for another tab with changes unsaved asks first, as
 // closing does.
+// What a PPF account's worked-out value is made of, in a line.
+function ppfNote(account, form) {
+  const inr = (v) => `₹${Number(v).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+  const parts = [`Worked out daily from the passbook (${form.principal ? inr(form.principal) : 'not entered'}${form.passbook_date ? ` on ${form.passbook_date}` : ''}), deposits since, and interest at ${form.interest_rate_pct || '—'}% a year, earned monthly on the balance by the 5th.`];
+  if (account?.interest_building != null && Number(account.interest_building) > 0) parts.push(`${inr(account.interest_building)} of it is this year's interest, added on 31 March.`);
+  parts.push('Enter the passbook again once a year to correct any drift.');
+  return parts.join(' ');
+}
+
 export default function AccountEditor({ account, defaultType, householdId, members, accounts = [], transactions = [], onClose, onSaved, tabs, onTab, kicker, focusTab = false }) {
   const formId = useId();
   // The account as it was when the editor opened. The drawer is handed the
@@ -90,6 +105,10 @@ export default function AccountEditor({ account, defaultType, householdId, membe
   const isCard = form.type === 'credit_card';
   const isLoan = form.type === 'loan';
   const isFd = form.type === 'fd';
+  // A PPF account is an investment account kept by the scheme's rules
+  // (migration ppf_accounts): its balance is worked out, not typed.
+  const isPpf = form.type === 'investment' && form.ppf;
+  const derived = isFd || isPpf;
 
   function startNewTerm() {
     setForm((f) => ({
@@ -120,11 +139,12 @@ export default function AccountEditor({ account, defaultType, householdId, membe
       credit_limit: isCard && form.credit_limit ? Number(form.credit_limit) : null,
       statement_day: isCard && form.statement_day ? Number(form.statement_day) : null,
       due_day: isCard && form.due_day ? Number(form.due_day) : null,
-      principal: isFd && form.principal ? Number(form.principal) : null,
-      interest_rate_pct: isFd && form.interest_rate_pct ? Number(form.interest_rate_pct) : null,
+      principal: derived && form.principal ? Number(form.principal) : null,
+      interest_rate_pct: derived && form.interest_rate_pct ? Number(form.interest_rate_pct) : null,
       compounding: isFd ? form.compounding : null,
       opened_date: isFd && form.opened_date ? form.opened_date : null,
-      maturity_date: isFd && form.maturity_date ? form.maturity_date : null,
+      maturity_date: derived && form.maturity_date ? form.maturity_date : null,
+      scheme: isPpf ? 'ppf' : null,
       // Only a broker fund names where its dividends land (SHR-366); the
       // database refuses one on any other account.
       dividends_into_account_id: form.type === 'broker_funds' ? form.dividends_into || null : null,
@@ -133,14 +153,16 @@ export default function AccountEditor({ account, defaultType, householdId, membe
       // manually-claimed balance -- an FD's value is computed server-side
       // from principal/rate/dates, never a claim someone is confirming, so
       // it never gets a balance_as_of stamp.
-      ...(!isFd && confirmBalance ? { balance_as_of: new Date(`${balanceAsOf}T00:00:00Z`).toISOString() } : {}),
+      ...(!derived && confirmBalance ? { balance_as_of: new Date(`${balanceAsOf}T00:00:00Z`).toISOString() } : {}),
+      // A PPF account's passbook is read on a day, from which it is kept.
+      ...(isPpf && form.passbook_date ? { balance_as_of: new Date(`${form.passbook_date}T12:00:00+04:00`).toISOString() } : {}),
     };
     // The balance is sent only when it was typed here, or when the type
     // changed and the loan rule below may change how it is stored. A trade
     // moves a broker fund's balance while this editor may be open, and
     // sending the figure it opened with would put the old balance back
     // (SHR-367).
-    if (!account || form.balance !== opened.balance || form.type !== opened.type) {
+    if (!isPpf && (!account || form.balance !== opened.balance || form.type !== opened.type)) {
       // A loan's balance is the amount owed, and a loan cannot be in credit,
       // so a loan typed below zero is stored as what it owes. Net worth read
       // a negative loan as money held (Planning audit, 0b-D).
@@ -283,10 +305,10 @@ export default function AccountEditor({ account, defaultType, householdId, membe
     >
         <form className="te-form" id={formId} onSubmit={handleSave}>
           <div>
-            <div className="te-hero-label">{isCard ? 'Balance owed' : isLoan ? 'Amount owed' : isFd ? 'Current value (auto-calculated)' : 'Current balance'}</div>
+            <div className="te-hero-label">{isCard ? 'Balance owed' : isLoan ? 'Amount owed' : derived ? 'Current value (auto-calculated)' : 'Current balance'}</div>
             <div className="te-hero-row">
               <span className="te-hero-currency">{form.currency || 'AED'}</span>
-              {isFd ? (
+              {derived ? (
                 <span className="te-hero-input" style={{ display: 'flex', alignItems: 'center' }}>
                   {account ? Number(account.balance).toLocaleString('en-AE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}
                 </span>
@@ -309,6 +331,11 @@ export default function AccountEditor({ account, defaultType, householdId, membe
                 Computed daily from principal, rate and dates below — never edited directly.
               </div>
             )}
+            {isPpf && (
+              <div className="ov-muted" style={{ fontSize: 11.5, marginTop: 6 }}>
+                {ppfNote(account, form)}
+              </div>
+            )}
             {isCard && (
               <div className="ov-muted" style={{ fontSize: 11.5, marginTop: 6 }}>
                 A card in credit is entered below zero.
@@ -325,7 +352,7 @@ export default function AccountEditor({ account, defaultType, householdId, membe
             </div>
           )}
 
-          {!isFd && (
+          {!derived && (
             <>
               <div className="te-fieldgrid">
                 <div className="te-fieldcell te-span2">
@@ -411,6 +438,34 @@ export default function AccountEditor({ account, defaultType, householdId, membe
                 <div className="te-fieldcell">
                   <span className="te-fieldlabel">Due day</span>
                   <input aria-label="Due day" className="te-fieldvalue" type="number" min="1" max="31" value={form.due_day} onChange={(e) => set('due_day', e.target.value)} />
+                </div>
+              </>
+            )}
+            {form.type === 'investment' && (
+              <div className="te-fieldcell te-span2">
+                <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12.5 }}>
+                  <input type="checkbox" checked={form.ppf} onChange={(e) => set('ppf', e.target.checked)} />
+                  <span>A PPF account: kept by its rules from the passbook</span>
+                </label>
+              </div>
+            )}
+            {isPpf && (
+              <>
+                <div className="te-fieldcell">
+                  <span className="te-fieldlabel">Passbook balance</span>
+                  <input aria-label="Passbook balance" className="te-fieldvalue" type="number" step="0.01" value={form.principal} onChange={(e) => set('principal', e.target.value)} placeholder="e.g. 100000" />
+                </div>
+                <div className="te-fieldcell">
+                  <span className="te-fieldlabel">Passbook read on</span>
+                  <input aria-label="Passbook read on" className="te-fieldvalue" type="date" max={todayISODate()} value={form.passbook_date} onChange={(e) => set('passbook_date', e.target.value)} />
+                </div>
+                <div className="te-fieldcell">
+                  <span className="te-fieldlabel">Interest rate (annual %)</span>
+                  <input aria-label="Interest rate (annual %)" className="te-fieldvalue" type="number" step="0.01" value={form.interest_rate_pct} onChange={(e) => set('interest_rate_pct', e.target.value)} placeholder="e.g. 7.1" />
+                </div>
+                <div className="te-fieldcell">
+                  <span className="te-fieldlabel">Maturity date</span>
+                  <input aria-label="Maturity date" className="te-fieldvalue" type="date" value={form.maturity_date} onChange={(e) => set('maturity_date', e.target.value)} />
                 </div>
               </>
             )}

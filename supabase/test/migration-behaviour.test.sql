@@ -1136,6 +1136,73 @@ begin
   raise notice 'covers months ok: filled from a bill paid every few months, kept when given, 1 to 24';
 end $$;
 
+-- A PPF account follows its rules: 1% a month (12% a year, for round sums) on
+-- the balance by each month's 5th, added on 31 March, from the passbook's
+-- 1,00,000 on 10 April 2026, with 50,000 paid in on 3 May (in May's balance)
+-- and 10,000 on 20 June (in July's). By 15 May 2027 the year to March earned
+-- 1,000 + 1,500 + 1,500 + 9 x 1,600 = 18,400, added on 31 March, and April
+-- 2027 has earned 1,784 on 1,78,400 so far.
+do $$
+declare
+  hh constant uuid := '11111111-1111-1111-1111-111111111111';
+  ppf constant uuid := 'cdcdcdcd-0000-0000-0000-0000000000f1';
+  bank constant uuid := 'cdcdcdcd-0000-0000-0000-0000000000f2';
+  r jsonb;
+  v record;
+  side record;
+  now_balance numeric;
+begin
+  update households set inr_per_aed = 25 where id = hh;
+  insert into accounts (id, household_id, name, type, currency, balance, is_shared)
+  values (bank, hh, 'India bank', 'checking', 'INR', 0, true);
+  insert into accounts (id, household_id, name, type, currency, balance, is_shared, scheme, principal, interest_rate_pct, balance_as_of)
+  values (ppf, hh, 'PPF', 'investment', 'INR', 0, true, 'ppf', 100000, 12, '2026-04-10T12:00:00+04:00');
+
+  -- Rupee transfers keep their rupees on both sides.
+  r := record_transfer(hh, bank, ppf, 2000, '2026-05-03', null, true, null, 'INR', 50000);
+  select currency, native_amount, amount into side from transactions where id = (r ->> 'from_transaction_id')::uuid;
+  if (side.currency <> 'INR' or side.native_amount <> -50000 or side.amount <> -2000) is not false then
+    raise exception 'ppf FAILED: the rupee transfer''s out side is % % (% AED)', side.currency, side.native_amount, side.amount;
+  end if;
+  perform record_transfer(hh, bank, ppf, 400, '2026-06-20', null, true, null, 'INR', 10000);
+
+  select * into v from private.ppf_value(ppf, 100000, date '2026-04-10', 12, date '2027-05-15', null);
+  if (v.balance <> 180184 or v.building <> 1784) is not false then
+    raise exception 'ppf FAILED: balance % with % building, expected 180184 with 1784', v.balance, v.building;
+  end if;
+  -- Maturing on 1 May 2027, April's 1,784 is added then and nothing after.
+  select * into v from private.ppf_value(ppf, 100000, date '2026-04-10', 12, date '2027-09-15', date '2027-05-01');
+  if (v.balance <> 180184 or v.building <> 0) is not false then
+    raise exception 'ppf FAILED: after maturity balance % with % building, expected 180184 with 0', v.balance, v.building;
+  end if;
+
+  -- Editing a rupee transfer sets its rupees too.
+  perform update_transfer((select id from transaction_links where from_transaction_id = (r ->> 'from_transaction_id')::uuid), 2400, '2026-05-03', null, 60000);
+  select native_amount into side from transactions where id = (r ->> 'to_transaction_id')::uuid;
+  if (side.native_amount <> 60000) is not false then
+    raise exception 'ppf FAILED: an edited rupee transfer kept % rupees', side.native_amount;
+  end if;
+
+  -- A deposit re-values the account at once, whatever today is: anchored
+  -- yesterday, a deposit today is in the balance.
+  update accounts set principal = 100000, balance_as_of = now() - interval '1 day' where id = ppf;
+  perform record_transfer(hh, bank, ppf, 200, household_today(), null, true, null, 'INR', 5000);
+  select balance into now_balance from accounts where id = ppf;
+  if (now_balance < 105000) is not false then
+    raise exception 'ppf FAILED: a deposit today left the balance at %', now_balance;
+  end if;
+
+  begin
+    update recurring set transfer_to_account_id = '99999999-9999-9999-9999-99999999000b'
+    where id = (select id from recurring where household_id = hh limit 1);
+    if found then
+      raise exception 'ppf FAILED: a bill was pointed at another household''s account';
+    end if;
+  exception when foreign_key_violation then null;
+  end;
+  raise notice 'ppf ok: by its rules from the passbook, deposits re-value it, transfers in rupees';
+end $$;
+
 -- A holding's cost is its units at their average price, in its own currency,
 -- converted the way its value is: AED as is, USD at the peg, INR at the
 -- household's current rate. No rate, no AED cost. Without units, the cost is
@@ -2147,7 +2214,7 @@ begin
 
   if (has_function_privilege('authenticated', 'check_transfer(uuid)', 'execute')
      or has_function_privilege('authenticated', 'set_transaction_link_author()', 'execute')
-     or has_function_privilege('anon', 'record_transfer(uuid, uuid, uuid, numeric, date, text, boolean, uuid)', 'execute')) is not false then
+     or has_function_privilege('anon', 'record_transfer(uuid, uuid, uuid, numeric, date, text, boolean, uuid, text, numeric)', 'execute')) is not false then
     raise exception 'transfers FAILED: an internal function is callable through the API';
   end if;
 

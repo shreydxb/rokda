@@ -99,3 +99,32 @@ describe('RecurringEditor: the drawer', () => {
     expect(screen.getByRole('button', { name: 'Discard' })).toBeTruthy();
   });
 });
+
+// A bill that moves money to another of the household's accounts (the yearly
+// PPF deposit) is paid as a transfer, so it names that account and has no
+// category.
+describe('RecurringEditor: a bill that moves money', () => {
+  const ACCOUNTS = [
+    { id: 'bank', name: 'India bank', type: 'savings', currency: 'INR', archived_at: null, is_shared: true },
+    { id: 'ppf', name: 'PPF', type: 'investment', currency: 'INR', archived_at: null, is_shared: true },
+  ];
+
+  it('saves the account it goes to, with no category', async () => {
+    const { onSaved } = renderEditor({ accounts: ACCOUNTS, categories: [{ id: 'c', name: 'Savings', kind: 'expense' }] });
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '1000' } });
+    fireEvent.change(field('Name'), { target: { value: 'Yearly deposit' } });
+    fireEvent.change(screen.getByLabelText('Account'), { target: { value: 'bank' } });
+    fireEvent.click(screen.getByText('Savings'));
+    fireEvent.change(screen.getByLabelText('Moves money to'), { target: { value: 'ppf' } });
+    expect(screen.queryByText('Savings')).toBeNull();
+    fireEvent.click(screen.getByText('Add commitment'));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(calls.writes[0].row).toMatchObject({ account_id: 'bank', transfer_to_account_id: 'ppf', category_id: null });
+  });
+
+  it('is not offered for expected income', () => {
+    renderEditor({ accounts: ACCOUNTS });
+    fireEvent.click(screen.getByText('Expected income'));
+    expect(screen.queryByLabelText('Moves money to')).toBeNull();
+  });
+});

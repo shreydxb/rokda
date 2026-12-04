@@ -12,6 +12,7 @@ import { accountValueAed } from './accounts';
 import { pendingClose } from './snapshots';
 import { EXPORT_DUE_DAYS, backupStatus } from './backups';
 import { yearlyCheckItems } from './yearlyChecks';
+import { ppfMaturityItems } from './ppf';
 
 function startOfDay(d) {
   const nd = new Date(d);
@@ -298,6 +299,7 @@ export function buildAttentionItems({ transactions, recurring, accounts, holding
     ...reviewItems,
     ...cardDueItems(accounts, scopeMemberId, now),
     ...unconfirmedBalanceItems(accounts, scopeMemberId, now),
+    ...ppfMaturityItems(accounts, scopeMemberId, now),
     ...missingRecurringItems(recurring, transactions, scopeMemberId, now),
     // A category's month counts a payment covering several months a share in
     // each (lib/spread.js); a bill is still settled by the payment itself.

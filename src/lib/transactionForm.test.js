@@ -167,3 +167,13 @@ describe('billPaymentInitial', () => {
     expect(init.account_id).toBeUndefined();
   });
 });
+
+describe('billTransferInitial', () => {
+  it('fills a transfer from a bill that moves money, in its rupees, dated as asked', async () => {
+    const { billTransferInitial } = await import('./transactionForm');
+    const accounts = [{ id: 'bank', archived_at: null }, { id: 'ppf', archived_at: null }];
+    const bill = { name: 'Yearly deposit', amount: -2000, currency: 'INR', native_amount: -50000, account_id: 'bank', transfer_to_account_id: 'ppf', is_shared: true };
+    expect(billTransferInitial(bill, accounts, '2027-04-01')).toEqual({ amount: '50000', occurred_at: '2027-04-01', note: 'Yearly deposit', owner: 'shared', from: 'bank', to: 'ppf' });
+    expect(billTransferInitial({ ...bill, transfer_to_account_id: 'gone' }, accounts, '2027-04-01')).not.toHaveProperty('to');
+  });
+});
