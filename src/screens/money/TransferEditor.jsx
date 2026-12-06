@@ -5,6 +5,8 @@ import { accountOptionLabel, selectableAccounts } from '../../lib/accounts';
 import { householdToday } from '../../lib/day';
 import { transferEdits } from '../../lib/editHistory';
 import { ENTRY_TYPES } from '../../lib/entryTypes';
+import { formatMoney } from '../../lib/money';
+import { PPF_YEAR_LIMIT, financialYear, isPpf, ppfYearDeposits } from '../../lib/ppf';
 import EditHistory from './EditHistory';
 import './TransactionEditor.css';
 import OwnerPicker from '../OwnerPicker';
@@ -17,8 +19,11 @@ import OwnerPicker from '../OwnerPicker';
 // Every write goes through a database function that writes both sides and
 // their link together, so a transfer is never left half there:
 // record_transfer, update_transfer, unlink_transfer and delete_transfer.
-// Amounts are AED, as every record's is.
-export default function TransferEditor({ transfer, householdId, accounts, members, onClose, onSaved, onSwitchType }) {
+// Amounts are AED, as every record's is. Between two rupee accounts (a bank
+// account in India paying into a PPF, say) the amount is entered in rupees:
+// both sides keep the rupees, and the AED figure is at today's rate.
+// `initial` fills a new one in (a bill that moves money, marked paid).
+export default function TransferEditor({ transfer, household = null, householdId, accounts, members, transactions = [], initial = null, onClose, onSaved, onSwitchType }) {
   const drawerRef = useDrawerFocus();
   // `transfer` is { link, out, in } for an existing one, null for a new one.
   const existing = !!transfer;
@@ -28,13 +33,18 @@ export default function TransferEditor({ transfer, householdId, accounts, member
       ? {
           from: transfer.out.account_id,
           to: transfer.in.account_id,
-          amount: String(Math.abs(Number(transfer.in.amount))),
+          // One recorded in rupees opens in rupees.
+          amount: String(Math.abs(Number(transfer.in.currency === 'INR' && transfer.in.native_amount != null && household?.inr_per_aed ? transfer.in.native_amount : transfer.in.amount))),
           occurred_at: transfer.out.occurred_at,
           note: transfer.out.note ?? '',
           owner: transfer.out.is_shared ? 'shared' : (transfer.out.owner_member_id ?? 'shared'),
         }
-      : { from: selectable[0]?.id ?? '', to: selectable[1]?.id ?? '', amount: '', occurred_at: householdToday(), note: '', owner: 'shared' },
+      : { from: selectable[0]?.id ?? '', to: selectable[1]?.id ?? '', amount: '', occurred_at: householdToday(), note: '', owner: 'shared', ...(initial ?? {}) },
   );
+  const accountOf = (id) => accounts.find((a) => a.id === id);
+  const inrPerAed = Number(household?.inr_per_aed) || null;
+  // Rupees between two rupee accounts, once there is a rate to turn them into AED.
+  const rupees = accountOf(form.from)?.currency === 'INR' && accountOf(form.to)?.currency === 'INR' && inrPerAed != null;
   const [dirty, setDirty] = useState(false);
   const [confirming, setConfirming] = useState(null); // null | 'close' | 'delete' | 'unlink'
   const [error, setError] = useState('');
@@ -62,9 +72,20 @@ export default function TransferEditor({ transfer, householdId, accounts, member
     onClose();
   }
 
-  const amount = Number(form.amount);
+  const typed = Number(form.amount);
+  // The AED figure each side records.
+  // An edit that leaves the rupees alone keeps the AED it was recorded at.
+  const sameRupees = existing && transfer.in.native_amount != null && Math.abs(Number(transfer.in.native_amount)) === typed;
+  const amount = rupees ? (sameRupees ? Math.abs(Number(transfer.in.amount)) : Math.round((typed / inrPerAed) * 100) / 100) : typed;
+  const native = rupees ? { p_native_amount: typed } : {};
+  // A PPF takes no more than a lakh and a half in a financial year; the bank
+  // refuses the rest, so the transfer is not refused here, only warned of.
+  const ppfTo = isPpf(accountOf(form.to)) ? accountOf(form.to) : null;
+  const yearSoFar = ppfTo && form.occurred_at ? ppfYearDeposits(transactions, ppfTo.id, form.occurred_at, inrPerAed, transfer?.in?.id ?? null) : 0;
+  const typedRupees = rupees ? typed : typed * (inrPerAed ?? 0);
+  const overLimit = ppfTo && typed > 0 && yearSoFar + typedRupees > PPF_YEAR_LIMIT;
   const problem =
-    form.amount.trim() === '' || !(amount > 0)
+    form.amount.trim() === '' || !(typed > 0)
       ? 'Enter an amount greater than zero.'
       : !form.from || !form.to
         ? 'Choose both accounts.'
@@ -96,7 +117,7 @@ export default function TransferEditor({ transfer, householdId, accounts, member
     if (existing) {
       setSaving(true);
       setError('');
-      const { error: updateError } = await supabase.rpc('update_transfer', { p_link_id: transfer.link.id, p_amount: amount, p_occurred_at: form.occurred_at, p_note: form.note });
+      const { error: updateError } = await supabase.rpc('update_transfer', { p_link_id: transfer.link.id, p_amount: amount, p_occurred_at: form.occurred_at, p_note: form.note, ...native });
       if (updateError) {
         setSaving(false);
         setError(updateError.message);
@@ -128,6 +149,7 @@ export default function TransferEditor({ transfer, householdId, accounts, member
         p_note: form.note,
         p_is_shared: form.owner === 'shared',
         p_owner_member_id: form.owner === 'shared' ? null : form.owner,
+        ...(rupees ? { p_currency: 'INR', p_native_amount: typed } : {}),
       }),
     );
   }
@@ -187,7 +209,7 @@ export default function TransferEditor({ transfer, householdId, accounts, member
           <div>
             <div className="te-hero-label">Amount</div>
             <div className="te-hero-row">
-              <span className="te-hero-currency">AED</span>
+              <span className="te-hero-currency">{rupees ? 'INR' : 'AED'}</span>
               <input
                 type="number"
                 inputMode="decimal"
@@ -200,6 +222,16 @@ export default function TransferEditor({ transfer, householdId, accounts, member
                 placeholder="0"
               />
             </div>
+            {rupees && typed > 0 && (
+              <div className="ov-muted" style={{ fontSize: 11.5, marginTop: 6 }}>
+                ≈ AED {formatMoney(amount)} at 1 AED = {inrPerAed.toLocaleString('en-IN')} INR; both accounts keep the rupees.
+              </div>
+            )}
+            {overLimit && (
+              <p className="ov-warn" style={{ fontSize: 12, marginTop: 6 }}>
+                {ppfTo.name} has had ₹{yearSoFar.toLocaleString('en-IN')} in {financialYear(form.occurred_at).label}; with this it passes the ₹{PPF_YEAR_LIMIT.toLocaleString('en-IN')} a financial year can take, and the excess earns nothing.
+              </p>
+            )}
           </div>
 
           <div className="te-fieldgrid">

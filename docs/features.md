@@ -152,7 +152,10 @@ plan holds.
   nor spending. Add one with Transfer on a new entry; an existing record whose
   other side is already in the ledger offers "Make these one transfer".
   Editing or deleting a transfer changes both sides; Unlink makes them an
-  expense and an income again.
+  expense and an income again. Between two rupee accounts the amount is
+  entered in rupees: both sides keep the rupees and the AED figure is at
+  today's rate. Into a PPF account, a transfer that would take the financial
+  year (April to March) past ₹1,50,000 is warned of.
 - **Refunds** are linked to the purchase they return: a refund's editor
   offers earlier purchases from the same shop or on the same account (within
   four months, with enough not yet refunded), and saving links the chosen one.
@@ -206,7 +209,9 @@ plan holds.
   was due. What needs marking comes first, the rest by next date; ended
   schedules fold under "Ended" once nothing is left to mark, and a paused one
   reads Paused. Mark paid opens the payment filled from the bill, dated the
-  day it was due when it is late. Under one person, the other's own schedules
+  day it was due when it is late. A bill that **moves money to** another of
+  the household's accounts (a yearly PPF deposit from a bank account) has no
+  category, and its Mark paid opens a transfer between the two instead. Under one person, the other's own schedules
   are left out and a shared one counts half. + Bill is in the page header.
 - Money and the AED-entered plans (Plan, Goals & debts) stay in AED
   whatever the display currency, and say so when another one is picked.
@@ -327,6 +332,13 @@ Net worth, which holds the accounts.
   another tab is chosen. "+ Account" adds one, its type chosen in the drawer;
   Close account (or Delete for one never used) sits in its footer. Account
   types read as words ("Credit card", "Fixed deposit"), never as stored.
+  An investment account can be marked **a PPF account**: from its passbook
+  balance and the day it was read, its rate and its maturity, its value is
+  worked out every day (interest each month on the balance on the
+  5th, added each 31 March, none after maturity), deposits and withdrawals
+  being transfers into and out of it. The editor shows the value and the
+  interest building this year; from 90 days before maturity To do asks for
+  the withdrawal, as an account held from abroad cannot be extended.
 - **Investments**: holdings with prices pulled daily where a symbol is set,
   and FX rates for USD and INR. The header holds the groups (All, Global,
   India and the rest present), the Prices stamp (when the feed last ran; its
@@ -690,7 +702,7 @@ went: Overview's Plan strip and To do say what it said.
 |---|---|---|
 | `daily-recurring-nudge-check` | 05:00 daily | Runs the bot's nudges, briefs and the month-start check-in |
 | `weekday-price-refresh` | 23:00 Sun–Thu | Prices, and the rupee rate that re-values holdings, rupee accounts and rupee reminders (`price-refresh`) |
-| `daily-fd-accrual` | 23:00 daily | Re-values fixed deposits for the Dubai day (`fd-accrual`) |
+| `daily-fd-accrual` | 23:00 daily | Re-values fixed deposits and PPF accounts for the Dubai day (`fd-accrual`) |
 | `daily-dividend-refresh` | 01:30 daily | What each followed share pays (Yahoo for Indian shares, Alpha Vantage for US-listed ones), then what each holding earned (`dividend-refresh`) |
 
 `fd-accrual` and `dividend-refresh` run only for their jobs, which send the vault's scheduler secret.

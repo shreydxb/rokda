@@ -15,7 +15,7 @@ import { spreadForMonths } from '../lib/spread';
 import { statementRows } from '../lib/statements';
 import { buildDividendInput, needsYou } from '../lib/dividendSummary';
 import { cashCoverStatus } from '../lib/cashCover';
-import { billPaymentInitial } from '../lib/transactionForm';
+import { billPaymentInitial, billTransferInitial } from '../lib/transactionForm';
 import { householdToday, isPosted } from '../lib/day';
 import { useMoneyDisplay } from '../lib/CurrencyContext';
 import { supabase } from '../lib/supabaseClient';
@@ -258,7 +258,10 @@ export default function Overview() {
   // cockpit).
   const markPaid = (recurringId, dueOn) => {
     const bill = recurring.find((r) => r.id === recurringId);
-    if (bill) setEditing({ initial: billPaymentInitial(bill, accounts, dueOn ?? today) });
+    if (!bill) return;
+    // A bill that moves money between the household's accounts is paid as a transfer.
+    if (bill.transfer_to_account_id) setEditing({ transferInitial: billTransferInitial(bill, accounts, dueOn ?? today) });
+    else setEditing({ initial: billPaymentInitial(bill, accounts, dueOn ?? today) });
   };
 
   const reloadAll = async () => {

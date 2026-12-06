@@ -30,6 +30,8 @@ function fromAttention(item) {
       return { ...base, group: 'Today', tone: item.late ? 'neg' : 'warn', action: { kind: 'mark-paid', label: item.income ? 'Mark received' : 'Mark paid', recurringId: item.recurringId, dueOn: item.dueOn } };
     case 'card_due':
       return { ...base, group: 'Today', action: link('Open card', item.accountId ? accountHref(item.accountId) : '/wealth') };
+    case 'ppf_maturity':
+      return { ...base, group: 'Today', action: link('Open account', item.accountId ? accountHref(item.accountId) : '/wealth') };
     case 'balance_unset':
       return { ...base, group: 'Today', action: link('Confirm balance', item.accountId ? accountHref(item.accountId, { view: 'details' }) : '/wealth') };
     case 'stale_holding':

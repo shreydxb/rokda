@@ -115,3 +115,42 @@ describe('TransactionEditor and transfers', () => {
     expect(onSwitch).toHaveBeenCalled();
   });
 });
+
+// A deposit from a bank account in India into a PPF is in rupees, and a PPF
+// takes no more than a lakh and a half in a financial year.
+describe('TransferEditor in rupees', () => {
+  const RUPEE_ACCOUNTS = [
+    { id: 'bank', name: 'India bank', type: 'savings', currency: 'INR', archived_at: null, is_shared: true },
+    { id: 'ppf', name: 'PPF', type: 'investment', scheme: 'ppf', currency: 'INR', archived_at: null, is_shared: true },
+  ];
+  const HOUSEHOLD = { id: 'hh', inr_per_aed: 25 };
+
+  it('takes rupees between two rupee accounts and records both figures', async () => {
+    renderScreen(<TransferEditor transfer={null} household={HOUSEHOLD} householdId="hh" accounts={RUPEE_ACCOUNTS} members={[]} initial={{ from: 'bank', to: 'ppf', amount: '50000', occurred_at: '2027-04-01' }} onClose={() => {}} onSaved={() => {}} />);
+    expect(screen.getByText('INR')).toBeTruthy();
+    expect(screen.getByText(/^≈ AED 2,000/)).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Add transfer' })));
+    expect(rpcs[0].args).toMatchObject({ p_from_account_id: 'bank', p_to_account_id: 'ppf', p_amount: 2000, p_currency: 'INR', p_native_amount: 50000, p_occurred_at: '2027-04-01' });
+  });
+
+  it("warns when the financial year's deposits would pass the limit", () => {
+    const earlier = { id: 'd1', account_id: 'ppf', kind: 'transfer', amount: 4000, currency: 'INR', native_amount: 100000, occurred_at: '2027-05-01' };
+    renderScreen(<TransferEditor transfer={null} household={HOUSEHOLD} householdId="hh" accounts={RUPEE_ACCOUNTS} members={[]} transactions={[earlier]} initial={{ from: 'bank', to: 'ppf', amount: '50000', occurred_at: '2027-09-01' }} onClose={() => {}} onSaved={() => {}} />);
+    expect(screen.queryByText(/passes the ₹1,50,000/)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '60000' } });
+    expect(screen.getByText(/PPF has had ₹1,00,000 in 2027–28; with this it passes the ₹1,50,000/)).toBeTruthy();
+  });
+
+  it('edits a rupee transfer in rupees, keeping its AED when the rupees stay', async () => {
+    const rupeeTransfer = {
+      link: { id: 'link-2' },
+      out: { id: 'o2', account_id: 'bank', amount: -2000, currency: 'INR', native_amount: -50000, occurred_at: '2027-04-01', note: null, is_shared: true },
+      in: { id: 'i2', account_id: 'ppf', amount: 2000, currency: 'INR', native_amount: 50000, occurred_at: '2027-04-01', note: null, is_shared: true },
+    };
+    renderScreen(<TransferEditor transfer={rupeeTransfer} household={{ ...HOUSEHOLD, inr_per_aed: 26 }} householdId="hh" accounts={RUPEE_ACCOUNTS} members={[]} onClose={() => {}} onSaved={() => {}} />);
+    expect(screen.getByLabelText('Amount').value).toBe('50000');
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2027-04-03' } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
+    expect(rpcs[0].args).toMatchObject({ p_link_id: 'link-2', p_amount: 2000, p_native_amount: 50000, p_occurred_at: '2027-04-03' });
+  });
+});
