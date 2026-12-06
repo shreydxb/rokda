@@ -1,5 +1,5 @@
 -- A PPF account kept by its rules, not by hand (docs/decisions.md, "A PPF
--- account follows its rules"). Its balance was a figure typed in once a year:
+-- account is kept by its rules"). Its balance was a figure typed in once a year:
 -- a deposit did not raise it and the interest it earns never showed, so net
 -- worth trailed it all year. Now:
 --
