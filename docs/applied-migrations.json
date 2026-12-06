@@ -744,5 +744,12 @@
   "fingerprint": "3b87224a110a246e978de5d78eb15e63",
   "framingFingerprint": "31b1f53eb3b1c5504fab1ea20fc88da2",
   "fingerprintVersion": 2
+ },
+ {
+  "version": "20261204190906",
+  "name": "ppf_accounts",
+  "fingerprint": "371143b19fb6e469172466465f5f9844",
+  "framingFingerprint": "5453341c5b41e5fdabd50d95e1942faa",
+  "fingerprintVersion": 2
  }
 ]
