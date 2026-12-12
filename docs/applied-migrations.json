@@ -751,5 +751,12 @@
   "fingerprint": "371143b19fb6e469172466465f5f9844",
   "framingFingerprint": "5453341c5b41e5fdabd50d95e1942faa",
   "fingerprintVersion": 2
+ },
+ {
+  "version": "20261212142222",
+  "name": "net_worth_parts",
+  "fingerprint": "bf862053d00b89b48df31495fb060ec3",
+  "framingFingerprint": "c78f0f1dc1a466084cd52a23a8765558",
+  "fingerprintVersion": 2
  }
 ]
