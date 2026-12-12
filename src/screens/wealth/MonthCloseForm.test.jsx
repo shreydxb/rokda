@@ -68,7 +68,19 @@ describe('Closing a month', () => {
     expect(upserts[0].table).toBe('net_worth_snapshots');
     expect(upserts[0].options).toEqual({ onConflict: 'household_id,snapshot_date', ignoreDuplicates: true });
     expect(upserts[0].row.assets).toBe(1000);
+    // Closed on the live totals, the month remembers what they were made of.
+    expect(upserts[0].row.parts).toEqual({ cash: 1000 });
     expect(onClosed).toHaveBeenCalled();
+  });
+
+  // A figure typed by hand cannot be split into its groups.
+  it('keeps no parts for a month closed on an edited figure', async () => {
+    open();
+    await click(screen.getByRole('button', { name: /^Close / }));
+    fireEvent.change(screen.getByLabelText('Assets (AED)'), { target: { value: '1200' } });
+    await click(screen.getByRole('button', { name: /Confirm & close/ }));
+    expect(upserts[0].row.assets).toBe(1200);
+    expect(upserts[0].row.parts).toBeNull();
   });
 
   // The QA recheck: "Close August" from live September balances must never
