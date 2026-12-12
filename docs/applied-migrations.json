@@ -758,5 +758,12 @@
   "fingerprint": "bf862053d00b89b48df31495fb060ec3",
   "framingFingerprint": "c78f0f1dc1a466084cd52a23a8765558",
   "fingerprintVersion": 2
+ },
+ {
+  "version": "20261212222505",
+  "name": "subscription_dismissals",
+  "fingerprint": "31ec5d7d16abdaeb3c189f8a56d1f265",
+  "framingFingerprint": "9a92ff48193ed6a1b24ad2a1b73d80d3",
+  "fingerprintVersion": 2
  }
 ]
