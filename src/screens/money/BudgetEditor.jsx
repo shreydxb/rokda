@@ -8,10 +8,10 @@ import './TransactionEditor.css';
 
 const MONTH_LABELS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-export default function BudgetEditor({ item, householdId, categories, year, month, onClose, onSaved, onOpenRecords }) {
+export default function BudgetEditor({ item, preset = null, householdId, categories, year, month, onClose, onSaved, onOpenRecords }) {
   const drawerRef = useDrawerFocus();
-  const [categoryId, setCategoryId] = useState(item?.category_id ?? categories.find((c) => c.kind === 'expense')?.id ?? '');
-  const [amount, setAmount] = useState(item ? String(item.amount) : '');
+  const [categoryId, setCategoryId] = useState(item?.category_id ?? preset?.category_id ?? categories.find((c) => c.kind === 'expense')?.id ?? '');
+  const [amount, setAmount] = useState(item ? String(item.amount) : preset?.amount != null ? String(preset.amount) : '');
   const [applyTo, setApplyTo] = useState('month'); // 'month' | 'year'
   const [alertsEnabled, setAlertsEnabled] = useState(item?.alerts_enabled !== false);
   const [dirty, setDirty] = useState(false);

@@ -535,3 +535,83 @@ describe('Budget: a payment covering several months', () => {
     expect(screen.getByRole('region', { name: 'Spent of budget' }).textContent).toMatch(/5,850\s*of 5,850/);
   });
 });
+
+// docs/decisions.md, "Budget says what is safe to spend".
+describe('Budget: the month’s outlook, track record and what is not budgeted', () => {
+  const CATS = [
+    { id: 'home', name: 'Home', kind: 'expense', parent_id: null },
+    { id: 'rent', name: 'Rent', kind: 'expense', parent_id: 'home' },
+    { id: 'food', name: 'Food', kind: 'expense', parent_id: null },
+    { id: 'fun', name: 'Going out', kind: 'expense', parent_id: null },
+  ];
+  const tx = (id, category_id, amount, occurred_at) => ({ id, category_id, amount, kind: 'expense', occurred_at, is_shared: true });
+  const render = () =>
+    renderScreen(
+      <Budget
+        household={{ id: 'h' }}
+        me={{ id: 'm1' }}
+        members={[{ id: 'm1', display_name: 'Alex' }]}
+        loading={false}
+        data={{
+          categories: CATS,
+          budgets: [
+            { id: 'b1', category_id: 'home', year: 2026, month: 11, amount: 6000 },
+            { id: 'b2', category_id: 'food', year: 2026, month: 11, amount: 2000 },
+            { id: 'b3', category_id: 'home', year: 2026, month: 10, amount: 6000 },
+            { id: 'b4', category_id: 'food', year: 2026, month: 10, amount: 2000 },
+          ],
+          transactions: [
+            tx('r10', 'rent', -5000, '2026-10-01'),
+            tx('f10', 'food', -2500, '2026-10-10'),
+            tx('g10', 'fun', -800, '2026-10-12'),
+            tx('g09', 'fun', -400, '2026-09-12'),
+            tx('r11', 'rent', -5000, '2026-11-01'),
+            tx('f11', 'food', -800, '2026-11-08'),
+          ],
+          recurring: [
+            { id: 'rc1', name: 'Rent', category_id: 'rent', amount: -5000, cadence: 'monthly', next_due_date: '2026-01-01', is_shared: true },
+            { id: 'rc2', name: 'Internet', category_id: 'home', amount: -400, cadence: 'monthly', next_due_date: '2026-01-25', is_shared: true },
+          ],
+          reload: vi.fn().mockResolvedValue(undefined),
+        }}
+      />,
+    );
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 16, 12));
+    upserts.length = 0;
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('gives what is left, safe a day after the bills to come, and the month-end forecast', () => {
+    render();
+    const hero = screen.getByRole('region', { name: 'Spent of budget' });
+    const fig = (label) => within(hero).getByText(label, { selector: 'dt' }).closest('div').textContent;
+    // 8,000 budgeted, 5,800 spent: 2,200 left over 15 days; 400 of internet to come.
+    expect(fig('Left')).toMatch(/2,200.*15 days to go/);
+    expect(fig('Safe a day')).toMatch(/120.*after 400 of bills to come \(Internet\)/);
+    // 800 day to day in 16 days, carried 14 more: 5,800 + 400 + 700.
+    expect(fig('Month-end forecast')).toMatch(/6,900.*1,100 under the budget/);
+  });
+
+  it('lists the months before with a budget and how each went', () => {
+    render();
+    const card = screen.getByRole('region', { name: 'Track record' });
+    expect(card.textContent).toMatch(/Within budget in 1 of 1 month/);
+    expect(within(card).getAllByRole('row')[1].textContent).toMatch(/Oct 2026\s*7,500\s*8,000\s*500 under/);
+  });
+
+  it('offers a budget at the usual month for spending with none', async () => {
+    render();
+    const card = screen.getByRole('region', { name: 'Not budgeted yet' });
+    expect(within(card).getAllByRole('row')[1].textContent).toMatch(/Going out\s*600\s*0/);
+    await act(async () => {
+      fireEvent.click(within(card).getByRole('button', { name: 'Budget Going out' }));
+    });
+    const dialog = screen.getByRole('dialog', { name: 'Set budget' });
+    expect(within(dialog).getByDisplayValue('600')).toBeTruthy();
+  });
+});
