@@ -333,7 +333,12 @@ export async function proposeTrade(
   member: { id: string; household_id: string },
   draft: TradeDraft,
   updateId: unknown,
+  // A trade read from a broker's statement (statementMessages.ts) is recorded
+  // as one, and each of a statement's proposals has its own key.
+  opts: { source?: "statement"; proposalRef?: string } = {},
 ): Promise<void> {
+  const sourceField = opts.source ? { source: opts.source } : {};
+  const proposalRef = opts.proposalRef ?? updateId;
   let holdings: HoldingLite[];
   let members: Array<{ id: string; display_name: string }>;
   let funds: Array<{ id: string; name: string; currency: string; owner_member_id: string | null; archived_at: string | null }>;
@@ -418,6 +423,7 @@ export async function proposeTrade(
         price: draft.price,
         fees: draft.fees,
         funds_account_id: null,
+        ...sourceField,
         draft: first,
         holding_name: newHolding.name,
         currency: newHolding.currency,
@@ -431,7 +437,7 @@ export async function proposeTrade(
         newHolding,
         today: householdToday(),
       }),
-      updateId,
+      proposalRef,
     );
     return;
   }
@@ -477,6 +483,7 @@ export async function proposeTrade(
       tax_to_confirm: taxToConfirm,
       funds_account_id: effect.funds_account_id ?? null,
       expected_version: effect.trades_version,
+      ...sourceField,
       draft,
       holding_name: holding.name,
       currency: holding.currency,
@@ -491,6 +498,6 @@ export async function proposeTrade(
       lastPrice: holding.current_price,
       today: householdToday(),
     }),
-    updateId,
+    proposalRef,
   );
 }

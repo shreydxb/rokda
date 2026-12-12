@@ -73,6 +73,11 @@ describe('tradeRow', () => {
       .toEqual({ title: 'Sell 1 at INR 1,200.00', detail: '29 Oct 2026 · brokerage 20.00 · profit 180.00 · tax to confirm' });
     expect(TRADE_KIND_LABELS.opening).toBe('Opening');
   });
+
+  it('says when a trade was read off a broker statement', () => {
+    expect(tradeRow({ kind: 'buy', units: 5, price: 140, fees: 0, tax_withheld: 0, source: 'statement', trade_date: '2026-12-13' }, 'USD'))
+      .toEqual({ title: 'Buy 5 at USD 140.00', detail: '13 Dec 2026 · from a statement' });
+  });
 });
 
 describe('salesProfit', () => {

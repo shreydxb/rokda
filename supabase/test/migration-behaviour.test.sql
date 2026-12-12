@@ -4000,6 +4000,39 @@ begin
   raise notice 'B3-12 ok: trade, trade_undo and asking are accepted; an unknown kind is not';
 end $$;
 
+-- Statement trades (SHR-372): a trade proposal read from a broker's statement
+-- is recorded with source 'statement'; any other source in the payload is
+-- recorded as the bot's, never taken as given.
+do $$
+declare
+  hh constant uuid := '11111111-1111-1111-1111-111111111111';
+  m constant uuid := '22222222-2222-2222-2222-0000000000b7';
+  abc constant uuid := 'b3000000-0000-0000-0000-000000000001';
+  v int; r jsonb;
+begin
+  select trades_version into v from holdings where id = abc;
+  insert into bot_proposals (id, household_id, member_id, kind, payload, chat_id) values
+    ('b3a00000-0000-4000-8000-000000000031', hh, m, 'trade', jsonb_build_object(
+      'holding_id', abc, 'kind', 'buy', 'trade_date', '2026-10-28', 'units', 1, 'price', 150, 'fees', 0,
+      'source', 'statement', 'expected_version', v), 1);
+  r := apply_bot_proposal('b3a00000-0000-4000-8000-000000000031', m);
+  if (r ->> 'outcome' <> 'applied'
+     or (select source from holding_trades where proposal_id = 'b3a00000-0000-4000-8000-000000000031') <> 'statement') is not false then
+    raise exception 'statement trade FAILED: gave %, source %', r, (select source from holding_trades where proposal_id = 'b3a00000-0000-4000-8000-000000000031');
+  end if;
+  select trades_version into v from holdings where id = abc;
+  insert into bot_proposals (id, household_id, member_id, kind, payload, chat_id) values
+    ('b3a00000-0000-4000-8000-000000000032', hh, m, 'trade', jsonb_build_object(
+      'holding_id', abc, 'kind', 'buy', 'trade_date', '2026-10-28', 'units', 1, 'price', 150, 'fees', 0,
+      'source', 'app', 'expected_version', v), 1);
+  r := apply_bot_proposal('b3a00000-0000-4000-8000-000000000032', m);
+  if (r ->> 'outcome' <> 'applied'
+     or (select source from holding_trades where proposal_id = 'b3a00000-0000-4000-8000-000000000032') <> 'bot') is not false then
+    raise exception 'statement trade FAILED: a payload naming the app gave %', r;
+  end if;
+  raise notice 'statement trades ok: a statement''s trade is recorded as one, and any other source as the bot''s';
+end $$;
+
 -- B3-13: the day a split was asked about is kept on a traded holding without
 -- touching its units, average or version, which only its trades move.
 do $$

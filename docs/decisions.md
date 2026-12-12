@@ -5273,3 +5273,47 @@ tab for that, after Budget.
   same rules as every other total (`lib/cashFlow.js`).
 - **Not done:** income by account rather than category, and a flow through
   subcategories; both can follow if groups prove too coarse.
+
+## The bot checks a broker statement
+
+Units drift from the broker when a trade goes unrecorded, and finding which
+one meant comparing every holding by hand (SHR-372, share trades step 5). A
+member now sends the bot the broker's holdings download, or screenshots of
+the broker app captioned "holdings", and gets the trades that explain each
+difference to confirm.
+
+- **Every proposal is an ordinary trade confirmation.** A difference becomes
+  the same draft a typed trade does, previewed by the database and saved by
+  `apply_bot_proposal` only on a yes, so nothing a statement says is written
+  without being seen. Each is recorded with source `statement`, which
+  `apply_bot_proposal` now takes from the proposal (`statement`, or else
+  `bot`; never anything else). Each of a statement's proposals has a key of
+  its own, so a redelivered message finds them instead of asking again.
+- **Only what the figures explain is proposed.** More units: a buy of the
+  difference at the price that moves the app's average to the statement's.
+  Units times a whole number with the average divided by it: a split. A stock
+  only on the statement: a new holding, if the statement gives its currency.
+  Anything else (a line not read in full, another currency, a buy price at
+  or below zero, a sale that moved the average, the same units with another
+  average, a line matching two holdings) is listed for the app. Averages
+  within half a percent agree, since brokers round them and differ on
+  brokerage.
+- **A sale is not proposed.** A holdings statement has no sale price, and the
+  bot asks one question at a time, so asking for several would hold every
+  other proposal up. The reply gives the message that records each sale, for
+  the member to send with its price.
+- **Nothing is sold or deleted for being missing.** A holding at the broker
+  that a download leaves out is listed. A screenshot shows part of a list,
+  so nothing is listed as missing from one. The broker is the fund most of
+  the matched holdings pay from; with none matched, nothing is called missing.
+- **The broker's cash is offered, not applied**, as the fund's balance and
+  last, after the trades that move it.
+- **Dated the statement's day**, read from it where it says, or today. A day
+  after today is a misreading and is not used.
+- **A spreadsheet is read without the AI service**: its heading row is found
+  by column names (symbol or name, quantity, average), so a file that isn't
+  a holdings download (a bank export) goes on as any file does. `.xlsx` is
+  read with SheetJS from npm (0.18.5, the last version there). Its known
+  advisories concern crafted files; only a linked member's files reach it.
+  The column names are the common ones and are to be checked against the
+  household's own downloads, which stay out of this public repository.

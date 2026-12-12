@@ -424,8 +424,9 @@ Net worth, which holds the accounts.
   (`holding_trades`); its units and average price are worked out from them,
   and read-only in its details once it has them. A trade moves the broker's
   funds account and the holding's value together. The Trades tab lists a
-  traded holding's trades, newest first, with brokerage, tax and what each
-  sale made; "Record a trade" (buy, sell or split), "Fix" and "Delete" are
+  traded holding's trades, newest first, with brokerage, tax, what each
+  sale made and "from a statement" on one the bot read off a broker's
+  statement; "Record a trade" (buy, sell or split), "Fix" and "Delete" are
   checked by the database first, and saved exactly as shown.
   A US-listed or Indian share has a withholding rate on dividends (30% and
   20.8% by default) and a fee per share in its editor, and a broker fund
@@ -655,6 +656,22 @@ went: Overview's Plan strip and To do say what it said.
   this year?" answers from the
   recorded sales. A traded holding whose value moves by more than 40% between
   two price days with no trade between gets a question about a split.
+- Checks a broker's holdings statement against the app: a spreadsheet
+  download (.csv or .xlsx, recognised by its symbol, quantity and average
+  columns), or a screenshot of a broker app's holdings captioned "holdings"
+  or "portfolio" (read by the AI service; a photo without that caption is a
+  receipt, as before). It replies with what matched and what differs, then a
+  confirmation for each difference (up to 10; the rest are listed to fix in
+  the app): more units is a buy at the price that explains the new average,
+  units times n with the average divided by n a split, a stock only on the
+  statement a new holding. Fewer units is a sale the statement has no price
+  for, so the reply gives the message to send with it ("sold 6 ABC at PRICE
+  on 13 Dec"). A holding at that broker missing from a download is listed,
+  never changed; a screenshot checks only what it shows. Lines it cannot
+  explain (unreadable, another currency, an average that doesn't add up) are
+  listed for the app. The broker's cash on a screenshot is offered last as
+  the fund's balance. Trades are dated the statement's day, or today when it
+  shows none, and recorded with source "statement".
 - Records transfers between the household's own accounts ("paid the card
   3000 from the current account"): `Transfer AED 3,000 · Current account →
   Bank card · 3 Oct`, with Record and Cancel (a "yes", 👍 or "no" works too);

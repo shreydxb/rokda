@@ -29,8 +29,10 @@ existing trade confirmation and `apply_bot_proposal`:
   A price that comes out at or below zero is not proposed; the line says the
   average does not add up and to fix it in the app.
 - **Fewer units** → a sale of the difference. The sale price is not on a
-  holdings statement, so the bot asks for it (the trade's existing "price"
-  question) before the proposal.
+  holdings statement, and the bot asks one question at a time, so the reply
+  gives the message that records it ("sold 6 Example Co at PRICE on 13 Dec")
+  for the member to send with the price. (Changed while building: asking for
+  several prices at once would hold every other proposal up.)
 - **Units × n and average ÷ n** (within rounding) → a split n for 1.
 - **On the statement, not in the app** → a first buy at the statement's units
   and average (`preview_new_holding_trade`), currency from the statement.
@@ -38,7 +40,7 @@ existing trade confirmation and `apply_bot_proposal`:
 - **Broker cash shown** → an `account_balances` proposal setting the fund to
   that figure, sent last.
 
-Every trade is dated the statement's date (asked when the statement shows
+Every trade is dated the statement's date (today when the statement shows
 none), recorded with source `statement`, and moves the broker fund as a typed
 trade does. More than 10 differences: the first 10 are proposed, the rest are
 listed to fix in the app.
@@ -47,7 +49,8 @@ listed to fix in the app.
 
 1. A statement that matches gets "Everything matches" and no proposal.
 2. More units on the statement: a proposed buy, units the difference, price
-   from the change in the average; fewer units: a sale, its price asked.
+   from the change in the average; fewer units: the sale listed with the
+   message that records it.
 3. Units × n with the average ÷ n: a proposed split.
 4. A stock only on the statement: a proposed new holding; one only in the app:
    listed as "not on the statement", never changed.

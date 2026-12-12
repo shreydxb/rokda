@@ -2,7 +2,7 @@
 // statement against the member's holdings, and the trade that explains each
 // difference. Pure functions, tested on their own; made-up stocks only.
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { compareStatement, draftFor, type StatementHolding, type StatementLine, statementSummary } from "./statementCheck.ts";
+import { compareStatement, draftFor, proposable, type StatementHolding, type StatementLine, statementSummary } from "./statementCheck.ts";
 
 const ME = "m-sender";
 const PARTNER = "m-partner";
@@ -129,4 +129,25 @@ Deno.test("the summary proposes up to the shown number and lists the rest, with 
   assert(text.includes("1 more differs; fix in the app:"));
   assert(text.includes("· New 2: not in the app, 10 units"));
   assert(text.includes("Cash on the statement:"));
+});
+
+Deno.test("a sale is not proposed: the summary gives the message to send with its price", () => {
+  const c = compareStatement([line({ units: 4 })], [holding({})], ME);
+  assertEquals(proposable(c), []);
+  const text = statementSummary(c, { asOf: "13 Dec", shown: 10 });
+  assert(text.includes("1 has fewer units, a sale the statement has no price for. Send each with its price:"));
+  assert(text.includes("· sold 6 Example Co at PRICE on 13 Dec"));
+});
+
+Deno.test("a new stock without a currency is listed, not asked about", () => {
+  const c = compareStatement([line({ symbol: "NEWS", name: "Newstock", currency: null })], [], ME);
+  assertEquals(c.differences, []);
+  assertEquals(c.unexplained, [{ label: "Newstock", reason: "no_currency" }]);
+});
+
+Deno.test("screenshots are partial: what they don't show is not listed as missing", () => {
+  const c = compareStatement([line({})], [holding({}), holding({ id: "h-old", name: "Other Inc", price_symbol: "OTHR.NS" })], ME);
+  const text = statementSummary(c, { asOf: "13 Dec", shown: 10, partial: true });
+  assert(!text.includes("Other Inc"));
+  assert(text.includes("Only what the screenshots show was checked"));
 });

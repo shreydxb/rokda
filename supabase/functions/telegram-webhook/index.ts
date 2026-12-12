@@ -54,6 +54,7 @@ import { secretsMatch } from "../_shared/requestAuth.ts";
 import { AI_BUSY_NOTHING_SAVED, AI_BUSY_REPLY, classifyAndRoute, NOT_AN_EXPENSE_REPLY, phraseAnswer } from "./ai.ts";
 import { runAutopayCheck } from "./checks/autopay.ts";
 import { proposeAccountBalances, runBalanceCheckin } from "./checks/balanceCheckin.ts";
+import { handleStatementMessage } from "./statementMessages.ts";
 import { runMonthlyBriefCheck, runWeeklyBriefCheck } from "./checks/briefs.ts";
 import { COMMANDS, commandOf, handleCommand } from "./commands.ts";
 import { runBudgetAlertCheck } from "./checks/budgetAlerts.ts";
@@ -376,6 +377,13 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
   const photos = message.photo as Array<{ file_id: string }> | undefined;
   const doc = message.document as { file_id: string } | undefined;
   const fileId = photos?.length ? photos[photos.length - 1].file_id : doc?.file_id;
+
+  // A broker's holdings statement (a spreadsheet download, or a photo
+  // captioned "holdings") is checked against the app and answered with the
+  // trades that explain each difference (statementMessages.ts), rather than
+  // read as a receipt. Anything else, a spreadsheet that isn't a holdings
+  // download included, goes on as before.
+  if (fileId && await handleStatementMessage(chatId, member, message, updateId)) return new Response("ok");
 
   // "/brief" (and a few aliases) short-circuits straight to a template
   // digest -- no LLM call, so it's free, and it's checked before anything

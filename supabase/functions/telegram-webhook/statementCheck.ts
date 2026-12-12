@@ -31,7 +31,7 @@ export type Difference =
 // member to fix in the app, never guessed.
 export type Unexplained = {
   label: string;
-  reason: "unreadable" | "currency" | "average" | "average_only" | "two_holdings";
+  reason: "unreadable" | "currency" | "no_currency" | "average" | "average_only" | "two_holdings";
 };
 
 export type StatementComparison = {
@@ -41,6 +41,9 @@ export type StatementComparison = {
   // Holdings the member has (units above zero) that the statement does not
   // list. Never sold or deleted: a statement can leave a line out.
   notOnStatement: StatementHolding[];
+  // The holdings the statement's lines matched, so the caller can tell which
+  // broker the statement is from.
+  matched: StatementHolding[];
 };
 
 // Units compare to six places, as the database keeps them.
@@ -111,7 +114,7 @@ function splitRatio(before: number, after: number): number | null {
  */
 export function compareStatement(lines: StatementLine[], holdings: StatementHolding[], ownerMemberId: string): StatementComparison {
   const own = holdings.filter((h) => h.owner_member_id === ownerMemberId);
-  const result: StatementComparison = { matches: 0, differences: [], unexplained: [], notOnStatement: [] };
+  const result: StatementComparison = { matches: 0, differences: [], unexplained: [], notOnStatement: [], matched: [] };
   const seen = new Set<string>();
 
   for (const line of combine(lines)) {
@@ -129,7 +132,10 @@ export function compareStatement(lines: StatementLine[], holdings: StatementHold
     }
     const holding = found[0];
     if (!holding) {
-      result.differences.push({ kind: "new", line, units, price: roundPrice(line.avgPrice) });
+      // A first buy needs the stock's currency, and asking for it would hold
+      // up every other proposal behind one question.
+      if (!line.currency) result.unexplained.push({ label, reason: "no_currency" });
+      else result.differences.push({ kind: "new", line, units, price: roundPrice(line.avgPrice) });
       continue;
     }
     seen.add(holding.id);
@@ -174,7 +180,15 @@ export function compareStatement(lines: StatementLine[], holdings: StatementHold
   }
 
   result.notOnStatement = own.filter((h) => !seen.has(h.id) && (Number(h.quantity) || 0) > 0);
+  result.matched = own.filter((h) => seen.has(h.id));
   return result;
+}
+
+// A sale's price is not on a holdings statement, and the bot asks one
+// question at a time, so a sale is not proposed: the summary gives the
+// message that records it, for the member to send with the price.
+export function proposable(c: StatementComparison): Exclude<Difference, { kind: "sell" }>[] {
+  return c.differences.filter((d): d is Exclude<Difference, { kind: "sell" }> => d.kind !== "sell");
 }
 
 /**
@@ -211,6 +225,7 @@ export function draftFor(diff: Difference, ownerMemberId: string, tradeDate: str
 const UNEXPLAINED_WORDS: Record<Unexplained["reason"], string> = {
   unreadable: "couldn't read its units or average",
   currency: "a different currency from the app",
+  no_currency: "not in the app, and the statement doesn't say its currency",
   average: "the average doesn't add up to a trade",
   average_only: "same units, a different average",
   two_holdings: "matches two of your holdings",
@@ -235,7 +250,10 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  * the app but not on the statement. `shown` is how many differences get a
  * proposal; any more are listed to fix in the app.
  */
-export function statementSummary(c: StatementComparison, opts: { asOf: string; shown: number; cash?: { amount: number; currency: string } | null }): string {
+export function statementSummary(
+  c: StatementComparison,
+  opts: { asOf: string; shown: number; cash?: { amount: number; currency: string } | null; partial?: boolean },
+): string {
   const checked = c.matches + c.differences.length + c.unexplained.length;
   const lines = [`Checked ${plural(checked, "holding", "holdings")} against the statement of ${opts.asOf}.`];
   if (c.differences.length === 0 && c.unexplained.length === 0 && c.notOnStatement.length === 0) {
@@ -244,8 +262,9 @@ export function statementSummary(c: StatementComparison, opts: { asOf: string; s
     return lines.join("\n");
   }
   if (c.matches > 0) lines.push(`${c.matches} match.`);
-  const proposed = c.differences.slice(0, opts.shown);
-  const left = c.differences.slice(opts.shown);
+  const all = proposable(c);
+  const proposed = all.slice(0, opts.shown);
+  const left = all.slice(opts.shown);
   if (proposed.length > 0) {
     lines.push(`${plural(proposed.length, "differs", "differ")}, each below to confirm or skip:`);
     for (const d of proposed) lines.push(`· ${differenceLine(d)}`);
@@ -254,11 +273,18 @@ export function statementSummary(c: StatementComparison, opts: { asOf: string; s
     lines.push(`${plural(left.length, "more differs", "more differ")}; fix in the app:`);
     for (const d of left) lines.push(`· ${differenceLine(d)}`);
   }
+  const sales = c.differences.filter((d) => d.kind === "sell");
+  if (sales.length > 0) {
+    lines.push(`${plural(sales.length, "has", "have")} fewer units, a sale the statement has no price for. Send each with its price:`);
+    for (const d of sales) if (d.kind === "sell") lines.push(`· sold ${units(d.units)} ${d.holding.name} at PRICE on ${opts.asOf}`);
+  }
   if (c.unexplained.length > 0) {
     lines.push(`${plural(c.unexplained.length, "needs", "need")} a look in the app:`);
     for (const u of c.unexplained) lines.push(`· ${u.label}: ${UNEXPLAINED_WORDS[u.reason]}`);
   }
-  if (c.notOnStatement.length > 0) {
+  if (opts.partial) {
+    lines.push("Only what the screenshots show was checked; anything not on them is left as it is.");
+  } else if (c.notOnStatement.length > 0) {
     lines.push(`In the app but not on the statement (left as they are): ${c.notOnStatement.map((h) => h.name).join(", ")}.`);
   }
   if (opts.cash) lines.push(`Cash on the statement: ${money(opts.cash.amount, opts.cash.currency)}, below to confirm.`);

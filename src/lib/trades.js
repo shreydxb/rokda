@@ -68,6 +68,9 @@ export function tradeRow(trade, currency) {
     parts.push(Number(trade.realised) < 0 ? `loss ${money2(-Number(trade.realised))}` : `profit ${money2(trade.realised)}`);
   }
   if (trade.tax_to_confirm) parts.push('tax to confirm');
+  // A trade the bot read off a broker's statement says so (docs/decisions.md,
+  // "The bot checks a broker statement"): it was worked out, not typed.
+  if (trade.source === 'statement') parts.push('from a statement');
   return { title, detail: parts.join(' · ') };
 }
 
