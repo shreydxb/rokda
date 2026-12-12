@@ -125,6 +125,10 @@ insert into independence_income (id, household_id, name, kind, amount) values
 insert into after_work_costs (id, household_id, name, amount) values
   ('f2000000-0000-0000-0000-000000000002', 'd2000000-0000-0000-0000-000000000002', 'Their cover', 9000);
 
+-- Subscription dismissals: one in the other household, to be reached for.
+insert into subscription_dismissals (id, household_id, merchant_key) values
+  ('f2000000-0000-0000-0000-000000000003', 'd2000000-0000-0000-0000-000000000002', 'their gym');
+
 -- Household notes: one in the other household, to be reached for.
 insert into household_notes (id, household_id, title, body) values
   ('f3000000-0000-0000-0000-000000000001', 'd2000000-0000-0000-0000-000000000002', 'Their plan', 'Private');
@@ -279,6 +283,38 @@ begin
   get diagnostics n = row_count;
   if (n <> 1) is not false then raise exception 'after_work_costs FAILED: a member could not delete their own row'; end if;
   raise notice 'after_work_costs ok: own household only, in every direction';
+end $$;
+
+-- Subscription dismissals, likewise.
+do $$
+declare n int;
+begin
+  insert into subscription_dismissals (household_id, merchant_key) values ('d1000000-0000-0000-0000-000000000001', 'corner shop');
+  select count(*) into n from subscription_dismissals;
+  if (n <> 1) is not false then raise exception 'subscription_dismissals FAILED: a member sees % rows, expected only their own 1', n; end if;
+
+  begin
+    insert into subscription_dismissals (household_id, merchant_key) values ('d2000000-0000-0000-0000-000000000002', 'planted');
+    raise exception 'subscription_dismissals FAILED: a member wrote into another household';
+  exception
+    when insufficient_privilege then null;
+  end;
+
+  begin
+    update subscription_dismissals set household_id = 'd2000000-0000-0000-0000-000000000002' where merchant_key = 'corner shop';
+    raise exception 'subscription_dismissals FAILED: a member moved a row into another household';
+  exception
+    when insufficient_privilege then null;
+  end;
+
+  delete from subscription_dismissals where id = 'f2000000-0000-0000-0000-000000000003';
+  get diagnostics n = row_count;
+  if (n <> 0) is not false then raise exception 'subscription_dismissals FAILED: a member deleted another household''s row'; end if;
+
+  delete from subscription_dismissals where merchant_key = 'corner shop';
+  get diagnostics n = row_count;
+  if (n <> 1) is not false then raise exception 'subscription_dismissals FAILED: a member could not delete their own row'; end if;
+  raise notice 'subscription_dismissals ok: own household only, in every direction';
 end $$;
 
 -- Life plan ages: a member sets them for anyone in their own household --

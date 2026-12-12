@@ -90,6 +90,9 @@ const SOURCES = [
   // Which transactions are two sides of one transfer (docs/decisions.md,
   // "Transfers are neither income nor spending").
   { key: 'transactionLinks', query: (id) => supabase.from('transaction_links').select('*').eq('household_id', id).order('created_at').order('id') },
+  // Merchants the household said are not a subscription, for Recurring's
+  // finder (docs/decisions.md, "Recurring finds what looks like a subscription").
+  { key: 'subscriptionDismissals', query: (id) => supabase.from('subscription_dismissals').select('*').eq('household_id', id).order('created_at').order('id') },
   // Rupees per dirham by day, so a payment in rupees is estimated at its own
   // date's rate (docs/decisions.md, "A payment in rupees keeps both amounts").
   // The same for every household. One pair, so the day is unique.
@@ -124,6 +127,7 @@ const EMPTY_STATE = {
   backupRecords: [],
   yearlyChecks: [],
   transactionLinks: [],
+  subscriptionDismissals: [],
   fxRateHistory: [],
   errors: {},
   loadedAt: null,

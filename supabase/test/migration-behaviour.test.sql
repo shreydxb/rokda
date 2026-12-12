@@ -157,6 +157,26 @@ begin
   raise notice 'net worth parts ok: an object or nothing';
 end $$;
 
+-- A merchant is dismissed once per household, and never by a blank name.
+do $$
+begin
+  insert into subscription_dismissals (household_id, merchant_key) values ('11111111-1111-1111-1111-111111111111', 'corner shop');
+  begin
+    insert into subscription_dismissals (household_id, merchant_key) values ('11111111-1111-1111-1111-111111111111', 'corner shop');
+    raise exception 'subscription dismissals FAILED: one merchant dismissed twice';
+  exception
+    when unique_violation then null;
+  end;
+  begin
+    insert into subscription_dismissals (household_id, merchant_key) values ('11111111-1111-1111-1111-111111111111', '  ');
+    raise exception 'subscription dismissals FAILED: a blank merchant was stored';
+  exception
+    when check_violation then null;
+  end;
+  delete from subscription_dismissals where household_id = '11111111-1111-1111-1111-111111111111';
+  raise notice 'subscription dismissals ok: once per merchant, never blank';
+end $$;
+
 -- QA-05 / QA-04: two confirmed valuations give two dated points; the same day
 -- twice gives one.
 insert into holdings (id, household_id, name, asset_class, value_aed, is_shared)

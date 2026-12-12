@@ -8,6 +8,8 @@ import { everyLabel, recurringStrip, statusWords } from '../../lib/recurringTota
 import { scopedValue } from '../../lib/scope';
 import { billPaymentInitial, billTransferInitial } from '../../lib/transactionForm';
 import { householdToday } from '../../lib/day';
+import { billFromSubscription, findSubscriptions, yearlyTotal } from '../../lib/subscriptions';
+import { supabase } from '../../lib/supabaseClient';
 import { isoDay } from '../../lib/activityLink';
 import { Avatar, Card, Chip, EmptyState, Fold, InfoButton, KpiStrip } from '../../design-system/kit';
 import RecurringEditor from './RecurringEditor';
@@ -40,6 +42,8 @@ export default function Recurring({ household, members, me, data, loading }) {
   // A bill being marked paid, and the day its payment is dated.
   const [paying, setPaying] = useState(null);
   const now = useNow(data?.loadedAt);
+  const [dismissing, setDismissing] = useState(null);
+  const [dismissError, setDismissError] = useState(null);
 
   if (loading) return <div className="ov-skel" aria-busy="true" />;
 
@@ -52,8 +56,31 @@ export default function Recurring({ household, members, me, data, loading }) {
   const income = current.filter((x) => Number(x.r.amount) >= 0);
   const ended = ordered.filter((x) => x.ended);
   const strip = recurringStrip(visible, transactions, scopeMemberId, now);
+  // What looks like a subscription and is not a bill yet (docs/decisions.md,
+  // "Recurring finds what looks like a subscription"), against every bill the
+  // household has, so one person's view never offers the other's again.
+  const dismissed = new Set((data.subscriptionDismissals ?? []).map((d) => d.merchant_key));
+  const subscriptions = findSubscriptions({ transactions, recurring, dismissed, scopeMemberId, now });
+
+  // Not a subscription: kept for the household by the merchant's reduced
+  // name, so neither person is offered it again.
+  async function dismiss(s) {
+    setDismissing(s.key);
+    setDismissError(null);
+    const { error } = await supabase.from('subscription_dismissals').upsert({ household_id: household?.id, merchant_key: s.merchantKey }, { onConflict: 'household_id,merchant_key', ignoreDuplicates: true });
+    setDismissing(null);
+    if (error) {
+      setDismissError(`Couldn’t set ${s.name} aside: ${error.message}`);
+      return;
+    }
+    await reload();
+  }
   const markChip =
     strip.late > 0 ? <Chip tone="neg">{`${strip.late} late`}</Chip> : strip.unconfirmed > 0 ? <Chip tone="warn">Not confirmed</Chip> : strip.toMarkPaid > 0 ? <Chip tone="warn">Due soon</Chip> : <Chip tone="pos">All clear</Chip>;
+
+  const subscriptionsCard = subscriptions.length > 0 && (
+    <SubscriptionsCard found={subscriptions} now={now} busy={dismissing} error={dismissError} onAdd={(s) => setEditing({ preset: billFromSubscription(s, now) })} onDismiss={dismiss} />
+  );
 
   const tools = (
     <Tools>
@@ -85,6 +112,9 @@ export default function Recurring({ household, members, me, data, loading }) {
   return (
     <div className="rc">
       {tools}
+      {/* A suggestion, so beneath the household's own bills; there even before
+          the first one, as where a household with none finds what to add. */}
+      {recurring.length === 0 && subscriptionsCard}
       {recurring.length === 0 ? (
         <Card>
           <EmptyState title="No bills yet" body="Add rent, utilities and subscriptions, and they show on Overview's Next 30 days." action={{ label: '+ Bill', onClick: () => setEditing('new') }} />
@@ -109,6 +139,7 @@ export default function Recurring({ household, members, me, data, loading }) {
           <Card title="Bills" right={<span className="ds-muted">{bills.length}</span>} flush>
             {bills.length ? table(bills, 'Paid by') : <EmptyState title="No bills yet" body="Add rent, utilities and subscriptions." />}
           </Card>
+          {subscriptionsCard}
           <Card title="Expected income" right={<span className="ds-muted">{income.length}</span>} flush>
             {income.length ? table(income, 'Paid into') : <div className="rc-none">None set up.</div>}
           </Card>
@@ -124,7 +155,8 @@ export default function Recurring({ household, members, me, data, loading }) {
 
       {editing && (
         <RecurringEditor
-          item={editing === 'new' ? null : editing}
+          item={editing === 'new' || editing.preset ? null : editing}
+          preset={editing.preset ?? null}
           household={household}
           householdId={household?.id}
           accounts={accounts}
@@ -303,5 +335,98 @@ function RecurringTable({ rows, sixth, members, accounts, scopeMemberId, now, on
         </tbody>
       </table>
     </div>
+  );
+}
+
+const EVERY = { weekly: 'Weekly', monthly: 'Monthly', quarterly: 'Quarterly', yearly: 'Yearly' };
+
+// Merchants charged at a steady rhythm for about the same amount, not set up
+// as bills (lib/subscriptions.js): each with how often, when last charged and
+// next expected, a price change, what it costs a year, and the two answers,
+// Add as bill or Not a subscription.
+function SubscriptionsCard({ found, now, busy, error, onAdd, onDismiss }) {
+  const running = found.filter((s) => !s.stopped);
+  return (
+    <Card
+      title="Looks like a subscription"
+      info={
+        <InfoButton about="the subscription finder">
+          Merchants charged weekly, monthly, quarterly or yearly for about the same amount (three charges, or two a year apart) that are not set up as a bill. Add one to get its reminders and count it in Budget; set aside one that is not a subscription and it is not offered again, to either of you.
+        </InfoButton>
+      }
+      right={<span className="ds-muted">{`${running.length} running · ${formatMoney(yearlyTotal(found))} a year`}</span>}
+      flush
+    >
+      {error && (
+        <div className="rc-error" role="alert">
+          {error}
+        </div>
+      )}
+      <div className="ds-table-wrap" tabIndex={0} role="region" aria-label="Subscriptions found">
+        <table className="ds-table rc-subs">
+          <thead>
+            <tr>
+              <th scope="col">Merchant</th>
+              <th scope="col" className="rc-col-every">
+                Every
+              </th>
+              <th scope="col" className="rc-col-due">
+                Last charged
+              </th>
+              <th scope="col" className="rc-col-due">
+                Next
+              </th>
+              <th scope="col" className="ds-num">
+                Amount
+              </th>
+              <th scope="col" className="ds-num">
+                A year
+              </th>
+              <th scope="col" className="rc-col-subs-act" aria-label="Action" />
+            </tr>
+          </thead>
+          <tbody>
+            {found.map((s) => (
+              <tr key={s.key}>
+                <td>
+                  <span className="rc-subs-name">{s.name}</span>
+                  <div className="rc-sub">{`${plural(s.count, 'charge')}`}</div>
+                </td>
+                <td className="rc-every">{EVERY[s.cadence]}</td>
+                <td className="rc-due">
+                  <div>{shortDay(s.last)}</div>
+                  <div className="rc-sub">{relative(s.last, now)}</div>
+                </td>
+                <td className="rc-due">
+                  {s.stopped ? (
+                    <Chip tone="warn">May have stopped</Chip>
+                  ) : (
+                    <>
+                      <div>{shortDay(s.next)}</div>
+                      <div className="rc-sub">{relative(s.next, now)}</div>
+                    </>
+                  )}
+                </td>
+                <td className="ds-num">
+                  {formatMoney(s.amount)}
+                  {s.priceChange && <div className="rc-sub">{`${s.priceChange.to > s.priceChange.from ? 'up' : 'down'} from ${formatMoney(s.priceChange.from)} on ${shortDay(s.priceChange.on)}`}</div>}
+                </td>
+                <td className={`ds-num${s.stopped ? ' ds-muted' : ''}`}>{formatMoney(s.yearly)}</td>
+                <td className="rc-col-subs-act">
+                  <span className="rc-subs-btns">
+                    <button type="button" className="ds-btn ds-btn-sm" onClick={() => onAdd(s)} aria-label={`Add ${s.name} as a bill`}>
+                      Add as bill
+                    </button>
+                    <button type="button" className="ds-link" disabled={busy === s.key} onClick={() => onDismiss(s)} aria-label={`${s.name} is not a subscription`}>
+                      Not one
+                    </button>
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
   );
 }
