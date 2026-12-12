@@ -11,6 +11,7 @@ import './Money.css';
 import Activity from './money/Activity';
 import Recurring from './money/Recurring';
 import Budget from './money/Budget';
+import CashFlow from './money/CashFlow';
 import MonthEnd from './money/MonthEnd';
 import LoadFailure from './LoadFailure';
 import Freshness from './Freshness';
@@ -22,6 +23,7 @@ import { ToolsSlot } from './PageTools';
 const TABS = [
   { id: 'activity', label: 'Activity' },
   { id: 'budget', label: 'Budget' },
+  { id: 'cashflow', label: 'Cash flow' },
   { id: 'recurring', label: 'Recurring' },
   { id: 'monthend', label: 'Month end' },
 ];
@@ -115,6 +117,7 @@ export default function Money() {
           onOpenRecords={({ categoryId, year, month }) => navigate(activityHref({ categoryId, ...monthRange(year, month) }))}
         />
       )}
+      {tab === 'cashflow' && <CashFlow household={household} members={members} me={me} data={data} loading={loading} />}
       {tab === 'monthend' && <MonthEnd household={household} members={members} me={me} data={data} loading={loading} />}
       </ToolsSlot>
     </div>
