@@ -40,7 +40,7 @@ describe('QA-05: closing a month', () => {
     const once = closeRowFor('hh', '2026-08-01', { assets: 1000, liabilities: 400 });
     const twice = closeRowFor('hh', '2026-08-01', { assets: 1000, liabilities: 400 });
     expect(once).toEqual(twice);
-    expect(once).toEqual({ household_id: 'hh', snapshot_date: '2026-08-01', assets: 1000, liabilities: 400 });
+    expect(once).toEqual({ household_id: 'hh', snapshot_date: '2026-08-01', assets: 1000, liabilities: 400, parts: null });
     // The table's unique key is (household_id, snapshot_date), so an upsert on
     // it replaces rather than appends.
     expect(snapshotMonthKeys([once, twice]).size).toBe(1);

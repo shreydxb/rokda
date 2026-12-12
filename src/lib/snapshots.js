@@ -37,7 +37,10 @@ export function pendingClose(snapshots = [], now = new Date()) {
 // A figure that is not a number is refused rather than stored as zero: a
 // closed month is compared against for years, and a missing total is not a
 // total of nothing.
-export function closeRowFor(householdId, snapshotDate, { assets, liabilities }) {
+//
+// parts, when given, is what the totals were made of (netWorthInsights.js
+// storedParts); a month closed on figures typed by hand has none.
+export function closeRowFor(householdId, snapshotDate, { assets, liabilities, parts = null }) {
   const figure = (value, label) => {
     const n = typeof value === 'string' && value.trim() === '' ? NaN : Number(value);
     if (value == null || !Number.isFinite(n)) throw new Error(`A month cannot close without ${label}.`);
@@ -48,6 +51,7 @@ export function closeRowFor(householdId, snapshotDate, { assets, liabilities }) 
     snapshot_date: snapshotDate,
     assets: figure(assets, 'its assets'),
     liabilities: figure(liabilities, 'its liabilities'),
+    parts,
   };
 }
 

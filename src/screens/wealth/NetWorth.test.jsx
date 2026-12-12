@@ -112,6 +112,49 @@ describe('Net worth: the hero', () => {
     expect(fig('Assets')).toMatch(/6,000/);
     expect(fig('Liabilities')).toMatch(/−1,000/);
     expect(fig('Runway')).toMatch(/6 months/);
+    expect(fig('Debt ratio')).toMatch(/17% healthy/);
+  });
+});
+
+describe('Net worth: the insights', () => {
+  it('waits for a closed month before saying what changed', () => {
+    open({ accounts: [account('Current', 'checking')] });
+    expect(within(region('What changed')).getByText(/Once a month is closed in Month end/)).toBeTruthy();
+  });
+
+  it('lists what moved since the last month closed with its parts, debt paid down as a gain', () => {
+    open({
+      accounts: [account('Current', 'checking', { balance: 6000 }), account('Car loan', 'loan', { balance: 8000 })],
+      netWorthSnapshots: [{ snapshot_date: '2026-10-01', assets: 5000, liabilities: 10000, parts: { cash: 5000, loans: 10000 } }],
+    });
+    const card = region('What changed');
+    expect(card.textContent).toMatch(/Since October 2026 closed/);
+    const rows = within(card).getAllByRole('row').map((r) => r.textContent);
+    expect(rows[1]).toMatch(/Loans · paid down.*\+2,000/);
+    expect(rows[2]).toMatch(/Cash and bank.*\+1,000/);
+    expect(rows[3]).toMatch(/Net worth.*\+3,000/);
+  });
+
+  it('keeps what changed to the household view', () => {
+    open({ accounts: [account('Current', 'checking')], netWorthSnapshots: [{ snapshot_date: '2026-10-01', assets: 1, liabilities: 0, parts: { cash: 1 } }] }, { scope: 'me' });
+    expect(within(region('What changed')).getByText(/switch to Both/)).toBeTruthy();
+  });
+
+  it('gives the next milestone, dated at the past year’s pace', () => {
+    open({
+      accounts: [account('Current', 'checking', { balance: 30000 })],
+      netWorthSnapshots: [{ snapshot_date: '2026-05-01', assets: 18000, liabilities: 0 }],
+    });
+    const card = region('Next milestone');
+    expect(card.textContent).toMatch(/50,000/);
+    expect(card.textContent).toMatch(/20,000 to go/);
+    expect(card.textContent).toMatch(/About Oct 2027, in 11 months, at the past year’s pace of 1,9\d\d a month/);
+    expect(within(card).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('20');
+  });
+
+  it('promises no date without a closed month', () => {
+    open({ accounts: [account('Current', 'checking', { balance: 30000 })] });
+    expect(region('Next milestone').textContent).toMatch(/A date needs a closed month/);
   });
 });
 
@@ -225,6 +268,7 @@ describe('Net worth: the ledger', () => {
     expect(legend).toMatch(/US equity 50%/);
     expect(legend).toMatch(/Commodity 8%/);
     expect(region('What the assets are').textContent).toMatch(/121,000 in all/);
+    expect(region('What the assets are').textContent).toMatch(/100% within reach in days/);
   });
 
   it('adds an account from the header', async () => {
