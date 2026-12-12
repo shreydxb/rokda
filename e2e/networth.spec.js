@@ -47,3 +47,17 @@ test('the ledger fits a narrower window without cutting its figures off', async 
   const overflow = await page.locator('.nw .ds-table-wrap').evaluateAll((wraps) => wraps.map((w) => w.scrollWidth - w.clientWidth));
   expect(overflow.every((px) => px <= 1)).toBe(true);
 });
+
+// The insights (docs/decisions.md, "Net worth says what changed"): what moved
+// since the last month closed with its parts, and the next milestone.
+test('Net worth says what changed since a closed month and how far the next milestone is', async ({ page }) => {
+  const { data } = await import('./fixtures.js');
+  const snapshots = data.net_worth_snapshots.map((s, i) => (i === data.net_worth_snapshots.length - 1 ? { ...s, parts: { cash: 100000, investments: 58000, cards: 3500 } } : s));
+  await stubSupabase(page, { tables: { net_worth_snapshots: snapshots } });
+  await page.goto('/wealth', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('.om-main .ov-skel')).toHaveCount(0, { timeout: 15_000 });
+  const changed = page.getByRole('region', { name: 'What changed', exact: true });
+  await expect(changed).toContainText(/Since \w+ \d{4} closed/);
+  await expect(changed.getByRole('row').last()).toContainText('Net worth');
+  await expect(page.getByRole('region', { name: 'Next milestone', exact: true })).toContainText('to go');
+});

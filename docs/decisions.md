@@ -5147,3 +5147,37 @@ and the deposit was a bill recorded as spending, which it is not.
 - **The passbook corrects drift.** Bank rounding and a rate change mid-year
   are not modelled; entering the next passbook balance and its day starts the
   sum again from there.
+
+## Net worth says what changed
+
+Net worth gave the figure and its trend, but not where a month's change came
+from, how much of it could be reached, or what it was heading for. Three
+things are added, from figures the app already has, and no Ask box: the
+household reads the page rather than querying it.
+
+- **What changed is measured against a closed month.** A closed month now
+  keeps what its totals were made of (`net_worth_snapshots.parts`: cash and
+  bank, fixed deposits, investments, schemes, other assets, credit cards,
+  loans, in AED). Today's parts are set against the latest month that has
+  them. Rebuilding a past month from balance edits and price history was
+  ruled out: balances are snapshots typed in on different days, so a
+  rebuilt month would be a guess.
+- **Parts are kept only for a month closed on the live totals.** A total
+  edited by hand cannot be split, and parts that did not add up to the
+  totals beside them would mislead for good, so such a month keeps none and
+  the comparison uses an earlier one, or waits.
+- **Debt paid down is a gain.** Each group is shown by its effect on net
+  worth, so a smaller loan reads as a plus, as it is.
+- **Broker funds sit with investments, and schemes are their own group.**
+  Broker cash is waiting to buy holdings; a PPF or provident fund is held by
+  a rule, so it is not "investments" that can be sold.
+- **Within reach means days.** Cash, bank balances and investments that can
+  be sold are within reach; fixed deposits, schemes and other assets are held
+  until a date or a rule lets them go. Breaking a deposit early is possible
+  but costs, so it is counted as held.
+- **The debt ratio has three plain bands**: under 30% healthy, under 50%
+  worth watching, above that high. Only high is coloured.
+- **A milestone is a round number in the currency on screen** (1, 2.5 and
+  5 times a power of ten), so a household viewing in rupees sees a round
+  rupee figure. Its date uses the pace from the oldest closed month within a
+  year to today; with no closed month, or no growth, no date is promised.

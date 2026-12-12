@@ -141,6 +141,22 @@ begin
   raise notice 'QA-05 ok: closing a month twice leaves one point';
 end $$;
 
+-- A closed month's parts are an object of group totals, or nothing.
+do $$
+begin
+  insert into net_worth_snapshots (household_id, snapshot_date, assets, liabilities, parts)
+  values ('11111111-1111-1111-1111-111111111111', date '2026-07-01', 1000, 400, '{"cash": 600, "cards": 400}');
+  begin
+    insert into net_worth_snapshots (household_id, snapshot_date, assets, liabilities, parts)
+    values ('11111111-1111-1111-1111-111111111111', date '2026-06-01', 1000, 400, '[600, 400]');
+    raise exception 'net worth parts FAILED: a list was stored as parts';
+  exception
+    when check_violation then null;
+  end;
+  delete from net_worth_snapshots where household_id = '11111111-1111-1111-1111-111111111111' and snapshot_date = date '2026-07-01';
+  raise notice 'net worth parts ok: an object or nothing';
+end $$;
+
 -- QA-05 / QA-04: two confirmed valuations give two dated points; the same day
 -- twice gives one.
 insert into holdings (id, household_id, name, asset_class, value_aed, is_shared)

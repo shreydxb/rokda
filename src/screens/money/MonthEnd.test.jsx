@@ -288,7 +288,7 @@ describe('Month end: closing the month just ended', () => {
     expect(screen.getByLabelText('Assets (AED)').value).toBe('5000');
     expect(screen.getByLabelText('Liabilities (AED)').value).toBe('1000');
     await click(screen.getByRole('button', { name: /Confirm & close/ }));
-    expect(writes).toEqual([{ table: 'net_worth_snapshots', upsert: { household_id: 'hh', snapshot_date: '2026-10-01', assets: 5000, liabilities: 1000 } }]);
+    expect(writes).toEqual([{ table: 'net_worth_snapshots', upsert: { household_id: 'hh', snapshot_date: '2026-10-01', assets: 5000, liabilities: 1000, parts: { cash: 5000, cards: 1000 } } }]);
     expect(d.reload).toHaveBeenCalled();
   });
 

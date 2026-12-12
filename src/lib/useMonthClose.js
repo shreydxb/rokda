@@ -3,6 +3,7 @@ import { supabase } from './supabaseClient';
 import { unvaluedAccounts } from './accounts';
 import { isAwaitingFirstValuation } from './valuation';
 import { closeRowFor, pendingClose } from './snapshots';
+import { netWorthParts, storedParts } from './netWorthInsights';
 import { incompleteNote, netWorthSummary } from '../screens/overviewMath';
 
 // Closing the month just ended: the household's totals recorded as that
@@ -42,7 +43,17 @@ export function useMonthClose({ householdId, accounts, holdings, netWorthSnapsho
       return;
     }
     const householdWide = netWorthSummary(accounts, null, holdings);
-    setDraft({ assets: String(householdWide.assets), liabilities: String(householdWide.liabilities) });
+    setDraft({ assets: String(householdWide.assets), liabilities: String(householdWide.liabilities), live: householdWide });
+  }
+
+  // What the month was made of is kept only when it closes on the live
+  // totals: a figure edited by hand cannot be split into its groups, and
+  // parts that did not add up to the totals beside them would mislead "What
+  // changed" for good.
+  function partsFor(assetsValue, liabilitiesValue) {
+    const live = draft?.live;
+    if (!live || Math.abs(live.assets - assetsValue) >= 0.005 || Math.abs(live.liabilities - liabilitiesValue) >= 0.005) return null;
+    return storedParts(netWorthParts(accounts, holdings, null));
   }
 
   const assets = draft ? Number(draft.assets) : null;
@@ -64,7 +75,7 @@ export function useMonthClose({ householdId, accounts, holdings, netWorthSnapsho
     setError(null);
     const { data, error: writeError } = await supabase
       .from('net_worth_snapshots')
-      .upsert(closeRowFor(householdId, pending.snapshotDate, { assets, liabilities }), {
+      .upsert(closeRowFor(householdId, pending.snapshotDate, { assets, liabilities, parts: partsFor(assets, liabilities) }), {
         onConflict: 'household_id,snapshot_date',
         ignoreDuplicates: true,
       })

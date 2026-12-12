@@ -15,6 +15,8 @@ import { stalePrice } from '../../lib/investmentsView';
 import { tabHref } from '../../lib/activityLink';
 import { monthParam } from '../../lib/useMonthParam';
 import { assetGroups, liabilityRows } from '../../lib/netWorthLedger';
+import { debtToAssets, lastSnapshotWithParts, liquidity, netWorthParts, nextMilestone, whatChanged } from '../../lib/netWorthInsights';
+import { convertFromAed } from '../../lib/currency';
 import { useMoneyDisplay } from '../../lib/CurrencyContext';
 import { supabase } from '../../lib/supabaseClient';
 import { isLiquidAccount } from '../useOverviewData';
@@ -52,6 +54,15 @@ function composition(accounts, holdings, scopeMemberId) {
   }
   return [...totals].map(([label, value]) => ({ label, value }));
 }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const monthYear = (d) => `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+const durationText = (months) => {
+  if (months < 12) return `${months} month${months === 1 ? '' : 's'}`;
+  const years = Math.floor(months / 12);
+  const rest = months % 12;
+  return `${years} year${years === 1 ? '' : 's'}${rest ? ` ${rest} month${rest === 1 ? '' : 's'}` : ''}`;
+};
 
 const pctText = (share) => `${share >= 0 ? '+' : '−'}${Math.round(Math.abs(share) * 100)}%`;
 
@@ -98,6 +109,14 @@ export default function NetWorth({ household, me, members, data, loading }) {
   // the household's view.
   const historyAvailable = scopeMemberId === null;
   const series = useMemo(() => (historyAvailable ? buildNetWorthSeries(netWorthSnapshots, summary.assets, summary.liabilities, now) : []), [historyAvailable, netWorthSnapshots, summary, now]);
+  // The insights (docs/decisions.md, "Net worth says what changed"): the live
+  // figure split into its groups, set against the last closed month that
+  // remembers its own, which is the household's.
+  const liveParts = useMemo(() => netWorthParts(accounts, holdings, scopeMemberId), [accounts, holdings, scopeMemberId]);
+  const since = historyAvailable ? lastSnapshotWithParts(netWorthSnapshots) : null;
+  const changed = useMemo(() => (since ? whatChanged(since.parts, liveParts) : null), [since, liveParts]);
+  const scale = convertFromAed(1, money.code, household) ?? 1;
+  const milestone = useMemo(() => nextMilestone(summary.netWorth, series, scale), [summary.netWorth, series, scale]);
 
   if (loading) return <div className="ov-skel" aria-busy="true" />;
   // A total worked out without the accounts or holdings that failed to load
@@ -184,6 +203,10 @@ export default function NetWorth({ household, me, members, data, loading }) {
     </tr>
   );
 
+  const owedShare = debtToAssets(summary.assets, summary.liabilities);
+  const reach = liquidity(liveParts);
+  const sinceName = since ? new Date(`${String(since.snapshot_date).slice(0, 10)}T00:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : null;
+
   const points = series.map((p, i) => ({ key: `${p.label}-${i}`, label: p.isLive ? 'Today' : p.label, value: p.net }));
   const picked = pick !== null ? series[pick] : null;
   const history = [...series].reverse();
@@ -229,6 +252,8 @@ export default function NetWorth({ household, me, members, data, loading }) {
               at all (QA #4). */}
           {incompleteNote(gaps) && <WarningRow>{`Incomplete — ${incompleteNote(gaps, { capitalised: false })} (${gapNames})`}</WarningRow>}
           <dl className="nw-mini">
+            {/* Placed before Runway so the figures read owned, owed, owed
+                against owned. */}
             <div>
               <dt>Assets</dt>
               <dd>{money.fmtBalance(summary.assets)}</dd>
@@ -236,6 +261,20 @@ export default function NetWorth({ household, me, members, data, loading }) {
             <div>
               <dt>Liabilities</dt>
               <dd>{money.fmtBalance(-summary.liabilities)}</dd>
+            </div>
+            <div>
+              <dt>
+                Debt ratio <InfoButton about="Debt ratio">What is owed as a share of what is owned. Under 30% is healthy; from 30% it is worth watching, and from 50% the debts are a large claim on the assets.</InfoButton>
+              </dt>
+              <dd className={owedShare?.tone === 'high' ? 'nw-neg' : undefined}>
+                {owedShare ? (
+                  <>
+                    {`${Math.round(owedShare.ratio * 100)}%`} <span className="nw-unit">{owedShare.label.toLowerCase()}</span>
+                  </>
+                ) : (
+                  '—'
+                )}
+              </dd>
             </div>
             <div>
               <dt>
@@ -310,6 +349,81 @@ export default function NetWorth({ household, me, members, data, loading }) {
                 </table>
               </Fold>
             </>
+          )}
+        </Card>
+      </div>
+
+      <div className="nw-insights">
+        <Card title="What changed" right={sinceName && <span className="nw-ink3">{`Since ${sinceName} closed`}</span>} flush>
+          {!historyAvailable ? (
+            <div className="nw-note">What changed is kept for the household: switch to Both to see it.</div>
+          ) : !changed ? (
+            <div className="nw-note">
+              {/* Parts are kept from the first month closed on live balances. */}
+              Once a month is closed in Month end, this lists what moved since then: cash and bank, deposits, investments, schemes and what is owed, with debt paid down counted as a gain.
+            </div>
+          ) : changed.rows.length === 0 ? (
+            <div className="nw-note">{`Nothing has moved since ${sinceName} closed.`}</div>
+          ) : (
+            <table className="ds-table nw-changed">
+              <thead>
+                <tr>
+                  <th scope="col">Group</th>
+                  <th scope="col" className="ds-num">
+                    Then
+                  </th>
+                  <th scope="col" className="ds-num">
+                    Now
+                  </th>
+                  <th scope="col" className="ds-num">
+                    Effect
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {changed.rows.map((r) => (
+                  <tr key={r.key}>
+                    <td>
+                      {r.label}
+                      {r.debt && <span className="nw-sub">{r.effect > 0 ? ' · paid down' : ' · more owed'}</span>}
+                    </td>
+                    <td className="ds-num nw-ink3">{money.fmtBalance(r.debt ? -r.from : r.from)}</td>
+                    <td className="ds-num">{money.fmtBalance(r.debt ? -r.to : r.to)}</td>
+                    <td className={`ds-num ${r.effect > 0 ? 'nw-pos' : 'nw-neg'}`}>{money.fmtSigned(r.effect)}</td>
+                  </tr>
+                ))}
+                <tr className="nw-total">
+                  <td colSpan={3}>Net worth</td>
+                  <td className={`ds-num${Math.abs(changed.total) < 0.5 ? '' : changed.total > 0 ? ' nw-pos' : ' nw-neg'}`}>{money.fmtSigned(changed.total)}</td>
+                </tr>
+              </tbody>
+            </table>
+          )}
+        </Card>
+
+        <Card title="Next milestone" right={milestone && <span className="nw-ink3">{`${money.code} ${money.fmt(milestone.target)}`}</span>}>
+          {milestone ? (
+            <div className="nw-goal">
+              <div className="nw-goal-fig">
+                {money.fmt(milestone.remaining)} <span className="nw-unit">to go</span>
+              </div>
+              <ProgressBar label={`Net worth on the way from ${money.fmt(milestone.from)} to ${money.fmt(milestone.target)}`} value={milestone.progress * 100} max={100} format={(n) => `${Math.round(n)}%`} />
+              <div className="nw-goal-ends">
+                <span>{money.fmt(milestone.from)}</span>
+                <span>{money.fmt(milestone.target)}</span>
+              </div>
+              <p className="nw-goal-eta">
+                {!historyAvailable
+                  ? 'A date is worked out from the household’s history: switch to Both to see it.'
+                  : milestone.eta
+                    ? `About ${monthYear(milestone.eta)}, in ${durationText(milestone.months)}, at the past year’s pace of ${money.fmt(milestone.pace)} a month.`
+                    : milestone.pace !== null
+                      ? 'Net worth has not grown over the months closed, so there is no date to give.'
+                      : 'A date needs a closed month to measure the pace from.'}
+              </p>
+            </div>
+          ) : (
+            <div className="nw-note">Past every milestone this page counts.</div>
           )}
         </Card>
       </div>
@@ -452,6 +566,12 @@ export default function NetWorth({ household, me, members, data, loading }) {
           {parts.some((p) => p.value > 0) && (
             <Card title="What the assets are" right={<span className="nw-ink3">{`${money.fmt(summary.assets)} in all`}</span>}>
               <StackBar label="What the assets are, by share" parts={parts} />
+              {reach.share !== null && (
+                <p className="nw-reach">
+                  <span className="nw-reach-fig">{`${Math.round(reach.share * 100)}%`}</span>
+                  {` within reach in days (${money.fmt(reach.liquid)}): cash, bank and investments. ${money.fmt(reach.locked)} is held until a date or a rule lets it go: deposits and schemes.`}
+                </p>
+              )}
             </Card>
           )}
         </div>

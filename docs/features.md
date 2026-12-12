@@ -300,11 +300,22 @@ Net worth, which holds the accounts.
 
 - **Net worth**: the figure (Provisional while a balance isn't confirmed,
   with one line naming them and Confirm), "▲ {x} this month · {n}% in 12
-  months", and Assets, Liabilities and Runway (months of spending the cash
-  accounts cover) beside **How it has grown**: the trend of month-end net
+  months", and Assets, Liabilities, Debt ratio (owed as a share of owned:
+  healthy under 30%, worth watching under 50%, high above) and Runway
+  (months of spending the cash accounts cover) beside **How it has grown**: the trend of month-end net
   worth and today, "Close {month}" (to Month end) while the month just ended
   isn't closed, and the history as a table. History is the household's, so
-  one person's view says to switch to Both. Below, the accounts ledger:
+  one person's view says to switch to Both. Under them, **What changed**:
+  each group (cash and bank, fixed deposits, investments, schemes, other
+  assets, credit cards, loans) then and now since the last month closed with
+  its parts, and its effect on net worth, debt paid down counted as a gain,
+  biggest first, with the change in net worth beneath (the household's view
+  only; before such a month it says one is needed); and **Next milestone**:
+  the next round number (10k, 25k, 50k, 100k, 250k and so on, in the
+  currency on screen), how much is to go, a bar from the last one, and
+  about when it is reached at the pace of the past year's closed months
+  (no date without a closed month, or when net worth has not grown). Below,
+  the accounts ledger:
   **Assets** grouped By type or By owner (in the header, with + Account),
   each row with its owner, a status ("Not confirmed" with Confirm, or
   "Checked {n}d ago" after 45 days) and its amount, a group's total, the
@@ -312,7 +323,9 @@ Net worth, which holds the accounts.
   **Liabilities**, a card with "{x} this cycle · closes in {n}d" and the
   share of its limit used, a loan with its type, and Total liabilities, the
   closed accounts folded under "Closed (n)" with Reopen (they stay in
-  history); and **What the assets are**, as shares.
+  history); and **What the assets are**, as shares, with the share within
+  reach in days (cash, bank and investments) and what is held until a date
+  or a rule lets it go (deposits and schemes).
 - **An account** opens in a drawer from its row, or from its address
   (`/wealth?account={id}`, which Month end, To do and Needs attention link
   to): bank, card, loan, cash, investment, fixed-deposit and broker funds
