@@ -1,0 +1,160 @@
+/* Money -> Cash flow (docs/decisions.md, "Cash flow shows where the money
+   went"). Money in is grey, spending the iris accent, savings the second iris
+   and what was kept green, as on Overview's cash-flow chart. */
+.cf {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.cf-figures-card .ds-card-body {
+  padding: 4px 0;
+}
+
+/* ---------- the flow ---------- */
+.cf-diagram {
+  position: relative;
+  width: 100%;
+  margin: 8px 0 4px;
+}
+.cf-diagram svg {
+  display: block;
+}
+.cf-node-source,
+.cf-node-mid {
+  fill: var(--context);
+}
+.cf-node-spend {
+  fill: var(--accent);
+}
+.cf-node-savings {
+  fill: var(--c2);
+}
+.cf-node-kept {
+  fill: var(--pos);
+}
+.cf-node-reserves {
+  fill: var(--neg);
+}
+.cf-band {
+  opacity: 0.32;
+  transition: opacity var(--ease);
+}
+.cf-band-source {
+  fill: var(--context);
+}
+.cf-band-spend {
+  fill: var(--accent);
+}
+.cf-band-savings {
+  fill: var(--c2);
+}
+.cf-band-kept {
+  fill: var(--pos);
+}
+.cf-band-reserves {
+  fill: var(--neg);
+}
+.cf-band.cf-dim {
+  opacity: 0.1;
+}
+
+.cf-label {
+  position: absolute;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  color: var(--ink);
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+  padding: 2px 6px;
+  transition: opacity var(--ease), background-color var(--ease);
+}
+.cf-label-left {
+  text-align: right;
+  align-items: flex-end;
+}
+a.cf-label:hover,
+a.cf-label:focus-visible {
+  color: var(--ink);
+  background: var(--raise);
+}
+a.cf-label:hover .cf-name {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.cf-label.cf-dim {
+  opacity: 0.45;
+}
+.cf-name {
+  font-size: 13px;
+  line-height: 17px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.cf-fig {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cf-mid {
+  position: absolute;
+  transform: translateX(-50%);
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.cf-note {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: var(--ink3);
+}
+
+/* ---------- month by month ---------- */
+.cf-table tbody th,
+.cf-table tfoot th {
+  font-size: 13.5px;
+  color: var(--ink);
+  padding-top: 0;
+  padding-bottom: 0;
+  border-bottom: 1px solid var(--rule-soft);
+}
+.cf-table tbody tr:last-child th {
+  border-bottom: 0;
+}
+.cf-table tfoot th,
+.cf-table tfoot td {
+  height: 44px;
+  font-weight: 600;
+  border-top: 1px solid var(--rule);
+  border-bottom: 0;
+}
+.cf-month {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+.cf-month:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.cf-row-on th,
+.cf-row-on td {
+  background: var(--accent-soft);
+}
+.cf-quiet {
+  color: var(--ink3);
+}
+.cf-neg {
+  color: var(--neg);
+}

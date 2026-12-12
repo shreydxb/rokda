@@ -5238,3 +5238,38 @@ through the records for them and offers each as a bill.
 - **Add as bill is an ordinary bill**, filled in and saved by a person, so
   it gets reminders, settles by matching as any bill does, and counts in
   Budget's bills to come.
+
+## Cash flow shows where the money went
+
+Overview's chart says how much came in and went out each month, and Budget
+says how a month went against its plan; neither showed where a month's money
+went as a whole, or how much of it was kept over time. Money has a Cash flow
+tab for that, after Budget.
+
+- **One flow, both sides equal.** Income by group on the left, joined into
+  one bar, then out to spending groups, savings and kept on the right, each
+  band as thick as its money. When more went out than came in, the gap is
+  drawn as "From savings and balances" on the left, so the two sides always
+  add up and nothing is drawn as negative. With one source, the source is
+  the joining bar, rather than a block of grey that says nothing.
+- **Savings are going out, as on Overview.** Money into a savings category
+  is its own band and its own column, but Went out and Kept count it as
+  Overview does, so this page's figures agree with Overview's month. Kept is
+  what stayed in the accounts on top of it.
+- **Seven bands at most on the right**, the six biggest groups and
+  Everything else, then savings and kept: past that the bands are too thin
+  to read or to click. Groups, not categories, as on Budget.
+- **The names are links, not text in the drawing**, so they can be read by
+  a screen reader, tabbed to and opened (a group's records for the period).
+  Kept, Everything else and money from reserves have no records of their own
+  and are not links.
+- **A refund larger than its group's spending** cannot be a band; it is left
+  out of the drawing, said in a line under it, and kept in the figures.
+- **The rate over time is weighted by income**: all that was kept over all
+  that came in, over the finished months, not an average of monthly
+  percentages, where a month of little income would count as much as a
+  month of a bonus. The running month is left out, as on Budget's year.
+- **Nothing is stored.** Everything is worked out from the records, by the
+  same rules as every other total (`lib/cashFlow.js`).
+- **Not done:** income by account rather than category, and a flow through
+  subcategories; both can follow if groups prove too coarse.

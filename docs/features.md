@@ -205,6 +205,21 @@ plan holds.
   five categories with a usual month of 100 or more and no budget this
   month, with this month so far and + Budget, which opens the editor at the
   usual month rounded up to the next 50. The year is a grid of months, months ahead in italics.
+- **Cash flow**: a month or a year (Month / Year and the stepper in the
+  header; the month is shared with Activity and Budget). Came in, Went out
+  (how much of it went into savings categories), Kept and Kept of income,
+  with the rate over the finished months of the last twelve, weighted by
+  what came in. **Where the money went** draws it as a flow: income by
+  group on the left, joined into one bar, then out by spending group (the
+  six biggest, the rest as Everything else), into savings and kept, each
+  band as thick as its money, with each one's share of income. When more
+  went out than came in, the difference comes "From savings and balances".
+  Pointing at a name dims the other bands; a name opens its records for the
+  period in Activity. **The last 12 months** (a year's months in Year) is a
+  row a month from the first with records: came in, went out, into savings,
+  kept and kept of income, with the finished months' total under them; a
+  month opens its flow. Transfers, refunds, split records and payments
+  covering several months count as everywhere else.
 - **Recurring**: bills and expected income on a cadence, with an optional
   last date and amounts in AED, USD or INR. A strip gives Fixed a month,
   Variable (about) a month, Expected income a month and To mark paid: each
