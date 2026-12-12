@@ -41,6 +41,7 @@ export const SOURCE_LABELS = {
   backupRecords: 'backup records',
   yearlyChecks: 'yearly checks',
   transactionLinks: 'transfer links',
+  subscriptionDismissals: 'subscriptions set aside',
   fxRateHistory: 'exchange-rate history',
   household: 'your household',
 };

@@ -223,6 +223,17 @@ plan holds.
   the household's accounts (a yearly PPF deposit from a bank account) has no
   category, and its Mark paid opens a transfer between the two instead. Under one person, the other's own schedules
   are left out and a shared one counts half. + Bill is in the page header.
+  **Looks like a subscription**, beneath the bills (or alone before the
+  first one), lists merchants charged weekly, monthly, quarterly or yearly
+  for about the same amount (within 15%; three charges, or two a year
+  apart) that no bill covers (by name, or about the same amount in the same
+  category): merchant as written and its charges, every, last charged, next
+  (or May have stopped, two charges missed; one stopped three charges back
+  is dropped), amount with its latest price change, and a year, with "{n}
+  running · {x} a year" in the header. A company billing two amounts is two
+  rows. Add as bill opens + Bill filled in (name, amount, every, next date,
+  category, card); Not one sets the merchant aside for the household
+  (`subscription_dismissals`), and it is not offered again.
 - Money and the AED-entered plans (Plan, Goals & debts) stay in AED
   whatever the display currency, and say so when another one is picked.
 - **Categories**: a record is filed under a category with no subcategories;

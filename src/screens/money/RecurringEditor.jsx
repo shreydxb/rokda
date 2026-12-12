@@ -11,7 +11,7 @@ import { householdToday } from '../../lib/day';
 import './TransactionEditor.css';
 import OwnerPicker from '../OwnerPicker';
 
-function initialForm(item, accounts) {
+function initialForm(item, accounts, preset = null) {
   if (item) {
     return {
       type: Number(item.amount) >= 0 ? 'income' : 'expense',
@@ -32,6 +32,9 @@ function initialForm(item, accounts) {
       active: item.active !== false,
     };
   }
+  // A new bill can start from what Recurring's subscription finder saw
+  // (lib/subscriptions.js billFromSubscription): its fields over the blanks.
+  const filled = preset ? { ...preset, amount: String(preset.amount ?? '') } : {};
   return {
     type: 'expense',
     currency: 'AED',
@@ -41,22 +44,23 @@ function initialForm(item, accounts) {
     cadence: 'monthly',
     interval_count: '1',
     next_due_date: householdToday(),
-    account_id: accounts[0]?.id ?? '',
     transfer_to: '',
     category_id: '',
     owner: 'shared',
     autopay: false,
     is_fixed: true,
     active: true,
+    ...filled,
+    account_id: filled.account_id && accounts.some((a) => a.id === filled.account_id) ? filled.account_id : (accounts[0]?.id ?? ''),
   };
 }
 
-export default function RecurringEditor({ item, household = null, householdId, accounts, categories, members, onClose, onSaved }) {
+export default function RecurringEditor({ item, preset = null, household = null, householdId, accounts, categories, members, onClose, onSaved }) {
   const formId = useId();
   // Closed accounts stay out of new-entry choices; an existing schedule keeps
   // the account it already points at (QA-01).
   const selectable = selectableAccounts(accounts, item?.account_id ?? null);
-  const [form, setForm] = useState(() => initialForm(item, selectableAccounts(accounts, item?.account_id ?? null)));
+  const [form, setForm] = useState(() => initialForm(item, selectableAccounts(accounts, item?.account_id ?? null), preset));
   const [dirty, setDirty] = useState(false);
   // The kit's drawer answers Escape itself (the revamp, phase 4).
   const { confirmingClose, requestClose, keepEditing, escapeKey } = useCloseGuard({ dirty, onClose, listen: false });

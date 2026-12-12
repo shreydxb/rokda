@@ -5207,3 +5207,34 @@ end, how earlier months went, or where the household spends with no budget.
   with records), from 100 a month, five at most, savings categories left
   out. + Budget offers the usual rounded up to the next 50, as a starting
   figure to change.
+
+## Recurring finds what looks like a subscription
+
+Subscriptions were only known once someone added them as bills, so one
+paid on a card went unnoticed, and so did a price rise. Recurring now looks
+through the records for them and offers each as a bill.
+
+- **A steady rhythm and a steady amount.** Charges from one merchant
+  (grouped by the reduced name the bot uses, `normaliseMerchant`) count when
+  every gap fits one rhythm: weekly 6–8 days, monthly 26–35, quarterly
+  84–98, yearly 350–380. It takes three charges, or two a year apart, and
+  each within 15% of the usual amount. Shopping at one shop rarely passes
+  both; whatever does can be set aside.
+- **One company, two subscriptions.** Charges are grouped by amount within a
+  merchant, so two plans billed by one company are two rows; a price rise
+  within 15% stays one row and is shown as the latest change.
+- **What a bill already covers is not offered.** A bill whose name reduces
+  to the merchant's (or contains it), or one for about the same amount in
+  the same category, covers it. Every bill in the household counts, so one
+  person's view does not offer the other's bill again.
+- **Stopped is said, not guessed away.** Two missed charges (for a yearly
+  one, a month past its date) reads May have stopped, so a cancelled one
+  can be checked; three missed, and it is no longer listed. Stopped ones
+  are left out of the yearly total.
+- **Not one is kept for the household**, in `subscription_dismissals` by
+  the reduced merchant name, not in the browser, so neither person sees it
+  again on any device. Nothing else is stored: the list is worked out from
+  the records each time.
+- **Add as bill is an ordinary bill**, filled in and saved by a person, so
+  it gets reminders, settles by matching as any bill does, and counts in
+  Budget's bills to come.

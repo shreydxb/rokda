@@ -1,8 +1,20 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, within, fireEvent } from '@testing-library/react';
+import { act } from 'react';
 import { renderScreen } from '../../test/renderScreen';
 
-vi.mock('../../lib/supabaseClient', () => ({ supabase: {} }));
+// Not a subscription is the one write this page makes itself.
+const upserts = vi.hoisted(() => []);
+vi.mock('../../lib/supabaseClient', () => ({
+  supabase: {
+    from: (table) => ({
+      upsert: (row, options) => {
+        upserts.push({ table, row, options });
+        return Promise.resolve({ error: null });
+      },
+    }),
+  },
+}));
 // The sidebar scope, set per test: Both, or one member's view.
 const scopeState = vi.hoisted(() => ({ scope: 'both' }));
 vi.mock('../../lib/ScopeContext', async (importOriginal) => ({
@@ -173,5 +185,64 @@ describe('Recurring: + Bill', () => {
     renderRecurring([bill({ name: 'Rent', next_due_date: '2026-10-28' })]);
     fireEvent.click(screen.getByRole('button', { name: '+ Bill' }));
     expect(screen.getByRole('dialog', { name: 'Add a bill or income' })).toBeTruthy();
+  });
+});
+
+// docs/decisions.md, "Recurring finds what looks like a subscription".
+describe('Recurring: looks like a subscription', () => {
+  const charge = (id, merchant, amount, occurred_at) => ({ id, merchant, amount: -amount, kind: 'expense', occurred_at, is_shared: true, account_id: 'card', category_id: 'subs' });
+  const TX = [
+    charge('s1', 'STREAMING', 40, '2026-07-05'),
+    charge('s2', 'STREAMING', 40, '2026-08-05'),
+    charge('s3', 'STREAMING', 45, '2026-09-05'),
+    charge('s4', 'STREAMING', 45, '2026-10-05'),
+    charge('g1', 'Gym Club', 300, '2026-08-10'),
+    charge('g2', 'Gym Club', 300, '2026-09-10'),
+    charge('g3', 'Gym Club', 300, '2026-10-10'),
+  ];
+  const render = (recurring = [], dismissals = []) => {
+    const reload = vi.fn().mockResolvedValue(undefined);
+    renderScreen(
+      <Recurring
+        household={{ id: 'hh' }}
+        members={MEMBERS}
+        me={{ id: 'm1' }}
+        loading={false}
+        data={{ recurring, accounts: [{ id: 'card', name: 'Bank card', type: 'credit_card' }], categories: [{ id: 'subs', name: 'Subscriptions', kind: 'expense' }], transactions: TX, subscriptionDismissals: dismissals, reload }}
+      />,
+    );
+    return reload;
+  };
+  beforeEach(() => {
+    upserts.length = 0;
+  });
+
+  it('lists what is charged at a steady rhythm and is not a bill, with a price rise and the cost a year', () => {
+    render([bill({ name: 'Gym', amount: -300, next_due_date: '2026-11-10' })]);
+    const table = screen.getByRole('region', { name: 'Subscriptions found' });
+    const rows = within(table).getAllByRole('row');
+    expect(rows).toHaveLength(2);
+    expect(rows[1].textContent).toMatch(/STREAMING.*Monthly.*5 Oct.*5 Nov.*45.*up from 40 on 5 Sep.*540/);
+    expect(screen.getByText(/1 running · 540 a year/)).toBeTruthy();
+  });
+
+  it('offers one as a bill, filled in', () => {
+    render([bill({ name: 'Gym', amount: -300, next_due_date: '2026-11-10' })]);
+    fireEvent.click(screen.getByRole('button', { name: 'Add STREAMING as a bill' }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByDisplayValue('STREAMING')).toBeTruthy();
+    expect(within(dialog).getByDisplayValue('45')).toBeTruthy();
+  });
+
+  it('sets one aside for the household, and leaves out what was set aside', async () => {
+    const reload = render();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Gym Club is not a subscription' }));
+    });
+    expect(upserts).toEqual([{ table: 'subscription_dismissals', row: { household_id: 'hh', merchant_key: 'gym club' }, options: { onConflict: 'household_id,merchant_key', ignoreDuplicates: true } }]);
+    expect(reload).toHaveBeenCalled();
+    document.body.innerHTML = '';
+    render([], [{ merchant_key: 'gym club' }, { merchant_key: 'streaming' }]);
+    expect(screen.queryByRole('region', { name: 'Subscriptions found' })).toBeNull();
   });
 });
