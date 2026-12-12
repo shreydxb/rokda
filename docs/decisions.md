@@ -5181,3 +5181,29 @@ household reads the page rather than querying it.
   5 times a power of ten), so a household viewing in rupees sees a round
   rupee figure. Its date uses the pace from the oldest closed month within a
   year to today; with no closed month, or no growth, no date is promised.
+
+## Budget says what is safe to spend
+
+Budget said how much of the month's budget was spent and whether that was on
+pace, but not what could still be spent each day, where the month would
+end, how earlier months went, or where the household spends with no budget.
+
+- **Safe a day sets the bills aside first.** What is left of the budget,
+  less the bills still due this month in the budgeted categories, over the
+  days to go with today counted. Without that, the day the rent goes out
+  would make every earlier day look generous. A bill is a recurring row with
+  a category in a budgeted group; one without a category cannot be placed,
+  so it is left out. A bill whose day has passed unpaid is still to come.
+- **The forecast separates bills from day-to-day spending.** It adds to
+  what was spent the bills still to come, and carries the rest of the
+  month's spending (spent less the bills already paid) at its daily rate.
+  Carrying everything at one rate would count the rent again for every
+  remaining week. It waits until a third of the month has gone, as the pace
+  verdict does.
+- **The track record reads each month as Budget read it then**
+  (`monthBudgetTrack`): months with no spending budget are skipped, not
+  counted as within.
+- **Not budgeted yet uses Budget's usual month** (up to six earlier months
+  with records), from 100 a month, five at most, savings categories left
+  out. + Budget offers the usual rounded up to the next 50, as a starting
+  figure to change.

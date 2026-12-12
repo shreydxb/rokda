@@ -180,7 +180,12 @@ plan holds.
   rolled up to its group. The month opens with the spent of budget, its bar
   ticked at how far through the month it is, and a verdict: over by an
   amount, over pace (more than ten points ahead of the month), on pace, or
-  within budget once the month is over. By category is a table: a group with
+  within budget once the month is over. The current month also gives
+  what is Left (and the days to go), Safe a day (what is left less the
+  bills still due this month in the budgeted categories, over the days to
+  go, today included, naming those bills) and the Month-end forecast (what
+  was spent, the bills to come, and the day-to-day spending so far carried
+  at its daily rate; from a third of the month on). By category is a table: a group with
   several budgeted lines has a header row, and Other holds what none of them
   does; a group with one budgeted line is one row counting the whole group.
   Each line gives what was spent, its limit (typed in place; a whole year or
@@ -194,7 +199,12 @@ plan holds.
   own lines carry their initial. **Household share** shows each person's plan
   (own lines plus their split of the shared ones, by income when salaries
   are set up), their part so far, what each paid, and the one transfer that
-  evens it up. The year is a grid of months, months ahead in italics.
+  evens it up. **Track record** lists up to six months before with a
+  spending budget, each one's spent, budget and how far under or over, and
+  "Within budget in {n} of {m} months". **Not budgeted yet** lists up to
+  five categories with a usual month of 100 or more and no budget this
+  month, with this month so far and + Budget, which opens the editor at the
+  usual month rounded up to the next 50. The year is a grid of months, months ahead in italics.
 - **Recurring**: bills and expected income on a cadence, with an optional
   last date and amounts in AED, USD or INR. A strip gives Fixed a month,
   Variable (about) a month, Expected income a month and To mark paid: each

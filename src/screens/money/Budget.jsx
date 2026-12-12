@@ -7,6 +7,7 @@ import { resolveScopeMemberId } from '../../lib/scope';
 import { formatBalance, formatMoney, formatSigned } from '../../lib/money';
 import { budgetGroupSpend, monthIncome, monthPace } from '../../lib/budget';
 import { budgetTable, lineRecords, paceVerdict } from '../../lib/budgetTable';
+import { billsInMonth, monthOutlook, notBudgeted, suggestedLimit, trackRecord } from '../../lib/budgetInsights';
 import { UNCATEGORISED } from '../../lib/activityLink';
 import { rowDateLabel } from '../../lib/activity';
 import { Avatar, Card, Chip, EmptyState, InfoButton, MonthStepper, ProgressBar, Segmented } from '../../design-system/kit';
@@ -56,8 +57,10 @@ export default function Budget({ household, me, members, data, loading, onOpenRe
   // page with no month in its address follows today, so an editor left open
   // past midnight at a month's end saved into the next month (round 2 of the
   // outside review, E2-2).
-  const [editing, setEditing] = useState(null); // null | { item, year, month }
-  const openEditor = (item) => setEditing({ item, year: view === 'year' ? yearCursor : cursor.getFullYear(), month: cursor.getMonth() + 1 });
+  // `preset` fills a new budget in (Not budgeted yet offers a category at
+  // its usual month).
+  const [editing, setEditing] = useState(null); // null | { item, preset, year, month }
+  const openEditor = (item, preset = null) => setEditing({ item, preset, year: view === 'year' ? yearCursor : cursor.getFullYear(), month: cursor.getMonth() + 1 });
 
   if (loading) return <div className="ov-skel" aria-busy="true" />;
   // Spending, budgets or categories that never loaded are not none: the month
@@ -103,6 +106,8 @@ export default function Budget({ household, me, members, data, loading, onOpenRe
           onEdit={openEditor}
           onOpenRecords={onOpenRecords}
           reload={reload}
+          allBudgets={budgets}
+          recurring={recurring}
           share={{ members, categories, budgets, transactions, accounts, recurring }}
         />
       ) : (
@@ -120,6 +125,7 @@ export default function Budget({ household, me, members, data, loading, onOpenRe
       {editing && (
         <BudgetEditor
           item={editing.item}
+          preset={editing.preset}
           householdId={household?.id}
           categories={categories}
           year={editing.year}
@@ -136,7 +142,7 @@ export default function Budget({ household, me, members, data, loading, onOpenRe
   );
 }
 
-function MonthView({ year, month, budgets, savingsBudgets, transactions, categories, catById, scopeMemberId, now, onEdit, onOpenRecords, reload, share }) {
+function MonthView({ year, month, budgets, allBudgets = budgets, recurring = [], savingsBudgets, transactions, categories, catById, scopeMemberId, now, onEdit, onOpenRecords, reload, share }) {
   const rows = budgets.filter((b) => b.year === year && b.month === month);
   const pace = monthPace(year, month, now);
   // What was actually spent, budgeted or not (QA-09), split by the same
@@ -147,6 +153,13 @@ function MonthView({ year, month, budgets, savingsBudgets, transactions, categor
   const members = share?.members ?? [];
   const monthLabel = `${MONTH_LABELS[month - 1]} ${year}`;
   const income = monthIncome(transactions, year, month, scopeMemberId, now);
+  // The month's outlook (docs/decisions.md, "Budget says what is safe to
+  // spend"): the bills still due in the budgeted groups are set aside before
+  // the safe amount a day, and the forecast carries the rest at its rate.
+  const bills = billsInMonth({ recurring, transactions, groupIds: new Set(spend.groups.keys()), catById, year, month, scopeMemberId, now });
+  const outlook = monthOutlook({ spent: table.budgeted.spent, limit: table.budgeted.limit, pace, bills });
+  const record = trackRecord({ budgets: allBudgets, categories, transactions, year, month, scopeMemberId, now });
+  const unbudgeted = notBudgeted({ budgets, categories, transactions, year, month, scopeMemberId, now });
 
   return (
     <>
@@ -156,7 +169,7 @@ function MonthView({ year, month, budgets, savingsBudgets, transactions, categor
         </Card>
       ) : (
         <>
-          <Hero spent={table.budgeted.spent} limit={table.budgeted.limit} pace={pace} scoped={scopeMemberId !== null} />
+          <Hero spent={table.budgeted.spent} limit={table.budgeted.limit} pace={pace} scoped={scopeMemberId !== null} outlook={outlook} bills={bills} />
           <BudgetLines
             table={table}
             members={members}
@@ -178,35 +191,79 @@ function MonthView({ year, month, budgets, savingsBudgets, transactions, categor
         <SavingsTarget rows={savingsBudgets.filter((b) => b.year === year && b.month === month)} saved={income - spend.total} income={income} pace={pace} catById={catById} scoped={scopeMemberId !== null} onEdit={onEdit} />
         {members.length === 2 && <HouseholdShare {...share} year={year} month={month} pace={pace} now={now} />}
       </div>
+      {(record.months.length > 0 || unbudgeted.length > 0) && (
+        <div className="bud-cards">
+          {record.months.length > 0 && <TrackRecord record={record} />}
+          {unbudgeted.length > 0 && <NotBudgeted rows={unbudgeted} onAdd={(row) => onEdit(null, { category_id: row.categoryId, amount: suggestedLimit(row.usual) })} />}
+        </div>
+      )}
     </>
   );
 }
 
 // The spent of budget, the month's tick and its verdict (design/prototype
 // bud-hero).
-function Hero({ spent, limit, pace, scoped }) {
+function Hero({ spent, limit, pace, scoped, outlook, bills }) {
   const verdict = paceVerdict(spent, limit, pace);
   const used = limit > 0 ? spent / limit : 0;
   return (
-    <section className="ds-card bud-hero" aria-label="Spent of budget">
-      <div className="bud-hero-fig">
-        <div className="bud-label">Spent of budget</div>
-        <div className="bud-big">
-          {formatBalance(spent)} <span className="bud-of">of {formatMoney(limit)}</span>
+    <section className="ds-card bud-hero-card" aria-label="Spent of budget">
+      <div className="bud-hero">
+        <div className="bud-hero-fig">
+          <div className="bud-label">Spent of budget</div>
+          <div className="bud-big">
+            {formatBalance(spent)} <span className="bud-of">of {formatMoney(limit)}</span>
+          </div>
+        </div>
+        <div className="bud-hero-track">
+          <div className="bud-hero-line">
+            <span className="bud-ink2">
+              {pctText(used)} spent · {pace.isPast ? 'month complete' : `${pctText(pace.elapsedFraction)} of month gone`}
+            </span>
+            <span className="bud-chips">
+              {scoped && <Chip>Limits are the household’s</Chip>}
+              {verdict && <Chip tone={verdict.tone}>{verdict.label}</Chip>}
+            </span>
+          </div>
+          <ProgressBar label="Spent of budget" value={spent} max={limit} tick={pace.isPast ? null : pace.elapsedFraction * limit} tone={spent > limit ? 'neg' : 'accent'} format={formatMoney} />
         </div>
       </div>
-      <div className="bud-hero-track">
-        <div className="bud-hero-line">
-          <span className="bud-ink2">
-            {pctText(used)} spent · {pace.isPast ? 'month complete' : `${pctText(pace.elapsedFraction)} of month gone`}
-          </span>
-          <span className="bud-chips">
-            {scoped && <Chip>Limits are the household’s</Chip>}
-            {verdict && <Chip tone={verdict.tone}>{verdict.label}</Chip>}
-          </span>
-        </div>
-        <ProgressBar label="Spent of budget" value={spent} max={limit} tick={pace.isPast ? null : pace.elapsedFraction * limit} tone={spent > limit ? 'neg' : 'accent'} format={formatMoney} />
-      </div>
+      {outlook && (
+        <dl className="bud-outlook">
+          <div>
+            <dt>{outlook.left >= 0 ? 'Left' : 'Over budget'}</dt>
+            <dd className={outlook.left < 0 ? 'bud-neg' : undefined}>{formatMoney(Math.abs(outlook.left))}</dd>
+            <dd className="bud-outlook-sub">{`${outlook.daysLeft} day${outlook.daysLeft === 1 ? '' : 's'} to go, today included`}</dd>
+          </div>
+          <div>
+            <dt>
+              Safe a day{' '}
+              <InfoButton about="safe a day">What is left of the budget, less the bills still due this month in the budgeted categories, shared over the days to go.</InfoButton>
+            </dt>
+            <dd>{formatMoney(outlook.perDay)}</dd>
+            <dd className="bud-outlook-sub">
+              {outlook.billsToCome > 0 ? `after ${formatMoney(outlook.billsToCome)} of bills to come (${bills.items.map((b) => b.name).join(', ')})` : 'no bills left to come'}
+            </dd>
+          </div>
+          <div>
+            <dt>
+              Month-end forecast{' '}
+              <InfoButton about="the month-end forecast">What was spent, the bills still due, and the day-to-day spending so far carried at its daily rate to the month’s end. It waits until a third of the month has gone.</InfoButton>
+            </dt>
+            {outlook.forecast !== null ? (
+              <>
+                <dd className={outlook.overBy > 0 ? 'bud-neg' : undefined}>{formatMoney(outlook.forecast)}</dd>
+                <dd className="bud-outlook-sub">{outlook.overBy > 0 ? `${formatMoney(outlook.overBy)} over the budget` : `${formatMoney(limit - outlook.forecast)} under the budget`}</dd>
+              </>
+            ) : (
+              <>
+                <dd className="bud-ink3">—</dd>
+                <dd className="bud-outlook-sub">once a third of the month has gone</dd>
+              </>
+            )}
+          </div>
+        </dl>
+      )}
     </section>
   );
 }
@@ -529,6 +586,82 @@ function HouseholdShare({ members, categories, budgets, transactions, accounts, 
           </table>
         </div>
       )}
+    </Card>
+  );
+}
+
+// The months before this one that had a budget, newest first: what each
+// spent of its budget and whether it stayed within it.
+function TrackRecord({ record }) {
+  return (
+    <Card title="Track record" right={<span className="bud-ink3">{`Within budget in ${record.within} of ${record.months.length} month${record.months.length === 1 ? '' : 's'}`}</span>} flush>
+      <table className="ds-table bud-record">
+        <thead>
+          <tr>
+            <th scope="col">Month</th>
+            <th scope="col" className="ds-num">
+              Spent
+            </th>
+            <th scope="col" className="ds-num">
+              Budget
+            </th>
+            <th scope="col" className="ds-num">
+              Result
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {record.months.map((m) => (
+            <tr key={`${m.year}-${m.month}`}>
+              <td>{`${MONTH_LABELS[m.month - 1]} ${m.year}`}</td>
+              <td className="ds-num">{formatMoney(m.spent)}</td>
+              <td className="ds-num bud-ink3">{formatMoney(m.budgeted)}</td>
+              <td className="ds-num">{m.within ? <span className="bud-ink3">{`${formatMoney(m.budgeted - m.spent)} under`}</span> : <span className="bud-neg">{`${formatMoney(m.spent - m.budgeted)} over`}</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Card>
+  );
+}
+
+// Where the household spends most months with no budget this month, each
+// with its usual month, this month so far, and a budget offered at the usual.
+function NotBudgeted({ rows, onAdd }) {
+  return (
+    <Card
+      title="Not budgeted yet"
+      info={<InfoButton about="not budgeted yet">Categories with spending of 100 or more in a usual month (the average of up to six earlier months with records) and no budget this month.</InfoButton>}
+      flush
+    >
+      <table className="ds-table bud-record">
+        <thead>
+          <tr>
+            <th scope="col">Category</th>
+            <th scope="col" className="ds-num">
+              Usual month
+            </th>
+            <th scope="col" className="ds-num">
+              This month
+            </th>
+            <th scope="col" aria-label="Action" />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.categoryId}>
+              <td>{r.name}</td>
+              <td className="ds-num">{formatMoney(r.usual)}</td>
+              <td className="ds-num bud-ink3">{formatMoney(r.spent)}</td>
+              <td className="bud-record-act">
+                <button type="button" className="ds-btn ds-btn-sm" onClick={() => onAdd(r)} aria-label={`Budget ${r.name}`}>
+                  + Budget
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </Card>
   );
 }

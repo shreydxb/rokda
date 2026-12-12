@@ -58,11 +58,55 @@
 }
 
 /* The hero. */
+.bud-hero-card {
+  padding: 18px 22px 20px;
+}
 .bud-hero {
   display: flex;
   align-items: center;
   gap: 40px;
-  padding: 18px 22px 20px;
+}
+/* The month's outlook beneath the bar (docs/decisions.md, "Budget says what
+   is safe to spend"). */
+.bud-outlook {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 16px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule-soft);
+}
+.bud-outlook dt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--ink3);
+}
+.bud-outlook dd {
+  margin: 4px 0 0;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.bud-outlook dd.bud-outlook-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  color: var(--ink3);
+}
+.bud-neg {
+  color: var(--neg);
+}
+.bud-record td {
+  height: 40px;
+}
+.bud-record-act {
+  text-align: right;
+  width: 1%;
+  white-space: nowrap;
 }
 .bud-hero-track {
   flex: 1;
@@ -246,7 +290,8 @@ button.bud-name:focus-visible {
     align-items: stretch;
     gap: 14px;
   }
-  .bud-cards {
+  .bud-cards,
+  .bud-outlook {
     grid-template-columns: 1fr;
   }
   .bud-col-usual,
