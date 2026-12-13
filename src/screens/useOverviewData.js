@@ -31,6 +31,9 @@ const SOURCES = [
     key: 'netWorthSnapshots',
     query: (id) => supabase.from('net_worth_snapshots').select('*').eq('household_id', id).order('snapshot_date').order('id'),
   },
+  // Which spending paid a loan: an instalment is filed under its debt's
+  // category, and Net worth's why gives back the principal part of it.
+  { key: 'debts', query: (id) => supabase.from('debts').select('*').eq('household_id', id).order('created_at').order('id') },
   { key: 'holdings', query: (id) => supabase.from('holdings').select('*').eq('household_id', id).order('created_at').order('id') },
   // RLS scopes this to the caller's household via a join on holdings, so no explicit filter needed.
   { key: 'holdingHistory', query: () => supabase.from('holding_value_history').select('*').order('as_of').order('id') },
@@ -114,6 +117,7 @@ const EMPTY_STATE = {
   budgets: [],
   intake: [],
   netWorthSnapshots: [],
+  debts: [],
   holdings: [],
   holdingHistory: [],
   holdingTrades: [],

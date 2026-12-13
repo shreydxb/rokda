@@ -346,7 +346,12 @@ Net worth, which holds the accounts.
   assets, credit cards, loans) then and now since the last month closed with
   its parts, and its effect on net worth, debt paid down counted as a gain,
   biggest first, with the change in net worth beneath (the household's view
-  only; before such a month it says one is needed); and **Next milestone**:
+  only; before such a month it says one is needed). **By cause** shows the
+  same change by why it happened: kept from income (what came in less what
+  went out), loan principal the instalments counted as spending, markets
+  (holdings after what was bought and sold), the rupee (on money held in
+  it), and accounts and holdings first recorded since, with what the records
+  don't explain on a line of its own; and **Next milestone**:
   the next round number (10k, 25k, 50k, 100k, 250k and so on, in the
   currency on screen), how much is to go, a bar from the last one, and
   about when it is reached at the pace of the past year's closed months

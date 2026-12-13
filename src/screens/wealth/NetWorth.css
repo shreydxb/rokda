@@ -290,3 +290,13 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.nw-changed-bar {
+  padding: 0 18px 10px;
+}
+.nw-why {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
