@@ -5357,3 +5357,23 @@ difference to confirm.
   advisories concern crafted files; only a linked member's files reach it.
   The column names are the common ones and are to be checked against the
   household's own downloads, which stay out of this public repository.
+
+
+## The bot's AI calls say what they cost
+
+Every AI call was logged with its tokens (SHR-288), but not its cost, so the
+household could see how much the bot was used and not what it came to. The
+AI service reports a cost with every answer (`usage.cost`, in its credits,
+which are US dollars); the bot dropped it. It is now kept on each call
+(`telegram_call_log.cost`) and shown in Settings → Telegram, Diagnostics:
+the 30 days' total and each day's.
+
+- **Only as reported.** A call turned away, one that failed, and every call
+  made before this change reported no cost. They are counted as unknown and
+  the page says how many, so the total may be a little low; the cost is never
+  worked out from the tokens and a price list, which changes without notice.
+- **In dollars, as billed.** The AI service charges in dollars; converting a
+  fraction of a cent into dirhams or rupees would add a rate and no meaning.
+- **Not a transcript.** The log still holds no message or reply text. A
+  record of what was said is the other half of the activity log
+  (`docs/ideas.md`) and waits for a decision on how long to keep it.

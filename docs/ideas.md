@@ -36,9 +36,9 @@ the parser threw away leaves no trace at all.
 
 ### What is left
 
-1. **Cost.** OpenRouter can report a per-call cost alongside `usage`; confirm the
-   current opt-in against their docs rather than assuming it, and add a `cost`
-   column to `telegram_call_log` at the call sites that already record tokens.
+1. **Cost.** Done (13 Dec 2026): `telegram_call_log.cost`, as the AI service
+   reports it, shown in Settings → Telegram (docs/decisions.md, "The bot's AI
+   calls say what they cost").
 2. **A transcript.** A `telegram_events` table: household, member, direction
    (inbound / reply / nudge), kind, the text, `created_at`. Household-scoped
    with RLS and a tenant-qualified foreign key like everything else. Recorded

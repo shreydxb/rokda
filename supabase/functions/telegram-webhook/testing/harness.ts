@@ -743,6 +743,9 @@ export async function telegram(req: Request, url: URL): Promise<Response> {
   return json({ ok: true, result: {} });
 }
 
+// What every answer reports it used, cost included, as the AI service does.
+export const AI_USAGE = { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2, cost: 0.00002 };
+
 export async function openrouter(req: Request): Promise<Response> {
   const body = await req.json();
   backend.aiCalls += 1;
@@ -763,26 +766,26 @@ export async function openrouter(req: Request): Promise<Response> {
           }],
         },
       }],
-      usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+      usage: AI_USAGE,
     });
   }
   const text = JSON.stringify(body.messages ?? []);
   if (text.includes("a share broker's holdings list") && backend.screenshot !== undefined) {
-    return json({ choices: [{ message: { content: JSON.stringify(backend.screenshot) } }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } });
+    return json({ choices: [{ message: { content: JSON.stringify(backend.screenshot) } }], usage: AI_USAGE });
   }
   if (text.includes("Extract ALL")) {
     backend.parsePrompts.push(text);
     // A reading in a shape of the test's own, to stand for an answer the
     // parser cannot use.
     if (backend.parseRaw) {
-      return json({ choices: [{ message: { content: JSON.stringify(backend.parseRaw) } }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } });
+      return json({ choices: [{ message: { content: JSON.stringify(backend.parseRaw) } }], usage: AI_USAGE });
     }
     if (backend.parse) {
-      return json({ choices: [{ message: { content: JSON.stringify({ items: backend.parse }) } }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } });
+      return json({ choices: [{ message: { content: JSON.stringify({ items: backend.parse }) } }], usage: AI_USAGE });
     }
   }
   backend.phrasePrompts.push(text);
-  return json({ choices: [{ message: { content: "Done." } }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } });
+  return json({ choices: [{ message: { content: "Done." } }], usage: AI_USAGE });
 }
 
 export const realFetch = globalThis.fetch;
@@ -1067,6 +1070,11 @@ export function thisMonthFirst(): string {
 // with a reply that said nothing had gone wrong (SHR-373).
 export function aiCalls(): Array<[unknown, unknown]> {
   return backend.tables.telegram_call_log.map((r) => [r.call_kind, r.error_type]);
+}
+
+// What each AI call was recorded as costing, in order.
+export function aiCosts(): unknown[] {
+  return backend.tables.telegram_call_log.map((r) => r.cost);
 }
 
 export const ABC = "a3700000-0000-4000-8000-0000000000a1";

@@ -239,6 +239,9 @@
   font-size: 12px;
   color: var(--ink3);
 }
+.st-diag-note {
+  padding: 0 0 8px;
+}
 .st-diag-fig {
   font-size: 18px;
   font-weight: 600;

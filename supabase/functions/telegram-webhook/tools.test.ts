@@ -1,8 +1,9 @@
 // Questions answered from the household's figures, the brief, and the AI service being busy.
 // The fake backend these drive the real handler against is testing/harness.ts.
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { aiCalls, backend, capturedIntake, dubaiDaysAgo, EPF, MEMBER, figuresUnavailableMessage, freshTest, GROCERIES, handler, HOUSEHOLD, isSpendingAccount, lastReply, MY_BANK, Row, seedExpenses, textUpdate, thisMonthFirst } from "./testing/harness.ts";
+import { aiCalls, aiCosts, backend, capturedIntake, dubaiDaysAgo, EPF, MEMBER, figuresUnavailableMessage, freshTest, GROCERIES, handler, HOUSEHOLD, isSpendingAccount, lastReply, MY_BANK, Row, seedExpenses, textUpdate, thisMonthFirst } from "./testing/harness.ts";
 // After the harness, which sets the environment tools.ts reads as it loads.
+import { callCost } from "./ai.ts";
 import { briefMessage, NOT_READ, toolGetAccountBalance, toolGetCashCover, toolGetHoldings, toolGetNetWorth, toolGetTradeProfit, toolGetUpcomingBills } from "./tools.ts";
 
 freshTest("this month's spending is found after a thousand older transactions", async () => {
@@ -234,6 +235,28 @@ freshTest("an AI service that answers at once is asked once for each step", asyn
   await handler(textUpdate(7304, "spent 40 at cafe"));
   assertEquals(aiCalls(), [["classify_and_route", null], ["parse_intake", null]]);
 });
+
+// What each call cost, as the AI service reported it (docs/decisions.md,
+// "The bot's AI calls say what they cost"). A call turned away reported
+// nothing, and is recorded as unknown rather than as free.
+freshTest("each AI call is recorded with what it cost, and a refused one with no cost", async () => {
+  backend.faults.aiBusyFirst = 1;
+  backend.parse = [{ merchant: "Cafe", amount: 40, currency: "AED", occurred_at: "2026-09-24", date_stated: true, source: "typed", category: null, card_last4: null, account_hint: null, confidence: 1, kind: "expense" }];
+  await handler(textUpdate(7306, "spent 40 at cafe"));
+  assertEquals(aiCalls(), [["classify_and_route", "http_429"], ["classify_and_route", null], ["parse_intake", null]]);
+  assertEquals(aiCosts(), [null, 0.00002, 0.00002]);
+});
+
+Deno.test("a cost is recorded only as the AI service reported it", () => {
+  assertEquals(callCost({ cost: 0.0004 }), 0.0004);
+  assertEquals(callCost({ cost: 0 }), 0);
+  assertEquals(callCost({}), null);
+  assertEquals(callCost(null), null);
+  assertEquals(callCost({ cost: "0.1" }), null);
+  assertEquals(callCost({ cost: -1 }), null);
+  assertEquals(callCost({ cost: Number.NaN }), null);
+});
+
 
 // The review of the whole revamp: expected pay was listed as a bill due, so a
 // salary due in three days made cash cover "short by AED 19,000" while

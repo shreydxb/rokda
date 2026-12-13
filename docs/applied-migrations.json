@@ -772,5 +772,12 @@
   "fingerprint": "29fba041f7356385212a1327a8817672",
   "framingFingerprint": "ed99af83fcab9c94328865bd34fa82a4",
   "fingerprintVersion": 2
+ },
+ {
+  "version": "20261213104553",
+  "name": "telegram_call_cost",
+  "fingerprint": "dcd04efd78e50ef8bf4dfd58d7986695",
+  "framingFingerprint": "2b014f735f142b2b3dcecbae5942733b",
+  "fingerprintVersion": 2
  }
 ]
