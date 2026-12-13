@@ -765,5 +765,12 @@
   "fingerprint": "31ec5d7d16abdaeb3c189f8a56d1f265",
   "framingFingerprint": "9a92ff48193ed6a1b24ad2a1b73d80d3",
   "fingerprintVersion": 2
+ },
+ {
+  "version": "20261213080654",
+  "name": "statement_trade_source",
+  "fingerprint": "29fba041f7356385212a1327a8817672",
+  "framingFingerprint": "ed99af83fcab9c94328865bd34fa82a4",
+  "fingerprintVersion": 2
  }
 ]

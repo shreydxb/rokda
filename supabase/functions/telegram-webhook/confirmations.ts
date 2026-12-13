@@ -448,7 +448,10 @@ export async function sendProposal(
   prompt: string,
   updateId: unknown,
 ): Promise<void> {
-  const sourceRef = typeof updateId === "number" ? String(updateId) : null;
+  // The update a proposal answers, so a redelivery finds it rather than
+  // asking twice. One message that makes several proposals (a broker
+  // statement) passes a key of its own for each, as a string.
+  const sourceRef = typeof updateId === "number" ? String(updateId) : typeof updateId === "string" && updateId ? updateId : null;
   const inserted = await supabase
     .from("bot_proposals")
     .insert({ household_id: householdId, member_id: memberId, kind, payload, chat_id: chatId, source_ref: sourceRef })

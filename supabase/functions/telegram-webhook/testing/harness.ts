@@ -98,6 +98,10 @@ export type Backend = {
   // the handler treats as a failed parse.
   parse?: Row[];
   parseRaw?: unknown;
+  // A broker statement (statementMessages.ts): the bytes Telegram's file
+  // server hands back, and what the AI service reads off a screenshot.
+  fileBody?: Uint8Array<ArrayBuffer>;
+  screenshot?: unknown;
   parsePrompts: string[];
   // What the phrasing call was given: the tool's result, among other things.
   phrasePrompts: string[];
@@ -700,6 +704,7 @@ export async function telegram(req: Request, url: URL): Promise<Response> {
   // A file's bytes, from Telegram's file server.
   if (url.pathname.startsWith("/file/")) {
     if (backend.faults.downloadFails) return new Response("bad gateway", { status: 502 });
+    if (backend.fileBody) return new Response(backend.fileBody, { headers: { "Content-Type": "application/octet-stream" } });
     return new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), { headers: { "Content-Type": "image/jpeg" } });
   }
   if (method === "getFile") {
@@ -762,6 +767,9 @@ export async function openrouter(req: Request): Promise<Response> {
     });
   }
   const text = JSON.stringify(body.messages ?? []);
+  if (text.includes("a share broker's holdings list") && backend.screenshot !== undefined) {
+    return json({ choices: [{ message: { content: JSON.stringify(backend.screenshot) } }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } });
+  }
   if (text.includes("Extract ALL")) {
     backend.parsePrompts.push(text);
     // A reading in a shape of the test's own, to stand for an answer the
@@ -854,6 +862,21 @@ export function photoUpdate(updateId: number, caption?: string): Request {
       update_id: updateId,
       message: {
         message_id: 2, date: 1, ...(caption ? { caption } : {}), photo: [{ file_id: "F0" }, { file_id: "F1" }],
+        chat: { id: TELEGRAM_USER, type: "private" }, from: { id: TELEGRAM_USER, is_bot: false, first_name: "T" },
+      },
+    }),
+  });
+}
+
+// A file sent as a document, with or without a caption.
+export function documentUpdate(updateId: number, fileName: string, caption?: string, mime = "text/csv"): Request {
+  return new Request("http://edge.test/telegram-webhook", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Telegram-Bot-Api-Secret-Token": SECRET },
+    body: JSON.stringify({
+      update_id: updateId,
+      message: {
+        message_id: 3, date: 1, ...(caption ? { caption } : {}), document: { file_id: "D1", file_name: fileName, mime_type: mime },
         chat: { id: TELEGRAM_USER, type: "private" }, from: { id: TELEGRAM_USER, is_bot: false, first_name: "T" },
       },
     }),
