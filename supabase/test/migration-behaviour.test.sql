@@ -6570,7 +6570,7 @@ begin
 end $$;
 
 -- What an AI call cost: as reported, or unknown; never below zero
--- (20261213100000_telegram_call_cost).
+-- (20261213104553_telegram_call_cost).
 do $$
 begin
   insert into telegram_call_log (call_kind, latency_ms, success, cost) values ('phrase_answer', 10, true, 0.00002);
