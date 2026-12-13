@@ -60,4 +60,11 @@ test('Net worth says what changed since a closed month and how far the next mile
   await expect(changed).toContainText(/Since \w+ \d{4} closed/);
   await expect(changed.getByRole('row').last()).toContainText('Net worth');
   await expect(page.getByRole('region', { name: 'Next milestone', exact: true })).toContainText('to go');
+  // By cause (docs/decisions.md, "Net worth says why it changed"): the same
+  // change, ending on the same net worth.
+  const total = await changed.getByRole('row').last().textContent();
+  await changed.getByRole('button', { name: 'By cause' }).click();
+  await expect(changed.getByRole('columnheader', { name: 'Cause' })).toBeVisible();
+  await expect(changed.getByRole('row').last()).toHaveText(total);
+  if (process.env.SHOT) await changed.screenshot({ path: process.env.SHOT });
 });

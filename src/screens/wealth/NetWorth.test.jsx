@@ -135,6 +135,23 @@ describe('Net worth: the insights', () => {
     expect(rows[3]).toMatch(/Net worth.*\+3,000/);
   });
 
+  it('says why it changed, with what the records do not explain on its own line', async () => {
+    open({
+      accounts: [account('Current', 'checking', { balance: 6300 })],
+      netWorthSnapshots: [{ snapshot_date: '2026-10-31', created_at: '2026-11-01T08:00:00Z', assets: 5000, liabilities: 0, parts: { cash: 5000 } }],
+      transactions: [
+        { id: 't1', kind: 'income', amount: 1500, occurred_at: '2026-11-05', is_shared: true },
+        { id: 't2', kind: 'expense', amount: -500, occurred_at: '2026-11-06', is_shared: true },
+      ],
+    });
+    const card = region('What changed');
+    await click(within(card).getByRole('button', { name: 'By cause' }));
+    const rows = within(card).getAllByRole('row').map((r) => r.textContent);
+    expect(rows[1]).toMatch(/Kept from income.*1,500 came in.*500 went out.*\+1,000/);
+    expect(rows[2]).toMatch(/Not explained by the records.*\+300/);
+    expect(rows[3]).toMatch(/Net worth.*\+1,300/);
+  });
+
   it('keeps what changed to the household view', () => {
     open({ accounts: [account('Current', 'checking')], netWorthSnapshots: [{ snapshot_date: '2026-10-01', assets: 1, liabilities: 0, parts: { cash: 1 } }] }, { scope: 'me' });
     expect(within(region('What changed')).getByText(/switch to Both/)).toBeTruthy();

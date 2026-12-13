@@ -16,6 +16,7 @@ import { tabHref } from '../../lib/activityLink';
 import { monthParam } from '../../lib/useMonthParam';
 import { assetGroups, liabilityRows } from '../../lib/netWorthLedger';
 import { debtToAssets, lastSnapshotWithParts, liquidity, netWorthParts, nextMilestone, whatChanged } from '../../lib/netWorthInsights';
+import { netWorthBridge } from '../../lib/netWorthBridge';
 import { convertFromAed } from '../../lib/currency';
 import { useMoneyDisplay } from '../../lib/CurrencyContext';
 import { supabase } from '../../lib/supabaseClient';
@@ -70,10 +71,11 @@ export default function NetWorth({ household, me, members, data, loading }) {
   const { scope } = useScope();
   const scopeMemberId = resolveScopeMemberId(scope, me, members);
   const money = useMoneyDisplay(household);
-  const { accounts = [], netWorthSnapshots = [], holdings = [], transactions = [], reload } = data;
+  const { accounts = [], netWorthSnapshots = [], holdings = [], transactions = [], categories = [], holdingHistory = [], holdingTrades = [], debts: debtRecords = [], fxRateHistory = [], reload } = data;
   const now = useNow(data?.loadedAt);
   const [, setParams] = useSearchParams();
   const [by, setBy] = useState('type');
+  const [changeView, setChangeView] = useState('where');
   const [pick, setPick] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -115,6 +117,15 @@ export default function NetWorth({ household, me, members, data, loading }) {
   const liveParts = useMemo(() => netWorthParts(accounts, holdings, scopeMemberId), [accounts, holdings, scopeMemberId]);
   const since = historyAvailable ? lastSnapshotWithParts(netWorthSnapshots) : null;
   const changed = useMemo(() => (since ? whatChanged(since.parts, liveParts) : null), [since, liveParts]);
+  // And why (docs/decisions.md, "Net worth says why it changed"): the same
+  // change, by cause rather than by group.
+  const why = useMemo(
+    () =>
+      since
+        ? netWorthBridge({ snapshot: since, liveParts, accounts, holdings, holdingHistory, holdingTrades, transactions, categories, debts: debtRecords, fxRateHistory, inrPerAedNow: household?.inr_per_aed, now })
+        : null,
+    [since, liveParts, accounts, holdings, holdingHistory, holdingTrades, transactions, categories, debtRecords, fxRateHistory, household?.inr_per_aed, now],
+  );
   const scale = convertFromAed(1, money.code, household) ?? 1;
   const milestone = useMemo(() => nextMilestone(summary.netWorth, series, scale), [summary.netWorth, series, scale]);
 
@@ -365,6 +376,21 @@ export default function NetWorth({ household, me, members, data, loading }) {
           ) : changed.rows.length === 0 ? (
             <div className="nw-note">{`Nothing has moved since ${sinceName} closed.`}</div>
           ) : (
+            <>
+            <div className="nw-changed-bar">
+              <Segmented
+                label="What changed, shown"
+                options={[
+                  { id: 'where', label: 'By group' },
+                  { id: 'why', label: 'By cause' },
+                ]}
+                value={changeView}
+                onChange={setChangeView}
+              />
+            </div>
+            {changeView === 'why' && why ? (
+              <WhyTable why={why} money={money} />
+            ) : (
             <table className="ds-table nw-changed">
               <thead>
                 <tr>
@@ -398,6 +424,8 @@ export default function NetWorth({ household, me, members, data, loading }) {
                 </tr>
               </tbody>
             </table>
+            )}
+            </>
           )}
         </Card>
 
@@ -592,5 +620,65 @@ export function LimitUsed({ used, name, money }) {
       <ProgressBar label={`${name}, limit used`} value={share * used.limit} max={used.limit} tone={share > 0.8 ? 'neg' : 'accent'} />
       <span className="nw-sub">{`${Math.round(share * 100)}% of ${limit}`}</span>
     </div>
+  );
+}
+
+// What changed by cause (lib/netWorthBridge.js): each cause with what it was
+// worked out from, what the records cannot explain on a line of its own, and
+// the change in net worth they add up to.
+const WHY_NOTES = {
+  market: 'Holdings, after what was bought and sold',
+  new: 'Accounts and holdings added to Rokda since',
+};
+
+function WhyTable({ why, money }) {
+  const note = (r) => {
+    if (r.key === 'kept') return `${money.fmtBalance(r.detail.income)} came in, ${money.fmtBalance(r.detail.spend)} went out`;
+    if (r.key === 'principal') return `Of ${money.fmtBalance(r.detail.paid)} paid on loans`;
+    if (r.key === 'rupee') return `${Number(r.detail.from).toFixed(2)} to ${Number(r.detail.to).toFixed(2)} rupees to the dirham`;
+    return WHY_NOTES[r.key];
+  };
+  const tone = (n) => (Math.abs(n) < 0.5 ? '' : n > 0 ? ' nw-pos' : ' nw-neg');
+  const unexplainedNote = ['Balances updated on other days, interest and anything not yet recorded'];
+  if (why.missing.length > 0) unexplainedNote.push(`no value on record at the close for ${why.missing.join(', ')}`);
+  return (
+    <table className="ds-table nw-changed">
+      <thead>
+        <tr>
+          <th scope="col">Cause</th>
+          <th scope="col" className="ds-num">
+            Effect
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {why.rows.map((r) => (
+          <tr key={r.key}>
+            <td>
+              <div className="nw-why">
+                {r.label}
+                <span className="nw-sub">{note(r)}</span>
+              </div>
+            </td>
+            <td className={`ds-num${tone(r.amount)}`}>{money.fmtSigned(r.amount)}</td>
+          </tr>
+        ))}
+        {Math.abs(why.unexplained) >= 0.5 && (
+          <tr>
+            <td>
+              <div className="nw-why">
+                Not explained by the records
+                <span className="nw-sub">{unexplainedNote.join('; ')}</span>
+              </div>
+            </td>
+            <td className="ds-num nw-ink3">{money.fmtSigned(why.unexplained)}</td>
+          </tr>
+        )}
+        <tr className="nw-total">
+          <td>Net worth</td>
+          <td className={`ds-num${tone(why.total)}`}>{money.fmtSigned(why.total)}</td>
+        </tr>
+      </tbody>
+    </table>
   );
 }

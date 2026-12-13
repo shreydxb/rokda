@@ -527,7 +527,8 @@ was something to admire rather than act on (SHR-301).
   applies, so nothing is stored. Stale balances aren't repeated here: they
   are a check, and the next step names them.
 - **Not yet:** explaining the net-worth change by contributions, markets and
-  FX needs SHR-232's ledger first; accepting a new plan baseline and a
+  FX needed SHR-232's ledger first (since built: "Net worth says why it
+  changed"); accepting a new plan baseline and a
   Telegram summary are left for later.
 
 
@@ -5181,6 +5182,45 @@ household reads the page rather than querying it.
   5 times a power of ten), so a household viewing in rupees sees a round
   rupee figure. Its date uses the pace from the oldest closed month within a
   year to today; with no closed month, or no growth, no date is promised.
+
+## Net worth says why it changed
+
+What changed says where net worth moved: cash, deposits, investments, debts.
+It couldn't say why, and a bigger investments line reads the same whether
+the household put money in or markets rose (SHR-232). Share trades now
+record every buy and sale with its cash, holdings keep a value a day, and
+the rupee rate has a history, so the change can be split by cause from
+records alone. **By cause** beside **By group** in the What changed card.
+
+- **The causes are what the household can act on:** kept from income
+  (income less spending, by Cash flow's rules), loan principal that
+  instalments counted as spending, markets, the rupee, and accounts and
+  holdings first recorded since. Moving money between the household's own
+  accounts, or from a broker fund into a holding, is none of these, as it
+  changes nothing in the total.
+- **The period starts the day after the parts were taken.** A close reads
+  today's balances, so a month closed on the 3rd holds the 3rd's. Records
+  dated on the day of the close are taken to be in it already.
+- **Markets are measured holding by holding:** its value now, at the
+  close's rupee rate, less its value on the day of the close, less what was
+  bought and plus what was sold since. A buy at an unchanged price is
+  nothing; a deposit is never a gain, and a withdrawal never a loss.
+- **The rupee is its own line,** on today's rupee balances and holdings:
+  what they are worth now against what they would be at the close's rate.
+  The dollar is pegged, so it has none.
+- **Loan principal is given back once.** An instalment is filed as spending
+  under its debt's category, yet the part that paid the loan down moved
+  money from cash to the debt. That part is at most what was paid and at
+  most what the loans fell, so it is never counted twice.
+- **What the records don't explain is shown, never spread.** Balances are
+  typed in on their own days, deposit interest is not recorded, and some
+  spending is entered late; all of that lands on "Not explained by the
+  records", with the causes summing to the change exactly once it is added.
+  A holding with no value on record at the close is named there rather than
+  given a guessed market movement.
+- **Household only,** as What changed is: a closed month is the
+  household's. Debts are now read with the page's other data, for their
+  payment categories.
 
 ## Budget says what is safe to spend
 
