@@ -283,12 +283,17 @@ plan holds.
     30th): a strip of records with no category so far (Categorise →), card
     statements to check ("1 doesn't match") and balances not confirmed or
     not for 45 days (Accounts →), then every card statement still open.
-    While the month just ended isn't closed, "Close October" opens it.
-  - **The month just ended**, three steps, "n of 3 steps done", the step
-    still open shown open and any other opened by a click (a link can name
-    one, `step=2`). **Tidy transactions**: records with no category, each
-    with a category chosen in place; possible duplicates ("Both are real",
-    remembered, or "Delete one", which asks again); flagged records and AED
+    While the month just ended isn't closed, and an account is open, "Close
+    October" opens it. A month still to come in the address opens the
+    running month, and leaves the address.
+  - **The month just ended**, three steps, "n of 3 steps done", each a
+    heading, the step still open shown open and any other opened by a click
+    (a link can name one, `step=2`, or open them all, `step=all`; closing
+    one of those leaves the rest open, and a step the month hasn't opens the
+    one still open). **Tidy transactions**: records with no category, each
+    with a category chosen in place, its choice kept showing while it saves;
+    possible duplicates ("Both are real", remembered, or "Delete one", which
+    asks again; a screen reader hears which was done); flagged records and AED
     estimates, linked to their records; transfer suggestions ("Make one
     transfer") and refunds to link, which never hold the step up; the checks
     that are clear fold under "Nothing to do (n)". **Check statements and
@@ -304,22 +309,28 @@ plan holds.
     ended's.
   - **A closed month**, the month on a page: Income and Spent with the change
     on the month before, Saved and its share of income, Net worth at close
-    with the change on the close before; Biggest changes, the three
-    categories furthest from their usual month (the six-month average), in
-    that order, a tick at the usual, each opening its records; and Against
-    budget, with a chip for each group over. Beneath it, its Checks: steps 1
+    with the change on the close before (a month in another year named with
+    its year); Biggest changes, the three categories furthest from their
+    usual month (the six-month average; a category new this month from
+    nothing), in that order, a tick at the usual, each opening its records,
+    or the biggest categories, explained as such, until there is a usual
+    month; and Against budget, with a chip for each group over and what was
+    spent outside the budget. Its links offer the way back to the page.
+    Beneath it, its Checks: steps 1
     and 2, open at anything still to finish, so a month closed early can be
     finished and its statements reopened.
   - **Card statements** (one table, on the running month and in step 2): a
     row per statement under its card (Period, Due, In Rokda to the cent and
     signed, the statement's own total when one is recorded, the difference
-    and which way it goes, Status: "To check", also while the bot asks
+    and which way it goes, wrapping rather than widening the table, Status:
+    "To check", also while the bot asks
     about it, "Doesn't match" or "Checked"), what is still to check first
-    and the checked ones under "Checked (n)". "Mark checked", "Resolve…" for
+    and the checked ones under "Checked (n)", in the same columns. "Mark
+    checked", "Resolve…" for
     one that didn't match (asking what was done) and "Reopen…" (asking why);
     tick boxes and "Mark n checked" for several at once, though one that
-    doesn't match is
-    resolved on its own. A period opens its transactions, the statement's
+    doesn't match is resolved on its own, and a statement settled elsewhere
+    loses its tick. A period opens its transactions, the statement's
     closing balance and who checked it. No statement total is typed here.
     The bot asks about each once and reminds once before it is due
     (`statement_reconciliations`).
@@ -327,7 +338,7 @@ plan holds.
     page it opens, and links to Accounts and Budget open them for the whole
     household, as Month end counts it. Overview's "hasn't been closed" item opens the month;
     `?tab=review` and `/wealth?tab=statements` (with a month, its step 2)
-    still work.
+    still work, the latter without showing Net worth first.
 
 ## Wealth (`/wealth`)
 

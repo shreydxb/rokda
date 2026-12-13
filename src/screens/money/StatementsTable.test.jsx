@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, within, fireEvent } from '@testing-library/react';
-import { act } from 'react';
+import { act, useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { renderScreen } from '../../test/renderScreen';
 import { statementRows } from '../../lib/statements';
@@ -47,7 +47,7 @@ const CARD = { id: 'card-1', name: 'Bank card', type: 'credit_card', statement_d
 const OTHER = { id: 'card-2', name: 'Travel card', type: 'credit_card', statement_day: 28, archived_at: null, is_shared: false, owner_member_id: 'm1' };
 
 function Host({ accounts, rows, reload }) {
-  const actions = useStatementActions({ household: { id: 'h1' }, me: ME, reload });
+  const actions = useStatementActions({ household: { id: 'h1' }, me: ME, reload, rows });
   return (
     <>
       <MarkTicked rows={rows} actions={actions} />
@@ -154,7 +154,9 @@ describe('Card statements table', () => {
     const august = rowOf('29 Jul – 28 Aug');
     expect(within(august).getByText('AED 100.01')).toBeTruthy();
     expect(within(august).getByText('AED 100.02')).toBeTruthy();
-    expect(within(august).getByText('AED 0.01 lower in Rokda')).toBeTruthy();
+    // The amount in its own span, so a narrow column wraps the words, not it.
+    expect(within(august).getByText((_, el) => el?.classList.contains('me-neg') && el.textContent === 'AED 0.01 lower in Rokda')).toBeTruthy();
+    expect(within(august).getByText('AED 0.01').className).toBe('me-nowrap');
     expect(within(august).getByText('Doesn’t match')).toBeTruthy();
   });
 
@@ -240,6 +242,48 @@ describe('Card statements table', () => {
     ]);
     expect(reload).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('button', { name: /^Mark \d+ checked$/ })).toBeNull();
+  });
+
+  // A statement settled elsewhere (the bot, the other member) loses its tick,
+  // so it isn't ticked again if it is reopened (SHR-387).
+  it('drops the tick of a statement settled elsewhere', async () => {
+    const reload = vi.fn().mockResolvedValue(undefined);
+    const at = (status) => statementRows({ accounts: [CARD], reconciliations: [{ id: 'r9', account_id: 'card-1', statement_date: '2026-09-28', period_start: '2026-08-29', status }], transactions: [], perCard: 2 });
+    // The same table, its rows read again with the statement's new status.
+    function Reread() {
+      const [status, setStatus] = useState('waiting');
+      return (
+        <>
+          <button type="button" onClick={() => setStatus(status === 'waiting' ? 'confirmed' : 'waiting')}>
+            Read again
+          </button>
+          <Host accounts={[CARD]} rows={at(status)} reload={reload} />
+        </>
+      );
+    }
+    renderScreen(
+      <MemoryRouter>
+        <Reread />
+      </MemoryRouter>,
+    );
+    await click(screen.getByRole('checkbox', { name: 'Select Bank card, 29 Aug to 28 Sep' }));
+    expect(screen.getByRole('button', { name: 'Mark 1 checked' })).toBeTruthy();
+    await click(screen.getByRole('button', { name: 'Read again' }));
+    expect(screen.queryByRole('checkbox', { name: 'Select Bank card, 29 Aug to 28 Sep' })).toBeNull();
+    await click(screen.getByRole('button', { name: 'Read again' }));
+    expect(screen.getByRole('checkbox', { name: 'Select Bank card, 29 Aug to 28 Sep' }).checked).toBe(false);
+    expect(screen.queryByRole('button', { name: /^Mark \d+ checked$/ })).toBeNull();
+  });
+
+  // The checked statements' columns sat a tick box's width left of the
+  // ones still to check (SHR-387).
+  it('gives both tables the same columns', () => {
+    renderTable({
+      accounts: [CARD],
+      reconciliations: [{ id: 'a', account_id: 'card-1', statement_date: '2026-08-28', period_start: '2026-07-29', status: 'confirmed' }],
+    });
+    const heads = (name) => [...screen.getByRole('region', { name }).querySelectorAll('thead th')].map((th) => th.className);
+    expect(heads('Statements checked')).toEqual(heads('Statements to check'));
   });
 
   it('says which statements could not be marked, and still shows the ones that were', async () => {

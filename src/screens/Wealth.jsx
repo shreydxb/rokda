@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useState } from 'react';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import { useTab } from '../lib/useTab';
 import { tabHref } from '../lib/activityLink';
 import { monthFromParam } from '../lib/useMonthParam';
@@ -33,18 +33,18 @@ export default function Wealth() {
   // The card statements moved to Money -> Month end (the revamp, phase 4d),
   // so an old link opens it: a month's statements on that month's step 2,
   // otherwise the running month, which lists every statement still open.
-  const navigate = useNavigate();
+  // It goes there before anything is drawn: Net worth showed for a moment
+  // first (SHR-387).
   const [params] = useSearchParams();
   const retiredStatements = params.get('tab') === 'statements';
   const statementsMonth = monthFromParam(params.get('month')) ? params.get('month') : null;
-  useEffect(() => {
-    if (retiredStatements) navigate(statementsMonth ? tabHref('/money', 'monthend', { month: statementsMonth, step: '2' }) : tabHref('/money', 'monthend'), { replace: true });
-  }, [retiredStatements, statementsMonth, navigate]);
   const { household, members, me, loading: householdLoading, error: householdError, reload: reloadHousehold } = useHousehold();
   const data = useOverviewData(household?.id);
   const loading = householdLoading || data.loading;
   // The header's slot for the open tab's own controls (screens/PageTools.jsx).
   const [toolsNode, setToolsNode] = useState(null);
+
+  if (retiredStatements) return <Navigate replace to={statementsMonth ? tabHref('/money', 'monthend', { month: statementsMonth, step: '2' }) : tabHref('/money', 'monthend')} />;
 
   return (
     <div className="mn">

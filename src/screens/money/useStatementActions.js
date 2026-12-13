@@ -51,10 +51,16 @@ async function writeStatus(household, me, row, next, why = '') {
   return error?.message ?? null;
 }
 
-export function useStatementActions({ household, me, reload }) {
+export function useStatementActions({ household, me, reload, rows = [] }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [ticked, setTicked] = useState(() => new Set());
+  // A tick belongs to a statement on screen that can still be marked. One
+  // settled elsewhere, or gone from the list, loses its tick, so it doesn't
+  // come back ticked if it is reopened (SHR-387). Set while rendering, as
+  // React allows for state that follows what was passed in.
+  const markable = new Set(rows.filter(canMarkDone).map(keyOf));
+  if ([...ticked].some((k) => !markable.has(k))) setTicked(new Set([...ticked].filter((k) => markable.has(k))));
 
   const toggle = (row) =>
     setTicked((prev) => {

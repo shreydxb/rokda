@@ -99,6 +99,10 @@ export function monthEndSteps(review) {
   };
 }
 
+// "Sep", or "Dec 2025" when the month is in another year than the one it is
+// compared with: a close a year or more back read as last month's.
+const shortLabel = (y, m, year) => (y === year ? SHORT[m - 1] : `${SHORT[m - 1]} ${y}`);
+
 // A closed month on a page: its income, spending and saving, with the
 // change on the month before (none in the first month with records), and the
 // net worth its close recorded, with the change on the close before it,
@@ -120,11 +124,11 @@ export function closedMonthFigures({ year, month }, data = {}, now = new Date())
     saved: preview.saved,
     rate: preview.rate,
     previous: hadRecords
-      ? { label: SHORT[pm - 1], income: monthIncome(transactions, py, pm, null, now), spend: monthSpendBreakdown(transactions, [], py, pm, null, now).total }
+      ? { label: shortLabel(py, pm, year), income: monthIncome(transactions, py, pm, null, now), spend: monthSpendBreakdown(transactions, [], py, pm, null, now).total }
       : null,
     netWorth: preview.closed ? preview.netWorth : null,
     netWorthChange: preview.closed ? preview.change : null,
-    previousClose: preview.previous ? SHORT[Number(String(preview.previous.date).slice(5, 7)) - 1] : null,
+    previousClose: preview.previous ? shortLabel(Number(String(preview.previous.date).slice(0, 4)), Number(String(preview.previous.date).slice(5, 7)), year) : null,
   };
 }
 
@@ -132,14 +136,17 @@ export function closedMonthFigures({ year, month }, data = {}, now = new Date())
 // furthest from their usual month, above or below, a usual category not
 // spent on at all among them. "Usual" is the six-month average Budget's Usual
 // column and Overview read (lib/insights.js), by category as recorded, as
-// Overview's Where this month went shows it. Until there is a usual month to
-// compare with, the biggest categories instead (`moved` false).
+// Overview's Where this month went shows it. Once there are earlier months, a
+// category new this month has a usual of nothing, so a large first spend on
+// it is a change like any other; it was left out. Until there is a usual
+// month to compare with, the biggest categories instead (`moved` false).
 export function biggestChanges(transactions, categories, { year, month }, now = new Date(), limit = 3) {
   const nameOf = new Map(categories.map((c) => [c.id, c.name]));
   const spent = monthActualsByCategory(transactions, year, month, null, now);
-  const { averages } = trailingAverageByCategory(transactions, year, month, USUAL_MONTHS, null);
+  const { averages, monthsWithData } = trailingAverageByCategory(transactions, year, month, USUAL_MONTHS, null);
   const ids = new Set([...spent.keys(), ...averages.keys()]);
-  const rows = [...ids].map((id) => ({ categoryId: id, name: nameOf.get(id) ?? 'Category', spent: spent.get(id) ?? 0, usual: averages.has(id) ? averages.get(id) : null }));
+  const usualOf = (id) => (averages.has(id) ? averages.get(id) : monthsWithData > 0 ? 0 : null);
+  const rows = [...ids].map((id) => ({ categoryId: id, name: nameOf.get(id) ?? 'Category', spent: spent.get(id) ?? 0, usual: usualOf(id) }));
   const compared = rows.filter((r) => r.usual != null && Math.abs(r.spent - r.usual) >= 0.005);
   if (compared.length) {
     return { moved: true, rows: compared.sort((a, b) => Math.abs(b.spent - b.usual) - Math.abs(a.spent - a.usual)).slice(0, limit) };

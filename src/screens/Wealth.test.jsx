@@ -18,17 +18,24 @@ vi.mock('./useOverviewData', () => ({
 }));
 // The tabs' own content is not what is tested here.
 // Net worth puts a control in the page header, as every rebuilt tab does.
+// Where Net worth was drawn, to see it never shows under an old address.
+const drawnAt = vi.hoisted(() => []);
 vi.mock('./wealth/NetWorth', async () => {
   const { Tools } = await import('./PageTools');
+  const { useLocation } = await import('react-router-dom');
   return {
-    default: () => (
-      <div>
-        Net worth content
-        <Tools>
-          <button type="button">By type</button>
-        </Tools>
-      </div>
-    ),
+    default: function NetWorth() {
+      const location = useLocation();
+      drawnAt.push(location.search);
+      return (
+        <div>
+          Net worth content
+          <Tools>
+            <button type="button">By type</button>
+          </Tools>
+        </div>
+      );
+    },
   };
 });
 vi.mock('./wealth/Investments', () => ({ default: () => <div>Investments content</div> }));
@@ -59,9 +66,11 @@ describe('Wealth: card statements moved to Month end', () => {
     expect(screen.queryByRole('button', { name: 'Statements' })).toBeNull();
   });
 
-  it('opens an old Statements link as Month end', () => {
+  it('opens an old Statements link as Month end, without showing Net worth first', () => {
+    drawnAt.length = 0;
     openAt('/wealth?tab=statements');
     expect(screen.getByTestId('where').textContent).toBe('/money?tab=monthend');
+    expect(drawnAt.filter((search) => search.includes('tab=statements'))).toEqual([]);
   });
 
   it('opens an old link to one month’s statements on that month’s step 2', () => {

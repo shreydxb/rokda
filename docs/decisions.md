@@ -5408,3 +5408,35 @@ it under Messages, newest first, a hundred at a time.
   4,096 characters.
 - **Telegram's retries are recorded once**: a message in carries Telegram's
   update number, and the same update is not recorded twice.
+
+
+## Month end's leftovers from the revamp
+
+The fresh review of Month end (the revamp, phase 4d) left small findings for
+later (SHR-387). Most were plain fixes: a step a link names that the month
+hasn't, a future month left in the address, steps that weren't headings, a
+duplicate's Delete that nothing announced, two quick category choices that
+undid each other's box, the old Statements address showing Net worth for a
+moment, and ticks kept for statements settled elsewhere. These were choices:
+
+- **A category new this month is a change from nothing.** Once there is a
+  usual month to compare with, a category with no earlier spending has a
+  usual of nothing, so a large first spend on it is among the biggest
+  changes; it was left out however large. Until there is a usual month, the
+  card lists the biggest categories, and its (i) now says so rather than
+  explaining a usual it doesn't show.
+- **Against budget says what was spent outside the budget**, as the review
+  did before the revamp and Budget's Outside budget row does.
+- **No close is offered from the running month while no account is open**,
+  as on Net worth: a close records the accounts' balances.
+- **`step=all` opens every step, and closing one leaves the others open.** A
+  click on a closed step still opens it alone, as the prototype's steps do.
+- **The statements table wraps a long difference** rather than widening:
+  it sits in the page from about 1,170 px wide, where a statement that
+  didn't match pushed it past 1,240. Narrower, it scrolls, as every table
+  does. Both tables keep the tick column, empty in the checked one, so their
+  columns line up.
+- **A month in another year is named with its year** in a closed month's
+  changes ("on Dec 2025"), where a close a year back read as last month's.
+- **Links out of a closed month offer the way back** to its page, as the
+  steps' links always did.
