@@ -77,6 +77,7 @@ import { alreadyRecordedNote, categoryByName, datedItems, forwardedDay, loadCate
 import { BRIEF_TRIGGERS, buildBriefMessage, figuresUnavailableMessage, goalContributionDraft, ReadFailed, toolGetAccountBalance, toolGetBudgetStatus, toolGetCategorySpend, toolGetHoldings, toolGetNetWorth, toolGetTradeProfit, toolGetUpcomingBills, transferDraft, transferPrompt } from "./tools.ts";
 import { answerTradeQuestion, FILE_TOO_BIG, FILE_TOO_BIG_CAPTION_KEPT, handleTradeMessage, handleUndoTrade } from "./tradeMessages.ts";
 import { goalLine } from "./proposalWords.ts";
+import { asMorning, messageEvent, pruneTranscript, reactionEmoji, recordEvent, tapLabel } from "./transcript.ts";
 import { type AnswerTarget, bytesToBase64, claimUpdate, clearLinkFailures, getTelegramWebhookSecret, linkAttemptBlocked, logFailure, pruneTelegramUpdateLog, recordAnswerTarget, recordedAnswerTarget, recordLinkFailure, reply, sendReminder, settleUpdate, telegramFetch, tgCall } from "./transport.ts";
 
 // Exported for the tests, which import them from here.
@@ -151,54 +152,59 @@ async function handleRequest(req: Request): Promise<Response> {
   // than adding new jobs for each. The weekly/monthly checks no-op on every
   // day but their own, so running them daily costs nothing.
   if (req.method === "GET" && url.searchParams.get("run_recurring_check") === "1") {
-    // The reminders that need no answer, and that morning's brief or review,
-    // go out together as one message a person (checks/digest.ts), with Open
-    // Overview under it. The questions (autopay, statements, splits,
-    // dividends, the month-end check-in) follow, each its own message: they are run only once the
-    // morning message has gone, so it is first in the chat (the revamp,
-    // phase 8c; the UI review's T23).
-    //
-    // Every check runs whatever another does: one that throws only loses its
-    // own lines or questions, and the run then fails, so the failure is seen.
-    const digest = new Digest();
-    const gathered = await Promise.allSettled([
-      runRecurringCheck(digest),
-      runCreditCardCheck(digest),
-      runBudgetAlertCheck(digest),
-      runWeeklyBriefCheck(digest),
-      runMonthlyBriefCheck(digest),
-      runCashCoverCheck(digest),
-      runUnusualSpendCheck(digest),
-    ]);
-    const digestSent = await digest.send(sendReminder, APP_URL ? { inline_keyboard: [[{ text: "Open Overview", url: `${APP_URL}/` }]] } : null);
-    const asked = await Promise.allSettled([runAutopayCheck(), runStatementCheck(), runSplitCheck(), runDividendCheck(), runBalanceCheckin()]);
-    // Housekeeping, not a check: nothing reports on it and nothing depends on
-    // it having run today. Before a failure is reported, so a check that
-    // keeps failing never stops it (the revamp review).
-    await pruneTelegramUpdateLog();
-    const failures = [...gathered, ...asked].filter((r): r is PromiseRejectedResult => r.status === "rejected").map((r) => r.reason);
-    if (failures.length) throw failures.length === 1 ? failures[0] : new AggregateError(failures, `${failures.length} morning checks failed`);
-    const value = (r: PromiseSettledResult<unknown>) => (r as PromiseFulfilledResult<unknown>).value;
-    const [recurring, creditCards, budgets, weeklyBrief, monthlyBrief, cashCover, unusualSpend] = gathered.map(value);
-    const [autopay, statements, splits, dividends, balanceCheckin] = asked.map(value);
-    return new Response(
-      JSON.stringify({
-        recurring,
-        autopay,
-        credit_cards: creditCards,
-        statements,
-        budgets,
-        weekly_brief: weeklyBrief,
-        monthly_brief: monthlyBrief,
-        cash_cover: cashCover,
-        unusual_spend: unusualSpend,
-        balance_checkin: balanceCheckin,
-        splits,
-        dividends,
-        digest: digestSent,
-      }),
-      { headers: { "Content-Type": "application/json" } }
-    );
+    // Everything this run sends is a morning message, in the record of what
+    // was said (transcript.ts).
+    return await asMorning(async () => {
+      // The reminders that need no answer, and that morning's brief or review,
+      // go out together as one message a person (checks/digest.ts), with Open
+      // Overview under it. The questions (autopay, statements, splits,
+      // dividends, the month-end check-in) follow, each its own message: they are run only once the
+      // morning message has gone, so it is first in the chat (the revamp,
+      // phase 8c; the UI review's T23).
+      //
+      // Every check runs whatever another does: one that throws only loses its
+      // own lines or questions, and the run then fails, so the failure is seen.
+      const digest = new Digest();
+      const gathered = await Promise.allSettled([
+        runRecurringCheck(digest),
+        runCreditCardCheck(digest),
+        runBudgetAlertCheck(digest),
+        runWeeklyBriefCheck(digest),
+        runMonthlyBriefCheck(digest),
+        runCashCoverCheck(digest),
+        runUnusualSpendCheck(digest),
+      ]);
+      const digestSent = await digest.send(sendReminder, APP_URL ? { inline_keyboard: [[{ text: "Open Overview", url: `${APP_URL}/` }]] } : null);
+      const asked = await Promise.allSettled([runAutopayCheck(), runStatementCheck(), runSplitCheck(), runDividendCheck(), runBalanceCheckin()]);
+      // Housekeeping, not a check: nothing reports on it and nothing depends on
+      // it having run today. Before a failure is reported, so a check that
+      // keeps failing never stops it (the revamp review).
+      await pruneTelegramUpdateLog();
+      await pruneTranscript();
+      const failures = [...gathered, ...asked].filter((r): r is PromiseRejectedResult => r.status === "rejected").map((r) => r.reason);
+      if (failures.length) throw failures.length === 1 ? failures[0] : new AggregateError(failures, `${failures.length} morning checks failed`);
+      const value = (r: PromiseSettledResult<unknown>) => (r as PromiseFulfilledResult<unknown>).value;
+      const [recurring, creditCards, budgets, weeklyBrief, monthlyBrief, cashCover, unusualSpend] = gathered.map(value);
+      const [autopay, statements, splits, dividends, balanceCheckin] = asked.map(value);
+      return new Response(
+        JSON.stringify({
+          recurring,
+          autopay,
+          credit_cards: creditCards,
+          statements,
+          budgets,
+          weekly_brief: weeklyBrief,
+          monthly_brief: monthlyBrief,
+          cash_cover: cashCover,
+          unusual_spend: unusualSpend,
+          balance_checkin: balanceCheckin,
+          splits,
+          dividends,
+          digest: digestSent,
+        }),
+        { headers: { "Content-Type": "application/json" } }
+      );
+    });
   }
 
   let update: Record<string, unknown>;
@@ -238,9 +244,17 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
   const message = update?.message as Record<string, unknown> | undefined;
   if (!message) {
     const tap = update?.callback_query as Record<string, unknown> | undefined;
-    if (tap) return await handleTap(tap, update.update_id);
+    if (tap) {
+      // Recorded only for a linked member (record_telegram_event).
+      await recordEvent((tap.from as Record<string, unknown> | undefined)?.id, "in", "button", tapLabel(tap), update.update_id);
+      return await handleTap(tap, update.update_id);
+    }
     const reaction = update?.message_reaction as Record<string, unknown> | undefined;
-    if (reaction) return await handleReaction(reaction, update.update_id);
+    if (reaction) {
+      const emoji = reactionEmoji(reaction);
+      if (emoji) await recordEvent((reaction.user as Record<string, unknown> | undefined)?.id, "in", "reaction", emoji, update.update_id);
+      return await handleReaction(reaction, update.update_id);
+    }
     return new Response("ok");
   }
 
@@ -358,6 +372,11 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
     );
     return new Response("ok");
   }
+
+  // What was said, for the record (transcript.ts): only now, after a link
+  // code has been answered, so a code is never kept.
+  const event = messageEvent(message);
+  if (event) await recordEvent(fromId, "in", event.kind, event.body, updateId);
 
   // A command (commands.ts): /help, /brief, /inbox, /undo, and /start from
   // an account already linked. Answered before anything reads the message as

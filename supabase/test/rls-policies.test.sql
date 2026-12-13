@@ -129,6 +129,11 @@ insert into after_work_costs (id, household_id, name, amount) values
 insert into subscription_dismissals (id, household_id, merchant_key) values
   ('f2000000-0000-0000-0000-000000000003', 'd2000000-0000-0000-0000-000000000002', 'their gym');
 
+-- What was said in Telegram: one row in each household.
+insert into telegram_events (household_id, member_id, direction, kind, body) values
+  ('d1000000-0000-0000-0000-000000000001', 'e1000000-0000-0000-0000-00000000000a', 'in', 'message', 'ours'),
+  ('d2000000-0000-0000-0000-000000000002', 'e2000000-0000-0000-0000-00000000000a', 'in', 'message', 'theirs');
+
 -- Household notes: one in the other household, to be reached for.
 insert into household_notes (id, household_id, title, body) values
   ('f3000000-0000-0000-0000-000000000001', 'd2000000-0000-0000-0000-000000000002', 'Their plan', 'Private');
@@ -315,6 +320,45 @@ begin
   get diagnostics n = row_count;
   if (n <> 1) is not false then raise exception 'subscription_dismissals FAILED: a member could not delete their own row'; end if;
   raise notice 'subscription_dismissals ok: own household only, in every direction';
+end $$;
+
+-- What was said in Telegram: a member reads their own household's, and
+-- nobody signed in writes, changes or removes a row; only the bot does.
+do $$
+declare n int;
+begin
+  select count(*) into n from telegram_events;
+  if (n <> 1) is not false then raise exception 'telegram_events FAILED: a member sees % rows, expected only their own household''s 1', n; end if;
+  if ((select body from telegram_events) <> 'ours') is not false then raise exception 'telegram_events FAILED: a member read another household''s row'; end if;
+
+  begin
+    insert into telegram_events (household_id, direction, kind, body) values ('d1000000-0000-0000-0000-000000000001', 'out', 'reply', 'planted');
+    raise exception 'telegram_events FAILED: a member wrote a row';
+  exception
+    when insufficient_privilege then null;
+  end;
+
+  begin
+    update telegram_events set body = 'changed';
+    raise exception 'telegram_events FAILED: a member changed a row';
+  exception
+    when insufficient_privilege then null;
+  end;
+
+  begin
+    delete from telegram_events;
+    raise exception 'telegram_events FAILED: a member deleted a row';
+  exception
+    when insufficient_privilege then null;
+  end;
+
+  begin
+    perform record_telegram_event(1, 'in', 'message', 'planted', null);
+    raise exception 'telegram_events FAILED: a member called the bot''s recorder';
+  exception
+    when insufficient_privilege then null;
+  end;
+  raise notice 'telegram_events ok: own household read only, and the bot alone writes';
 end $$;
 
 -- Life plan ages: a member sets them for anyone in their own household --

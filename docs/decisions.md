@@ -5374,6 +5374,37 @@ the 30 days' total and each day's.
   worked out from the tokens and a price list, which changes without notice.
 - **In dollars, as billed.** The AI service charges in dollars; converting a
   fraction of a cent into dirhams or rupees would add a rate and no meaning.
-- **Not a transcript.** The log still holds no message or reply text. A
-  record of what was said is the other half of the activity log
-  (`docs/ideas.md`) and waits for a decision on how long to keep it.
+- **Not a transcript.** The log still holds no message or reply text. What
+  was said is kept apart, for 90 days (below).
+
+
+## The bot keeps 90 days of what was said
+
+The household could not look back at a conversation with the bot: only the
+last question and answer were kept, the reminder tables say that a reminder
+went out but not what it said, and a message the bot read and set aside left
+no trace. Now every message in from a linked member and every message out to
+one is kept in `telegram_events` for 90 days, and Settings → Telegram lists
+it under Messages, newest first, a hundred at a time.
+
+- **90 days, then deleted.** A record of a household's money talk is
+  sensitive, so keeping it is a choice with a limit (the household chose 90
+  days). The morning run deletes anything older, and the page asks for no
+  more than that.
+- **Both members read both chats.** The transcript is the household's, like
+  the transactions it talks about; each message says who sent it or whom the
+  bot answered. Only the bot writes it: members can read it and nothing else.
+- **A link code is never kept.** A message is recorded only after the bot has
+  checked it for a link code and answered one, and a message from a Telegram
+  account that isn't linked is not recorded at all.
+- **What is recorded**: text, a photo's caption, a file's name and caption,
+  the label of a tapped button, a reaction's emoji, and every message the bot
+  sent or changed (an answered question becomes `✓ …`, recorded as Edited).
+  The morning run's messages are marked Morning message. Pictures and files
+  themselves are not copied; receipts are kept where they always were.
+- **Best effort.** A row that cannot be written never holds up a reply or a
+  reminder, so the transcript can miss a message; it is a record to look
+  back at, not the ledger. A long message is kept to Telegram's own limit of
+  4,096 characters.
+- **Telegram's retries are recorded once**: a message in carries Telegram's
+  update number, and the same update is not recorded twice.

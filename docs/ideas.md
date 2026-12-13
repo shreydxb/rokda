@@ -39,12 +39,11 @@ the parser threw away leaves no trace at all.
 1. **Cost.** Done (13 Dec 2026): `telegram_call_log.cost`, as the AI service
    reports it, shown in Settings → Telegram (docs/decisions.md, "The bot's AI
    calls say what they cost").
-2. **A transcript.** A `telegram_events` table: household, member, direction
-   (inbound / reply / nudge), kind, the text, `created_at`. Household-scoped
-   with RLS and a tenant-qualified foreign key like everything else. Recorded
-   wherever `reply()` sends and where a message arrives.
-3. A Settings or Activity sub-page listing it newest-first, with per-day and
-   per-month cost roll-ups.
+2. **A transcript.** Done (13 Dec 2026): `telegram_events`, kept 90 days and
+   listed under Messages in Settings → Telegram (docs/decisions.md, "The bot
+   keeps 90 days of what was said").
+3. **Per-month cost roll-ups.** Diagnostics shows 30 days, by day; a month's
+   total is what is left.
 
 ### Deliberately not doing
 
@@ -52,9 +51,7 @@ the parser threw away leaves no trace at all.
 rather than guessing — the same no-fabrication rule the rest of Rokda follows
 about financial data. A made-up cost figure is worse than a blank one.
 
-Retention deserves a decision before building: a full transcript of household
-finance chat is sensitive, and "keep everything forever" should be a choice
-rather than a default.
+Retention was decided before building: 90 days, deleted on the morning run.
 
 ### Related
 

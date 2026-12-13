@@ -413,3 +413,67 @@
 .st-cats tbody tr:last-child th[scope='row'] {
   border-bottom: 0;
 }
+
+/* Messages, folded: each day under its name, each message under its time
+   and sender. */
+.st-tx-day + .st-tx-day {
+  margin-top: 12px;
+}
+.st-tx-dayname {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink3);
+}
+.st-tx-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.st-tx-event {
+  padding: 8px 0;
+  border-top: 1px solid var(--rule-soft);
+}
+.st-tx-event:first-child {
+  border-top: 0;
+}
+.st-tx-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.st-tx-who {
+  font-weight: 500;
+}
+.st-tx-body {
+  margin-top: 2px;
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* The bot's side in the second ink, so the household's own words lead. */
+.st-tx-out .st-tx-body {
+  color: var(--ink2);
+}
+.st-tx-folded {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+.st-tx-more {
+  padding: 2px 0 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--ink2);
+  cursor: pointer;
+}
+.st-tx-more:hover {
+  color: var(--ink);
+}
+.st-tx-day ~ .ds-btn {
+  margin-top: 10px;
+}

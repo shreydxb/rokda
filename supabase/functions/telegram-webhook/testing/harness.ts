@@ -147,6 +147,7 @@ export function reset(): void {
       telegram_notification_prefs: [],
       holding_dividends: [],
       bot_recordings: [],
+      telegram_events: [],
     },
     log: new Map(),
     telegramSent: [],
@@ -683,6 +684,25 @@ export async function rpc(req: Request, fn: string): Promise<Response> {
     }
     return json([...tally.values()]);
   }
+  // As the real function: a row for a linked member only, and a message in
+  // once however often Telegram delivers it.
+  if (fn === "record_telegram_event") {
+    const member = backend.tables.household_members.find((m) => m.telegram_user_id === args.p_telegram_user_id);
+    if (!member) return json(null);
+    const updateId = args.p_direction === "in" ? (args.p_update_id ?? null) : null;
+    if (updateId !== null && backend.tables.telegram_events.some((e) => e.direction === "in" && e.update_id === updateId)) return json(null);
+    backend.tables.telegram_events.push({
+      id: backend.tables.telegram_events.length + 1,
+      household_id: member.household_id,
+      member_id: member.id,
+      direction: args.p_direction,
+      kind: args.p_kind,
+      body: String(args.p_body ?? "").slice(0, 4096),
+      update_id: updateId,
+      created_at: new Date(backend.now).toISOString(),
+    });
+    return json(null);
+  }
   if (fn === "claim_telegram_update") {
     if (backend.faults.claimError) return json(backend.faults.claimError, 500);
     return json(claim(Number(args.p_update_id)));
@@ -1070,6 +1090,11 @@ export function thisMonthFirst(): string {
 // with a reply that said nothing had gone wrong (SHR-373).
 export function aiCalls(): Array<[unknown, unknown]> {
   return backend.tables.telegram_call_log.map((r) => [r.call_kind, r.error_type]);
+}
+
+// What was said, as recorded: direction, kind and text, in order.
+export function transcript(): Array<[unknown, unknown, unknown]> {
+  return backend.tables.telegram_events.map((e) => [e.direction, e.kind, e.body]);
 }
 
 // What each AI call was recorded as costing, in order.

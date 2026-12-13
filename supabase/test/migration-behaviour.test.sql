@@ -6587,4 +6587,54 @@ begin
   raise notice 'call cost ok';
 end $$;
 
+-- What was said in Telegram (20261213120000_telegram_events): recorded for a
+-- linked member only, a message in once however often it is delivered, cut
+-- at Telegram's longest message, and what comes in is a member's kind.
+do $$
+declare
+  hh constant uuid := '11111111-1111-1111-1111-111111111111';
+  me constant uuid := '22222222-2222-2222-2222-222222222222';
+  n int;
+begin
+  update household_members set telegram_user_id = 555001 where id = me;
+  perform record_telegram_event(555001, 'in', 'message', 'spent 40 at cafe', 9001);
+  perform record_telegram_event(555001, 'in', 'message', 'spent 40 at cafe', 9001);
+  perform record_telegram_event(555001, 'out', 'reply', 'Recorded.', 9001);
+  perform record_telegram_event(555999, 'in', 'message', 'a stranger', 9002);
+  perform record_telegram_event(555001, 'out', 'morning', repeat('x', 5000));
+  select count(*) into n from telegram_events;
+  if (n <> 3) is not false then
+    raise exception 'telegram events FAILED: % rows, expected the message once, its reply and the morning message', n;
+  end if;
+  if (not exists (select 1 from telegram_events where household_id = hh and member_id = me and direction = 'in' and body = 'spent 40 at cafe' and update_id = 9001)) is not false then
+    raise exception 'telegram events FAILED: the message in was not recorded for its member';
+  end if;
+  if ((select update_id from telegram_events where kind = 'reply') is not null) is not false then
+    raise exception 'telegram events FAILED: a message out kept an update id';
+  end if;
+  if ((select char_length(body) from telegram_events where kind = 'morning') <> 4096) is not false then
+    raise exception 'telegram events FAILED: a long message was not cut at 4,096 characters';
+  end if;
+  begin
+    insert into telegram_events (household_id, member_id, direction, kind, body) values (hh, me, 'in', 'reply', 'x');
+    raise exception 'telegram events FAILED: a reply was recorded as coming in';
+  exception
+    when check_violation then null;
+  end;
+  delete from telegram_events;
+  update household_members set telegram_user_id = null where id = me;
+  raise notice 'telegram events ok';
+end $$;
+
+do $$
+begin
+  if (has_function_privilege('authenticated', 'public.record_telegram_event(bigint, text, text, text, bigint)', 'execute')
+     or has_function_privilege('anon', 'public.record_telegram_event(bigint, text, text, text, bigint)', 'execute')
+     or has_table_privilege('authenticated', 'public.telegram_events', 'insert')
+     or has_table_privilege('anon', 'public.telegram_events', 'select')) is not false then
+    raise exception 'telegram events FAILED: a signed-in member or anyone can write them, or anyone can read them';
+  end if;
+  raise notice 'telegram events ok: the bot writes, members read';
+end $$;
+
 rollback;

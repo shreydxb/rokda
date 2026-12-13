@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabaseClient';
 import { callSummary, usdText } from '../../lib/aiCalls';
 import { readAllPages } from '../../lib/pagedRead';
 import { shortDate } from '../../lib/dividends';
+import { TRANSCRIPT_DAYS, TRANSCRIPT_PAGE, transcriptDays } from '../../lib/telegramTranscript';
 import { Avatar, Card, Chip, Drawer, Fold, InfoButton, Switch } from '../../design-system/kit';
 import './SettingsTabs.css';
 
@@ -172,6 +173,11 @@ export default function Telegram({ household, members = [], me, loading }) {
         <section className="ds-card st-diag">
           <Fold label="Diagnostics · last 30 days">
             <Diagnostics household={household} />
+          </Fold>
+        </section>
+        <section className="ds-card st-diag">
+          <Fold label={`Messages · last ${TRANSCRIPT_DAYS} days`}>
+            <Messages household={household} members={members} />
           </Fold>
         </section>
       </div>
@@ -411,5 +417,108 @@ function Diagnostics({ household }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+// A page of the transcript, newest first, older than beforeId when given.
+function transcriptPage(householdId, beforeId) {
+  const since = new Date();
+  since.setDate(since.getDate() - TRANSCRIPT_DAYS);
+  let query = supabase
+    .from('telegram_events')
+    .select('id, member_id, direction, kind, body, created_at')
+    .eq('household_id', householdId)
+    .gte('created_at', since.toISOString());
+  if (beforeId) query = query.lt('id', beforeId);
+  return query.order('id', { ascending: false }).limit(TRANSCRIPT_PAGE);
+}
+
+// What was said to the bot and what it said back, both members' chats
+// together, newest first (lib/telegramTranscript.js). The bot records it as it
+// goes and keeps 90 days; a link code is never recorded. A page of 100 at a
+// time, and Show older for the next.
+function Messages({ household, members }) {
+  const [rows, setRows] = useState(null);
+  const [more, setMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!household?.id) return undefined;
+    let cancelled = false;
+    transcriptPage(household.id).then(({ data, error: fetchError }) => {
+      if (cancelled) return;
+      if (fetchError) setError(fetchError.message);
+      else {
+        setRows(data ?? []);
+        setMore((data ?? []).length === TRANSCRIPT_PAGE);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [household?.id]);
+
+  async function showOlder() {
+    setLoadingMore(true);
+    const { data, error: fetchError } = await transcriptPage(household.id, rows.at(-1).id);
+    setLoadingMore(false);
+    if (fetchError) setError(fetchError.message);
+    else {
+      setRows((r) => [...r, ...(data ?? [])]);
+      setMore((data ?? []).length === TRANSCRIPT_PAGE);
+    }
+  }
+
+  if (error) {
+    return (
+      <p className="ds-warn-ink st-note" role="alert">
+        {error}
+      </p>
+    );
+  }
+  if (rows === null) return <div className="ov-skel" aria-busy="true" />;
+  if (rows.length === 0) return <p className="ds-muted st-note">Nothing in the last {TRANSCRIPT_DAYS} days.</p>;
+
+  return (
+    <div className="st-diag-body">
+      {transcriptDays(rows, members).map((d) => (
+        <section key={d.day} className="st-tx-day" aria-label={d.label}>
+          <h3 className="st-tx-dayname">{d.label}</h3>
+          <ul className="st-tx-list">
+            {d.events.map((e) => (
+              <TranscriptEvent key={e.id} event={e} />
+            ))}
+          </ul>
+        </section>
+      ))}
+      {more && (
+        <button type="button" className="ds-btn ds-btn-sm" onClick={showOlder} disabled={loadingMore}>
+          {loadingMore ? 'Loading…' : 'Show older'}
+        </button>
+      )}
+    </div>
+  );
+}
+
+// One message: when, who (the sender, or the bot and whom it answered), what
+// kind when it wasn't plain text, and the text, folded to its first lines
+// when long.
+function TranscriptEvent({ event }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li className={`st-tx-event st-tx-${event.direction}`}>
+      <div className="st-tx-head">
+        <span className="ds-muted st-mono">{event.time}</span>
+        <span className="st-tx-who">{event.who}</span>
+        {event.tag && <span className="ds-muted">{event.tag}</span>}
+      </div>
+      {event.body && <div className={`st-tx-body${event.long && !open ? ' st-tx-folded' : ''}`}>{event.body}</div>}
+      {event.long && (
+        <button type="button" className="st-tx-more" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          {open ? 'Show less' : 'Show all'}
+        </button>
+      )}
+    </li>
   );
 }
