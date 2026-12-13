@@ -2,6 +2,7 @@
 // the round 2 cleanup (SHR-383). Moved, not changed.
 import { LINK_ATTEMPT_WINDOW_MS, linkAttemptRefusal } from "../_shared/applib/telegramLink.js";
 import { supabase, TG_API } from "./env.ts";
+import { recordSent } from "./transcript.ts";
 
 // Every Telegram URL carries the bot token in its path, and a failed fetch
 // carries its URL. Deno's own message is a bland "fetch failed", but its
@@ -28,13 +29,18 @@ export async function tgCall(method: string, body: Record<string, unknown>) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   }, method);
+  let result: unknown;
   try {
-    return await res.json();
+    result = await res.json();
   } catch {
     // A non-JSON body (a proxy's HTML error page, say) is a failed call, not
     // something to quote into a log.
     throw new Error(`telegram ${method} returned an unreadable response`);
   }
+  // Every message the bot sends or changes goes through here, so this is
+  // where the record of what it said is kept (transcript.ts).
+  await recordSent(method, body, result);
+  return result as any;
 }
 
 

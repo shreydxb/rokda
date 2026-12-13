@@ -629,7 +629,12 @@ went: Overview's Plan strip and To do say what it said.
   folded, count the bot's AI calls over 30 days, how many ended without
   error and what they cost in US dollars as the AI service reported it, with
   each day's calls and cost; calls that reported no cost are counted as
-  unknown, not free.
+  unknown, not free. Messages, folded, list what was said to the bot and what
+  it sent back over 90 days, both members' chats together and newest first,
+  a hundred at a time with Show older: each under its day, with the time,
+  who sent it (or "Bot to" whom), what it was when not plain text (Photo,
+  File, Tapped, Reacted, Morning message, Edited) and the text, a long one
+  folded to four lines with Show all.
 - **Backups**: when the data was last exported and last restored from an
   export, each with a chip (OK, Late, Failed or Missing), a form to record
   one (`backup_records`), and the history as a table. Needs attention says
@@ -637,6 +642,10 @@ went: Overview's Plan strip and To do say what it said.
 
 ## Telegram bot (`supabase/functions/telegram-webhook`)
 
+- Keeps what was said for 90 days (`telegram_events`, read in Settings →
+  Telegram): every message in from a linked member, after any link code in
+  it has been answered (a code is never kept), and every message the bot
+  sends or changes. The morning run deletes what is older.
 - Linking: the code (or the link, or the QR code) from Settings → Telegram,
   sent to the bot, links the account and is answered `Linked as Alex. Send a
   receipt, "42 groceries", or a question. /help for more.` The command menu

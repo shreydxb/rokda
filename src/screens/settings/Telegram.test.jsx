@@ -16,9 +16,10 @@ const ROW = {
   dividends_enabled: true,
   autopay_enabled: true,
 };
-const calls = vi.hoisted(() => ({ selected: [], upserts: [], rpcs: [], log: [], rpcError: null, rpcEmpty: false }));
+const calls = vi.hoisted(() => ({ selected: [], upserts: [], rpcs: [], log: [], events: [], eventPages: [], rpcError: null, rpcEmpty: false }));
 vi.mock('../../lib/supabaseClient', () => {
   const chain = (table) => {
+    let before = null;
     const c = {
       select: (cols) => {
         calls.selected.push({ table, cols });
@@ -26,7 +27,17 @@ vi.mock('../../lib/supabaseClient', () => {
       },
       eq: () => c,
       gte: () => c,
+      lt: (col, value) => {
+        before = value;
+        return c;
+      },
       order: () => c,
+      // A page of the transcript, newest first, as telegram_events is read.
+      limit: (n) => {
+        calls.eventPages.push(before);
+        const rows = calls.events.filter((e) => before === null || e.id < before).sort((a, b) => b.id - a.id);
+        return Promise.resolve({ data: rows.slice(0, n), error: null });
+      },
       // A page of the log, as the API returns at most 1,000 rows a request.
       range: (from, to) => Promise.resolve({ data: calls.log.slice(from, Math.min(to + 1, from + 1000)), error: null }),
       upsert: (row) => {
@@ -60,6 +71,8 @@ beforeEach(() => {
   calls.upserts.length = 0;
   calls.rpcs.length = 0;
   calls.log = [];
+  calls.events = [];
+  calls.eventPages.length = 0;
   calls.rpcError = null;
   calls.rpcEmpty = false;
 });
@@ -311,5 +324,56 @@ describe('Telegram: diagnostics', () => {
     await renderTelegram();
     const fold = screen.getByText('Diagnostics · last 30 days').closest('details');
     await waitFor(() => expect(within(fold).getByText('No calls in the last 30 days.')).toBeTruthy());
+  });
+});
+
+// What was said to the bot and what it said back, 90 days of it
+// (docs/decisions.md, "The bot keeps 90 days of what was said").
+describe('Telegram: messages', () => {
+  const fold = () => screen.getByText('Messages · last 90 days').closest('details');
+  const at = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+  it('lists both chats together, newest first, folded, saying who and what', async () => {
+    calls.events = [
+      { id: 1, member_id: 'm2', direction: 'out', kind: 'morning', body: 'Good morning', created_at: at(30) },
+      { id: 2, member_id: 'm1', direction: 'in', kind: 'message', body: '40 bakery', created_at: at(20) },
+      { id: 3, member_id: 'm1', direction: 'out', kind: 'reply', body: 'Bakery · AED 40', created_at: at(20) },
+      { id: 4, member_id: 'm1', direction: 'in', kind: 'button', body: 'Record', created_at: at(10) },
+    ];
+    await renderTelegram();
+    expect(fold().open).toBe(false);
+    await waitFor(() => expect(within(fold()).getAllByRole('listitem')).toHaveLength(4));
+    expect(within(fold()).getAllByRole('listitem').map((li) => li.querySelector('.st-tx-who').textContent)).toEqual(['Alex', 'Bot to Alex', 'Alex', 'Bot to Sam']);
+    expect(within(fold()).getByText('Tapped')).toBeTruthy();
+    expect(within(fold()).getByText('Morning message')).toBeTruthy();
+    expect(within(fold()).getByText('Bakery · AED 40')).toBeTruthy();
+    expect(calls.selected.find((s) => s.table === 'telegram_events').cols).toBe('id, member_id, direction, kind, body, created_at');
+  });
+
+  it('folds a long message to its first lines, and opens it', async () => {
+    calls.events = [{ id: 1, member_id: 'm1', direction: 'out', kind: 'morning', body: 'one\ntwo\nthree\nfour\nfive', created_at: at(5) }];
+    await renderTelegram();
+    const more = await within(fold()).findByRole('button', { name: 'Show all' });
+    expect(fold().querySelector('.st-tx-body').className).toMatch(/st-tx-folded/);
+    fireEvent.click(more);
+    expect(within(fold()).getByRole('button', { name: 'Show less' }).getAttribute('aria-expanded')).toBe('true');
+    expect(fold().querySelector('.st-tx-body').className).not.toMatch(/st-tx-folded/);
+  });
+
+  it('reads 100 at a time, and the next 100 on Show older', async () => {
+    calls.events = Array.from({ length: 150 }, (_, i) => ({ id: i + 1, member_id: 'm1', direction: 'in', kind: 'message', body: `m${i + 1}`, created_at: at(200 - i) }));
+    await renderTelegram();
+    await waitFor(() => expect(within(fold()).getAllByRole('listitem')).toHaveLength(100));
+    expect(within(fold()).getByText('m150')).toBeTruthy();
+    await act(async () => fireEvent.click(within(fold()).getByRole('button', { name: 'Show older' })));
+    await waitFor(() => expect(within(fold()).getAllByRole('listitem')).toHaveLength(150));
+    expect(calls.eventPages).toEqual([null, 51]);
+    expect(within(fold()).queryByRole('button', { name: 'Show older' })).toBeNull();
+  });
+
+  it('says when there was nothing', async () => {
+    await renderTelegram();
+    await waitFor(() => expect(within(fold()).getByText('Nothing in the last 90 days.')).toBeTruthy());
+    expect(within(fold()).queryByRole('button', { name: 'Show older' })).toBeNull();
   });
 });

@@ -779,5 +779,12 @@
   "fingerprint": "dcd04efd78e50ef8bf4dfd58d7986695",
   "framingFingerprint": "2b014f735f142b2b3dcecbae5942733b",
   "fingerprintVersion": 2
+ },
+ {
+  "version": "20261213125523",
+  "name": "telegram_events",
+  "fingerprint": "d2b575d2cc40239ac4f430e6135cf394",
+  "framingFingerprint": "7e2ba1ccb98069d6fd4a563c5da9ceec",
+  "fingerprintVersion": 2
  }
 ]
