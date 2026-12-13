@@ -54,8 +54,12 @@
 .me-st .ds-fold {
   border-top: 1px solid var(--rule-soft);
 }
+/* Each column a share of the table, so the statements to check and the
+   ones checked line up, and a long difference wraps rather than widening
+   the table: it scrolled sideways below about 1,240 px wide with one, and
+   now sits in the page from about 1,170 (SHR-387). Narrower, it scrolls. */
 .me-st-table {
-  min-width: 860px;
+  min-width: 830px;
 }
 .me-st-tick {
   width: 36px;
@@ -65,19 +69,26 @@
   padding-right: 0;
 }
 .me-st-due {
-  width: 90px;
+  width: 9%;
+  white-space: nowrap;
 }
 .me-st-amt {
-  width: 130px;
+  width: 13%;
 }
 .me-st-diff {
-  width: 200px;
+  width: 16%;
+}
+.ds-table td.me-st-diff {
+  white-space: normal;
+}
+.me-nowrap {
+  white-space: nowrap;
 }
 .me-st-status {
-  width: 130px;
+  width: 13%;
 }
 .me-st-act {
-  width: 120px;
+  width: 12%;
   text-align: right;
   white-space: nowrap;
 }
@@ -252,6 +263,14 @@ input.me-tick {
   padding: 0 18px 0 0;
   min-height: 52px;
   cursor: pointer;
+}
+/* The step's heading holds its button and takes the row's free width. */
+.me-step-hd {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  margin: 0;
+  font: inherit;
 }
 .me-step-toggle {
   flex: 1;
@@ -450,6 +469,10 @@ input.me-tick {
   gap: 6px;
   margin-top: 12px;
 }
+.me-outside {
+  margin-top: 10px;
+  font-size: 12.5px;
+}
 .me-bl-note {
   margin-left: 8px;
   font-size: 12px;
@@ -479,4 +502,14 @@ input.me-tick {
   padding: 0 2px;
   font-size: 14px;
   font-weight: 600;
+}
+
+/* For a screen reader only: what a row's button did, once the row is gone. */
+.me-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }

@@ -137,6 +137,24 @@ describe('closedMonthFigures', () => {
     expect(figures.previousClose).toBe('Aug');
   });
 
+  // "on Dec" for a close a year back read as last month's (SHR-387).
+  it('names the year of a month in another year', () => {
+    const jan = { year: 2026, month: 1 };
+    const figures = closedMonthFigures(
+      jan,
+      {
+        transactions: [income('i1', 10000, '2026-01-01'), income('i12', 9000, '2025-12-01')],
+        netWorthSnapshots: [
+          { snapshot_date: '2026-01-01', assets: 80000, liabilities: 0 },
+          { snapshot_date: '2025-11-01', assets: 75000, liabilities: 0 },
+        ],
+      },
+      NOW,
+    );
+    expect(figures.previous.label).toBe('Dec 2025');
+    expect(figures.previousClose).toBe('Nov 2025');
+  });
+
   it('has nothing to compare with in the first month with records, or before any earlier close', () => {
     const figures = closedMonthFigures(OCT, { transactions: transactions.slice(0, 2), netWorthSnapshots: netWorthSnapshots.slice(0, 1) }, NOW);
     expect(figures.previous).toBeNull();
@@ -163,9 +181,16 @@ describe('biggestChanges', () => {
     expect(result.moved).toBe(true);
     expect(result.rows).toEqual([
       { categoryId: 'travel', name: 'Travel', spent: 0, usual: 1000 },
+      { categoryId: 'gifts', name: 'Gifts', spent: 800, usual: 0 },
       { categoryId: 'groceries', name: 'Groceries', spent: 1500, usual: 1000 },
-      { categoryId: 'dining', name: 'Dining out', spent: 100, usual: 400 },
     ]);
+  });
+
+  // A category first spent on this month has a usual of nothing once there
+  // are earlier months: it was left out, however much went on it (SHR-387).
+  it('counts a category new this month as a change from nothing', () => {
+    const result = biggestChanges([...history, spend('x10', 'gifts', 3000, '2026-10-14'), spend('g10', 'groceries', 1000, '2026-10-10')], categories, OCT, NOW);
+    expect(result.rows[0]).toEqual({ categoryId: 'gifts', name: 'Gifts', spent: 3000, usual: 0 });
   });
 
   it('shows the biggest categories instead while there is no usual month yet', () => {

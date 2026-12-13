@@ -10,6 +10,9 @@ import { renderScreen } from '../../test/renderScreen';
 // client is mocked so each write can be seen.
 const rpcs = [];
 const writes = [];
+// While set, a category write waits until released: two choices made quickly.
+const held = { on: false, release: [] };
+const settle = (value) => (held.on ? new Promise((resolve) => held.release.push(() => resolve(value))) : Promise.resolve(value));
 vi.mock('../../lib/supabaseClient', () => ({
   supabase: {
     rpc: (name, args) => {
@@ -38,7 +41,7 @@ vi.mock('../../lib/supabaseClient', () => ({
           is: () => ({
             select: () => {
               writes.push({ table, update: payload, id: value });
-              return Promise.resolve({ data: [{ id: value }], error: null });
+              return settle({ data: [{ id: value }], error: null });
             },
           }),
           select: () => {
@@ -106,6 +109,8 @@ async function click(el) {
 beforeEach(() => {
   rpcs.length = 0;
   writes.length = 0;
+  held.on = false;
+  held.release.length = 0;
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-11-16T12:00:00'));
 });
@@ -354,7 +359,7 @@ describe('Month end: a closed month on a page', () => {
     expect(screen.getByRole('heading', { name: 'October 2026' })).toBeTruthy();
     expect(screen.getByText('The month on a page')).toBeTruthy();
     expect(screen.getByText('Closed')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Transactions →' }).getAttribute('href')).toMatch(/from=2026-10-01&to=2026-10-31/);
+    expect(screen.getByRole('link', { name: 'Transactions →' }).getAttribute('href')).toMatch(/from=2026-10-01&to=2026-10-31.*&reviewing=2026-10$/);
     expect(kpi('Income').textContent).toMatch(/10,000.*▲ 1,000 on Sep/);
     expect(kpi('Spent').textContent).toMatch(/6,000.*▼ 1,000 on Sep/);
     expect(kpi('Saved').textContent).toMatch(/4,000.*40% of income/);
@@ -370,12 +375,23 @@ describe('Month end: a closed month on a page', () => {
   it('opens a category’s records for the month from its change', async () => {
     renderAt(OCTOBER, closedData());
     await click(within(screen.getByRole('region', { name: 'Biggest changes' })).getByRole('button', { name: /Groceries/ }));
-    expect(screen.getByTestId('where').textContent).toMatch(/^\/money\?tab=activity.*cat=groceries.*from=2026-10-01&to=2026-10-31/);
+    expect(screen.getByTestId('where').textContent).toMatch(/^\/money\?tab=activity.*cat=groceries.*from=2026-10-01&to=2026-10-31.*&reviewing=2026-10$/);
   });
 
   it('says when nothing went over, or no budget was set', () => {
     renderAt(OCTOBER, closedData({ budgets: [{ id: 'b', year: 2026, month: 10, category_id: 'groceries', amount: 9000 }] }));
     expect(within(screen.getByRole('region', { name: 'Against budget' })).getByText('No category over')).toBeTruthy();
+  });
+
+  // As the review showed it, and Budget's Outside budget row does (SHR-387).
+  it('says what was spent outside the budget', () => {
+    renderAt(OCTOBER, closedData({ transactions: [...closedData().transactions, tx('d10', { category_id: 'dining', amount: -300, occurred_at: '2026-10-07' })], categories: [...categories, { id: 'dining', name: 'Dining out', kind: 'expense', parent_id: null }] }));
+    expect(within(screen.getByRole('region', { name: 'Against budget' })).getByText('300 spent outside the budget')).toBeTruthy();
+  });
+
+  it('says nothing of spending outside the budget when there was none', () => {
+    renderAt(OCTOBER, closedData());
+    expect(within(screen.getByRole('region', { name: 'Against budget' })).queryByText(/outside the budget/)).toBeNull();
   });
 
   it('says no budget was set for a month without one', () => {
@@ -444,9 +460,11 @@ describe('Month end: after the fresh review', () => {
     expect(screen.queryByText(/^No records in/)).toBeNull();
   });
 
+  // With the way back to the month's page, as every link out of Month end
+  // has (SHR-387).
   it('opens Budget for the household from a closed month', () => {
     renderAt(OCTOBER, data({ netWorthSnapshots: closedOct }));
-    expect(screen.getByRole('link', { name: 'Budget →' }).getAttribute('href')).toBe('/money?tab=budget&month=2026-10&who=both');
+    expect(screen.getByRole('link', { name: 'Budget →' }).getAttribute('href')).toBe('/money?tab=budget&month=2026-10&who=both&reviewing=2026-10');
   });
 
   // A pair already kept as two real records would be offered for deleting.
@@ -464,5 +482,79 @@ describe('Month end: after the fresh review', () => {
     const budget = screen.getByRole('region', { name: 'Against budget' });
     expect(within(budget).getByText('Couldn’t load budgets.')).toBeTruthy();
     expect(within(budget).queryByText(/No budget was set/)).toBeNull();
+  });
+});
+
+// The revamp's leftovers on Month end (SHR-387).
+describe('Month end: the steps and the address', () => {
+  const bare = () => data({ transactions: [tx('bare', { category_id: null })] });
+
+  it('opens the step still open when a link names one this month hasn’t', () => {
+    renderAt(`${OCTOBER}&step=7`, bare());
+    expect(stepButton('Tidy transactions').getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('opens every step for step=all, and closing one leaves the others open', async () => {
+    renderAt(`${OCTOBER}&step=all`, bare());
+    expect(['Tidy transactions', 'Check statements and balances', 'Close'].map((t) => stepButton(t).getAttribute('aria-expanded'))).toEqual(['true', 'true', 'true']);
+    await click(stepButton('Tidy transactions'));
+    expect(['Tidy transactions', 'Check statements and balances', 'Close'].map((t) => stepButton(t).getAttribute('aria-expanded'))).toEqual(['false', 'true', 'true']);
+  });
+
+  it('takes a month still to come out of the address, and shows the running one', () => {
+    renderAt('/money?tab=monthend&month=2027-03', data());
+    expect(screen.getByRole('heading', { name: 'November is still running' })).toBeTruthy();
+    expect(screen.getByTestId('where').textContent).toBe('/money?tab=monthend');
+  });
+
+  it('makes each step a heading', () => {
+    renderAt(OCTOBER, bare());
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
+      expect.stringMatching(/Tidy transactions/),
+      expect.stringMatching(/Check statements and balances/),
+      expect.stringMatching(/Close/),
+    ]);
+  });
+
+  it('says what a duplicate’s buttons did, once the row has gone', async () => {
+    const pair = [tx('a', { merchant: 'Cafe', created_at: '2026-10-10T08:00:00Z' }), tx('b', { merchant: 'Cafe', occurred_at: '2026-10-11', created_at: '2026-10-11T08:00:00Z' })];
+    renderAt(OCTOBER, data({ transactions: pair }));
+    const said = () => screen.getAllByRole('status').find((el) => el.classList.contains('me-sr')).textContent;
+    await click(screen.getByRole('button', { name: 'Both are real' }));
+    expect(said()).toBe('Kept both: Cafe, 11 Oct.');
+    await click(screen.getByRole('button', { name: 'Delete one' }));
+    await click(screen.getByRole('button', { name: 'Delete the 11 Oct one?' }));
+    expect(said()).toBe('Deleted Cafe, 11 Oct.');
+  });
+
+  it('keeps a category choice showing, and its box shut, while a second one saves', async () => {
+    held.on = true;
+    renderAt(OCTOBER, data({ transactions: [tx('one', { category_id: null, merchant: 'Bakery' }), tx('two', { category_id: null, merchant: 'Grocer', occurred_at: '2026-10-12' })] }));
+    const box = (merchant) => screen.getByRole('combobox', { name: `Category for ${merchant}` });
+    await act(async () => {
+      fireEvent.change(box('Bakery'), { target: { value: 'groceries' } });
+    });
+    await act(async () => {
+      fireEvent.change(box('Grocer'), { target: { value: 'groceries' } });
+    });
+    expect([box('Bakery').value, box('Bakery').disabled, box('Grocer').value, box('Grocer').disabled]).toEqual(['groceries', true, 'groceries', true]);
+    await act(async () => {
+      held.release.shift()();
+    });
+    // The first done, the second still saving.
+    expect(box('Grocer').disabled).toBe(true);
+  });
+
+  it('offers no close from the running month while no account is open', () => {
+    renderAt('/money?tab=monthend', data({ accounts: [account('old', 'Old account', { archived_at: '2026-01-01T00:00:00Z' })], statementReconciliations: [] }));
+    expect(screen.getByRole('heading', { name: 'November is still running' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Close October' })).toBeNull();
+  });
+
+  it('explains the largest categories, not a usual, before there is a usual month', () => {
+    renderAt(OCTOBER, data({ transactions: [tx('g', { occurred_at: '2026-10-05' })], netWorthSnapshots: [{ snapshot_date: '2026-10-01', assets: 100, liabilities: 0 }] }));
+    expect(screen.getByRole('region', { name: 'Biggest categories' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'About the categories' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'About the changes' })).toBeNull();
   });
 });

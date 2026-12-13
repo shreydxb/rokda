@@ -27,7 +27,8 @@ import { setCategory } from './setCategory';
 // review's (lib/monthlyReview.js), gathered into steps by lib/monthEnd.js, so
 // each ticks itself off once the work is done, wherever it was done. The step
 // still open is shown open; a click opens another, and a link can name one
-// (`step=2`, or `step=all`).
+// (`step=2`, or `step=all`). A step a link names that isn't on the page opens
+// the one still open instead.
 
 const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const shortDate = (day) => {
@@ -47,25 +48,46 @@ export default function MonthEndSteps({ household, members, me, data, year, mont
   const name = longMonth(year, month);
   const { accounts = [], transactions = [], categories = [], statementReconciliations = [], transactionLinks = [] } = data;
 
-  // Which step is open: the one a click chose, else the one a link named,
-  // else the first still to do.
+  // Which steps are open: the ones clicks chose, else every step for
+  // `step=all`, the step a link named, or the first still to do. A link to a
+  // step this month hasn't (step 3 of a closed month, a stale address) opened
+  // none (SHR-387). A click opens one step and closes the rest; closing one
+  // of several opened by `step=all` leaves the others open, where it closed
+  // them all.
   const [chosen, setChosen] = useState(undefined);
   const linked = params.get('step');
-  const isOpen = (n) => (chosen !== undefined ? chosen === n : linked === 'all' ? true : linked ? Number(linked) === n : steps.current === n);
-  const toggle = (n) => setChosen(isOpen(n) ? null : n);
+  const linkedStep = steps.steps.find((s) => String(s.n) === linked)?.n;
+  const initial = () => new Set(linked === 'all' ? steps.steps.map((s) => s.n) : [linkedStep ?? steps.current].filter((n) => n != null));
+  const openSteps = chosen ?? initial();
+  const isOpen = (n) => openSteps.has(n);
+  const toggle = (n) =>
+    setChosen(() => {
+      if (!openSteps.has(n)) return new Set([n]);
+      const left = new Set(openSteps);
+      left.delete(n);
+      return left;
+    });
 
   // A link out of Month end carries the month, so the page it opens offers
   // the way back (screens/BackToReview.jsx).
   const out = (href) => withReviewReturn(href, selected);
   const accountName = new Map(accounts.map((a) => [a.id, a.name]));
   const [busy, setBusy] = useState(null);
+  // The records being filed, with the category chosen for each, so a second
+  // choice made while the first saves neither frees the first's box nor
+  // shows it blank (SHR-387).
+  const [filing, setFiling] = useState(() => new Map());
   const [confirmingDelete, setConfirmingDelete] = useState(null);
   const [error, setError] = useState('');
+  // What a row's button did, for a screen reader: the row itself just goes.
+  const [said, setSaid] = useState('');
 
-  // One write, then the records read again; its error is shown at the top.
-  const run = async (key, write) => {
+  // One write, then the records read again; its error is shown at the top,
+  // and what it did is said once it is done.
+  const run = async (key, write, done = '') => {
     setBusy(key);
     setError('');
+    setSaid('');
     const { error: writeError } = await write();
     setBusy(null);
     if (writeError) {
@@ -73,10 +95,11 @@ export default function MonthEndSteps({ household, members, me, data, year, mont
       return;
     }
     await data.reload();
+    setSaid(done);
   };
   // Joins a suggested pair into one transfer, as the record editor's "Make
   // these one transfer" does.
-  const join = (pair) => run(pair.out.id, () => supabase.rpc('link_transfer', { p_out_transaction_id: pair.out.id, p_in_transaction_id: pair.in.id }));
+  const join = (pair) => run(pair.out.id, () => supabase.rpc('link_transfer', { p_out_transaction_id: pair.out.id, p_in_transaction_id: pair.in.id }), 'Made one transfer.');
   // "Both are real" is remembered as a link, so the pair is never asked about
   // again; deleting the one recorded twice ends it the other way, after a
   // second press.
@@ -86,17 +109,24 @@ export default function MonthEndSteps({ household, members, me, data, year, mont
       return;
     }
     setConfirmingDelete(null);
-    return run(pair.second.id, () =>
-      how === 'keep' ? supabase.from('transaction_links').insert(confirmedPairRow(household?.id, pair.first, pair.second)) : supabase.from('transactions').delete().eq('id', pair.second.id),
+    const what = `${pair.first.merchant || 'the transaction'}, ${shortDate(pair.second.occurred_at)}`;
+    return run(
+      pair.second.id,
+      () => (how === 'keep' ? supabase.from('transaction_links').insert(confirmedPairRow(household?.id, pair.first, pair.second)) : supabase.from('transactions').delete().eq('id', pair.second.id)),
+      how === 'keep' ? `Kept both: ${what}.` : `Deleted ${what}.`,
     );
   };
   const file = async (t, categoryId) => {
     const category = categories.find((c) => c.id === categoryId);
     if (!category) return;
-    setBusy(t.id);
+    setFiling((prev) => new Map(prev).set(t.id, categoryId));
     setError('');
     const result = await setCategory(t, category);
-    setBusy(null);
+    setFiling((prev) => {
+      const left = new Map(prev);
+      left.delete(t.id);
+      return left;
+    });
     if (result.error) {
       setError(result.error);
       return;
@@ -117,7 +147,7 @@ export default function MonthEndSteps({ household, members, me, data, year, mont
     .sort((a, b) => (a.occurred_at < b.occurred_at ? 1 : -1));
 
   const statements = useMemo(() => statementRowsForMonth({ accounts, reconciliations: statementReconciliations, transactions, now, year, month }), [accounts, statementReconciliations, transactions, now, year, month]);
-  const statementActions = useStatementActions({ household, me, reload: data.reload });
+  const statementActions = useStatementActions({ household, me, reload: data.reload, rows: statements });
 
   const history = useMemo(() => historyPreview(selected, data, now), [selected, data, now]);
   const close = useMonthClose({ householdId: household?.id, accounts, holdings: data.holdings ?? [], netWorthSnapshots: data.netWorthSnapshots ?? [], now, onClosed: data.reload });
@@ -173,8 +203,8 @@ export default function MonthEndSteps({ household, members, me, data, year, mont
                 <select
                   className="ds-select ds-select-sm me-rw-select"
                   aria-label={`Category for ${t.merchant || 'this record'}`}
-                  value=""
-                  disabled={busy === t.id}
+                  value={filing.get(t.id) ?? ''}
+                  disabled={filing.has(t.id)}
                   onChange={(e) => file(t, e.target.value)}
                 >
                   <option value="">Uncategorised</option>
@@ -341,13 +371,17 @@ export default function MonthEndSteps({ household, members, me, data, year, mont
         {/* The whole row opens the step, as in the prototype; the button is
             what a keyboard and a screen reader use. */}
         <div className="me-step-h" onClick={(e) => !e.target.closest('button, a, input, select') && toggle(s.n)}>
-          <button type="button" className="me-step-toggle" aria-expanded={open} onClick={() => toggle(s.n)}>
-            <span className="me-step-n" data-state={s.done ? 'done' : current ? 'cur' : undefined} aria-hidden="true">
-              {s.done ? <Icon name="check" /> : s.n}
-            </span>
-            <span className="me-step-t">{s.title}</span>
-            <span className="me-step-s">{s.status}</span>
-          </button>
+          {/* A heading, so a screen reader can move from step to step
+              (SHR-387); the button inside it opens the step. */}
+          <h3 className="me-step-hd">
+            <button type="button" className="me-step-toggle" aria-expanded={open} onClick={() => toggle(s.n)}>
+              <span className="me-step-n" data-state={s.done ? 'done' : current ? 'cur' : undefined} aria-hidden="true">
+                {s.done ? <Icon name="check" /> : s.n}
+              </span>
+              <span className="me-step-t">{s.title}</span>
+              <span className="me-step-s">{s.status}</span>
+            </button>
+          </h3>
           {rights[s.id]}
           <span className="me-caret" data-on={open || undefined} aria-hidden="true" />
         </div>
@@ -355,10 +389,17 @@ export default function MonthEndSteps({ household, members, me, data, year, mont
       </section>
     );
   });
-  const errorLine = error && (
-    <div className="me-error" role="alert">
-      {error}
-    </div>
+  const errorLine = (
+    <>
+      {error && (
+        <div className="me-error" role="alert">
+          {error}
+        </div>
+      )}
+      <div className="me-sr" role="status">
+        {said}
+      </div>
+    </>
   );
 
   // Beneath a closed month's page: its checks, still to be finished or

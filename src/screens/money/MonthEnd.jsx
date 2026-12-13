@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useNow } from '../../lib/useNow';
 import { spreadForMonths } from '../../lib/spread';
@@ -6,7 +6,7 @@ import { formatBalance, formatMoney, formatSigned } from '../../lib/money';
 import { activityHref, monthRange, tabHref, UNCATEGORISED } from '../../lib/activityLink';
 import { monthParam } from '../../lib/useMonthParam';
 import { biggestChanges, closedMonthFigures, monthEndMonth, monthEndPage, runningMonthStrip } from '../../lib/monthEnd';
-import { budgetSummary } from '../../lib/monthlyReview';
+import { budgetSummary, withReviewReturn } from '../../lib/monthlyReview';
 import { statementRows } from '../../lib/statements';
 import { pendingClose } from '../../lib/snapshots';
 import { couldntLoad, neverLoaded } from '../../lib/loadState';
@@ -36,6 +36,21 @@ export default function MonthEnd({ household, members = [], me, data, loading })
   const monthValue = params.get('month');
   const { year, month } = useMemo(() => monthEndMonth(monthValue, now), [monthValue, now]);
   const running = year === now.getFullYear() && month === now.getMonth() + 1;
+  // A month still to come, or one the address can't name, shows the running
+  // month, which is left out of the address; it stayed there, and went on to
+  // the next tab (SHR-387).
+  const strayMonth = monthValue !== null && running;
+  useEffect(() => {
+    if (!strayMonth) return;
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('month');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [strayMonth, setParams]);
   // The month is in the address, shared with the other tabs; the running
   // month is left out of it, as on Activity and Budget. A step a link opened
   // belongs to the month it was opened on.
@@ -121,8 +136,10 @@ function RunningMonth({ household, members, me, data, year, month, now }) {
   const { accounts = [], transactions = [], statementReconciliations = [], netWorthSnapshots = [] } = data;
   const rows = useMemo(() => statementRows({ accounts, reconciliations: statementReconciliations, transactions, now }), [accounts, statementReconciliations, transactions, now]);
   const strip = runningMonthStrip({ year, month }, { transactions, accounts, statements: rows, transactionLinks: data.transactionLinks ?? [] }, now);
-  const actions = useStatementActions({ household, me, reload: data.reload });
-  const pending = pendingClose(netWorthSnapshots, now);
+  const actions = useStatementActions({ household, me, reload: data.reload, rows });
+  // A close records the accounts' balances, so with none open there is
+  // nothing to close, as on Net worth (SHR-387).
+  const pending = accounts.some((a) => a.archived_at == null) ? pendingClose(netWorthSnapshots, now) : null;
   const clear = <Chip tone="pos">All clear</Chip>;
 
   return (
@@ -212,6 +229,9 @@ function ClosedMonth({ data: records, year, month, now, navigate }) {
   const range = monthRange(year, month);
   const name = longMonth(year, month);
   const previous = figures.previous;
+  // Each link out offers the way back to this page, as the steps' links do
+  // (screens/BackToReview.jsx).
+  const out = (href) => withReviewReturn(href, { year, month });
 
   return (
     <>
@@ -222,7 +242,7 @@ function ClosedMonth({ data: records, year, month, now, navigate }) {
         </div>
         <Chip tone="pos">Closed</Chip>
         <span className="me-grow" />
-        <Link className="ds-link ds-link-accent" to={activityHref({ ...range, who: 'both' })}>
+        <Link className="ds-link ds-link-accent" to={out(activityHref({ ...range, who: 'both' }))}>
           Transactions →
         </Link>
       </div>
@@ -243,7 +263,15 @@ function ClosedMonth({ data: records, year, month, now, navigate }) {
       <div className="me-grid">
         <Card
           title={changes.moved ? 'Biggest changes' : 'Biggest categories'}
-          info={<InfoButton about="the changes">Against each category&rsquo;s usual month: the average of up to six earlier months with records. The tick marks the usual. Choose one to see its transactions.</InfoButton>}
+          info={
+            // With no earlier month to compare, the card lists the largest
+            // categories, and there is no usual to explain (SHR-387).
+            changes.moved ? (
+              <InfoButton about="the changes">Against each category&rsquo;s usual month: the average of up to six earlier months with records. The tick marks the usual. Choose one to see its transactions.</InfoButton>
+            ) : (
+              <InfoButton about="the categories">The month&rsquo;s largest categories, as there is no earlier month with records to compare them with. Choose one to see its transactions.</InfoButton>
+            )
+          }
         >
           {changes.rows.length === 0 ? (
             <div className="me-ink3">Nothing was spent this month.</div>
@@ -265,14 +293,14 @@ function ClosedMonth({ data: records, year, month, now, navigate }) {
                   </>
                 ),
               }))}
-              onSelect={(item) => navigate(activityHref({ categoryId: item.id, ...range, who: 'both' }))}
+              onSelect={(item) => navigate(out(activityHref({ categoryId: item.id, ...range, who: 'both' })))}
             />
           )}
         </Card>
         <Card
           title="Against budget"
           right={
-            <Link className="ds-link ds-link-accent" to={tabHref('/money', 'budget', { month: monthParam(new Date(year, month - 1, 1)), who: 'both' })}>
+            <Link className="ds-link ds-link-accent" to={out(tabHref('/money', 'budget', { month: monthParam(new Date(year, month - 1, 1)), who: 'both' }))}>
               Budget →
             </Link>
           }
@@ -288,6 +316,9 @@ function ClosedMonth({ data: records, year, month, now, navigate }) {
               <div className="me-chips">
                 {budget.over.length > 0 ? budget.over.map((g) => <Chip key={g.categoryId} tone="neg">{`${g.name} over by ${formatMoney(g.spent - g.budget)}`}</Chip>) : <Chip tone="pos">No category over</Chip>}
               </div>
+              {/* What went on categories with no budget, as the review showed
+                  it and Budget's Outside budget row does (SHR-387). */}
+              {budget.outside > 0.005 && <div className="me-ink2 me-outside">{`${formatMoney(budget.outside)} spent outside the budget`}</div>}
             </>
           ) : (
             <div className="me-ink2">{`No budget was set for ${name}.`}</div>

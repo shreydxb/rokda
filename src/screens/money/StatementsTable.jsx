@@ -27,10 +27,16 @@ const periodOf = (row) => `${shortDate(row.periodStart)} – ${shortDate(row.sta
 // whatever the display currency.
 const aed = (amount) => `AED ${formatBalance(amount, { decimals: 2 })}`;
 
-// The difference in words, so its direction is never left to a sign.
+// The difference in words, so its direction is never left to a sign. When
+// the column is narrow the words wrap, never the amount.
 function differenceText(row) {
   if (row.difference === 0) return <span className="me-pos">Matches</span>;
-  return <span className="me-neg">{`${aed(Math.abs(row.difference))} ${row.difference > 0 ? 'higher' : 'lower'} in Rokda`}</span>;
+  return (
+    <span className="me-neg">
+      <span className="me-nowrap">{aed(Math.abs(row.difference))}</span>
+      {` ${row.difference > 0 ? 'higher' : 'lower'} in Rokda`}
+    </span>
+  );
 }
 
 // "Mark n done" for the statements ticked among `rows`, or nothing.
@@ -92,21 +98,21 @@ export default function StatementsTable({ rows, accounts = [], members = [], act
     return (
       <Fragment key={key}>
         <tr className={showing || askingHere ? 'me-st-open' : undefined}>
-          {ticks && (
-            <td className="me-st-tick">
-              {canMarkDone(row) && <input type="checkbox" className="me-tick" aria-label={`Select ${nameOf(row)}`} checked={actions.ticked.has(key)} onChange={() => actions.toggle(row)} />}
-            </td>
-          )}
+          {/* In both tables, empty in the checked one, so their columns line
+              up (SHR-387). */}
+          <td className="me-st-tick">
+            {ticks && canMarkDone(row) && <input type="checkbox" className="me-tick" aria-label={`Select ${nameOf(row)}`} checked={actions.ticked.has(key)} onChange={() => actions.toggle(row)} />}
+          </td>
           <td>
             <button type="button" className="me-st-period" aria-expanded={showing} onClick={() => setOpened(showing ? null : key)}>
               <span className="me-caret" data-on={showing || undefined} aria-hidden="true" />
               {periodOf(row)}
             </button>
           </td>
-          <td className="me-ink2">{row.dueDate ? shortDate(row.dueDate) : '—'}</td>
+          <td className="me-ink2 me-st-due">{row.dueDate ? shortDate(row.dueDate) : '—'}</td>
           <td className="ds-num">{aed(row.recordedSpend)}</td>
           <td className="ds-num">{row.statementSpend == null ? <span className="me-ink3">—</span> : aed(row.statementSpend)}</td>
-          <td className="ds-num">{row.difference == null ? '' : differenceText(row)}</td>
+          <td className="ds-num me-st-diff">{row.difference == null ? '' : differenceText(row)}</td>
           <td>
             <Chip tone={status.tone}>{status.label}</Chip>
           </td>
@@ -130,7 +136,7 @@ export default function StatementsTable({ rows, accounts = [], members = [], act
         </tr>
         {askingHere && (
           <tr className="me-st-sub">
-            <td colSpan={ticks ? 8 : 7}>
+            <td colSpan={8}>
               <form
                 className="me-st-form"
                 onSubmit={(e) => {
@@ -157,7 +163,7 @@ export default function StatementsTable({ rows, accounts = [], members = [], act
         )}
         {showing && (
           <tr className="me-st-sub">
-            <td colSpan={ticks ? 8 : 7}>
+            <td colSpan={8}>
               <div className="me-st-detail" role="region" aria-label={nameOf(row)}>
                 {row.transactions.length === 0 ? (
                   <div className="me-ink3">No transactions on the card in this period.</div>
@@ -187,7 +193,7 @@ export default function StatementsTable({ rows, accounts = [], members = [], act
       <table className="ds-table me-st-table">
         <thead>
           <tr>
-            {ticks && <th scope="col" className="me-st-tick" aria-label="Select" />}
+            <th scope="col" className="me-st-tick" aria-label={ticks ? 'Select' : undefined} />
             <th scope="col">Period</th>
             <th scope="col" className="me-st-due">
               Due
@@ -210,7 +216,7 @@ export default function StatementsTable({ rows, accounts = [], members = [], act
         <tbody>
           {grouped(list).flatMap((card) => [
             <tr key={card.account.id} className="me-st-group">
-              <td colSpan={ticks ? 8 : 7}>
+              <td colSpan={8}>
                 <span className="me-st-card">
                   {owner(card.account)}
                   <Link className="me-st-cardname" to={accountHref(card.account.id, { who: 'both' })}>{`${card.account.name} →`}</Link>
