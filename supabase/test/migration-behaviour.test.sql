@@ -6587,7 +6587,7 @@ begin
   raise notice 'call cost ok';
 end $$;
 
--- What was said in Telegram (20261213120000_telegram_events): recorded for a
+-- What was said in Telegram (20261213125523_telegram_events): recorded for a
 -- linked member only, a message in once however often it is delivered, cut
 -- at Telegram's longest message, and what comes in is a member's kind.
 do $$
