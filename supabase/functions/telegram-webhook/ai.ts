@@ -7,6 +7,16 @@ import { buildTools } from "./tools.ts";
 export type TelegramCallKind = "classify_and_route" | "parse_intake" | "phrase_answer";
 
 
+// What a call cost, as the AI service reported it with its usage (`usage.cost`,
+// in its credits, which are US dollars). A call that reported none, or
+// something that is not a cost, is recorded as unknown: never estimated from
+// the tokens (docs/decisions.md, "The bot's AI calls say what they cost").
+export function callCost(usage: { cost?: unknown } | null | undefined): number | null {
+  const cost = usage?.cost;
+  return typeof cost === "number" && Number.isFinite(cost) && cost >= 0 ? cost : null;
+}
+
+
 // SHR-288: metadata about every OpenRouter call this bot makes -- model,
 // token counts, latency, success/failure -- so volume and reliability can be
 // seen without keeping the actual prompt/response content (which is the
@@ -20,7 +30,7 @@ export async function logTelegramCall(entry: {
   model: string | null;
   latencyMs: number;
   success: boolean;
-  usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } | null;
+  usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number; cost?: unknown } | null;
   errorType?: string | null;
 }): Promise<void> {
   try {
@@ -32,6 +42,7 @@ export async function logTelegramCall(entry: {
       prompt_tokens: entry.usage?.prompt_tokens ?? null,
       completion_tokens: entry.usage?.completion_tokens ?? null,
       total_tokens: entry.usage?.total_tokens ?? null,
+      cost: callCost(entry.usage),
       latency_ms: entry.latencyMs,
       success: entry.success,
       error_type: entry.errorType ?? null,

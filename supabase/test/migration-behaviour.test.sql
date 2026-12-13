@@ -6569,4 +6569,22 @@ begin
   raise notice 'bot recordings ok: the bot''s alone';
 end $$;
 
+-- What an AI call cost: as reported, or unknown; never below zero
+-- (20261213100000_telegram_call_cost).
+do $$
+begin
+  insert into telegram_call_log (call_kind, latency_ms, success, cost) values ('phrase_answer', 10, true, 0.00002);
+  insert into telegram_call_log (call_kind, latency_ms, success, cost) values ('phrase_answer', 10, false, null);
+  begin
+    insert into telegram_call_log (call_kind, latency_ms, success, cost) values ('phrase_answer', 10, true, -0.01);
+    raise exception 'call cost FAILED: a negative cost was kept';
+  exception
+    when check_violation then null;
+  end;
+  if ((select cost from telegram_call_log where success and cost is not null order by id desc limit 1) <> 0.00002) is not false then
+    raise exception 'call cost FAILED: a small cost was rounded away';
+  end if;
+  raise notice 'call cost ok';
+end $$;
+
 rollback;

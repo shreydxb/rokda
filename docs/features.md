@@ -626,8 +626,10 @@ went: Overview's Plan strip and To do say what it said.
   Telegram and the QR code need the bot's username as the build setting
   `VITE_TELEGRAM_BOT`; without it the code alone is offered. For a member
   already linked, a new code is made only on "Make a new code". Diagnostics,
-  folded, count the bot's AI calls over 30 days and how many ended without
-  error.
+  folded, count the bot's AI calls over 30 days, how many ended without
+  error and what they cost in US dollars as the AI service reported it, with
+  each day's calls and cost; calls that reported no cost are counted as
+  unknown, not free.
 - **Backups**: when the data was last exported and last restored from an
   export, each with a chip (OK, Late, Failed or Missing), a form to record
   one (`backup_records`), and the history as a table. Needs attention says

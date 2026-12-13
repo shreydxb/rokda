@@ -272,9 +272,28 @@ describe('Telegram: diagnostics', () => {
     // one more), not a message: the fresh review of 7a.
     await waitFor(() => expect(within(fold).getByText('AI calls')).toBeTruthy());
     expect(within(fold).getByText('Without error')).toBeTruthy();
-    expect([...fold.querySelectorAll('.st-diag-fig')].map((f) => f.textContent)).toEqual(['4', '75%']);
-    expect(within(fold).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Day', 'Calls']);
+    expect([...fold.querySelectorAll('.st-diag-fig')].map((f) => f.textContent)).toEqual(['4', '75%', 'Not reported']);
+    expect(within(fold).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Day', 'Calls', 'Cost']);
     expect(calls.selected.find((s) => s.table === 'telegram_call_log').cols).not.toMatch(/tokens/);
+  });
+
+  // What the calls cost, as the AI service reported it; a call that reported
+  // nothing is unknown, not free (docs/decisions.md, "The bot's AI calls say
+  // what they cost").
+  it('adds up what the calls cost, and says when some reported none', async () => {
+    const day = new Date().toISOString().slice(0, 10);
+    calls.log = [
+      { occurred_at: `${day}T08:00:00Z`, success: true, cost: 0.0002 },
+      { occurred_at: `${day}T09:00:00Z`, success: true, cost: 0.0003 },
+      { occurred_at: `${day}T10:00:00Z`, success: false, cost: null },
+    ];
+    await renderTelegram();
+    const fold = screen.getByText('Diagnostics · last 30 days').closest('details');
+    await waitFor(() => expect(within(fold).getByText('AI calls')).toBeTruthy());
+    expect([...fold.querySelectorAll('.st-diag-fig')].map((f) => f.textContent)).toEqual(['3', '67%', 'US$ 0.0005']);
+    expect(within(fold).getByText(/1 call reported no cost/)).toBeTruthy();
+    expect(within(fold).getAllByRole('row')[1].textContent).toMatch(/3US\$ 0\.0005/);
+    expect(calls.selected.find((s) => s.table === 'telegram_call_log').cols).toMatch(/cost/);
   });
 
   // The review of the whole revamp: one request stopped at 1,000 calls, and
@@ -285,7 +304,7 @@ describe('Telegram: diagnostics', () => {
     await renderTelegram();
     const fold = screen.getByText('Diagnostics · last 30 days').closest('details');
     await waitFor(() => expect(within(fold).getByText('AI calls')).toBeTruthy());
-    expect([...fold.querySelectorAll('.st-diag-fig')].map((f) => f.textContent)).toEqual(['1200', '50%']);
+    expect([...fold.querySelectorAll('.st-diag-fig')].map((f) => f.textContent)).toEqual(['1200', '50%', 'Not reported']);
   });
 
   it('says when there were none', async () => {

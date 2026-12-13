@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabaseClient';
-import { householdToday } from '../../lib/day';
+import { callSummary, usdText } from '../../lib/aiCalls';
 import { readAllPages } from '../../lib/pagedRead';
 import { shortDate } from '../../lib/dividends';
 import { Avatar, Card, Chip, Drawer, Fold, InfoButton, Switch } from '../../design-system/kit';
@@ -319,8 +319,9 @@ function QrCode({ text }) {
   );
 }
 
-// The bot's own record of its calls to its AI (SHR-288): how many, and how
-// many ended without error, by day. A call is not a message: a question
+// The bot's own record of its calls to its AI (SHR-288): how many, how
+// many ended without error, and what they cost as the AI service reported it
+// (lib/aiCalls.js), by day. A call is not a message: a question
 // takes two and a retry one more, and /brief or a link code takes none (the
 // fresh review of 7a). Never what was said, which isn't stored (see the
 // telegram_call_log migration).
@@ -338,7 +339,7 @@ function Diagnostics({ household }) {
     readAllPages(() =>
       supabase
         .from('telegram_call_log')
-        .select('occurred_at, success')
+        .select('occurred_at, success, cost')
         .eq('household_id', household.id)
         .gte('occurred_at', since.toISOString())
         .order('id'),
@@ -362,27 +363,31 @@ function Diagnostics({ household }) {
   if (rows === null) return <div className="ov-skel" aria-busy="true" />;
   if (rows.length === 0) return <p className="ds-muted st-note">No calls in the last 30 days.</p>;
 
-  const handled = rows.length;
-  const readWell = Math.round((rows.filter((r) => r.success).length / handled) * 100);
-  const byDay = new Map();
-  for (const r of rows) {
-    const day = householdToday(new Date(r.occurred_at));
-    byDay.set(day, (byDay.get(day) ?? 0) + 1);
-  }
-  const days = [...byDay.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 14);
+  const summary = callSummary(rows);
 
   return (
     <div className="st-diag-body">
       <div className="st-diag-kpis">
         <div>
           <div className="st-diag-label">AI calls</div>
-          <div className="st-diag-fig">{handled}</div>
+          <div className="st-diag-fig">{summary.calls}</div>
         </div>
         <div>
           <div className="st-diag-label">Without error</div>
-          <div className="st-diag-fig">{`${readWell}%`}</div>
+          <div className="st-diag-fig">{`${Math.round(summary.withoutError * 100)}%`}</div>
+        </div>
+        <div>
+          <div className="st-diag-label">Cost</div>
+          <div className="st-diag-fig">{summary.costUnknown === summary.calls ? 'Not reported' : usdText(summary.cost)}</div>
         </div>
       </div>
+      {summary.costUnknown > 0 && summary.costUnknown < summary.calls && (
+        <p className="ds-muted st-note st-diag-note">
+          {/* A call turned away or failed reports no cost, and calls made before
+              costs were kept have none; neither is counted as free. */}
+          {`${summary.costUnknown} ${summary.costUnknown === 1 ? 'call' : 'calls'} reported no cost, so the cost may be a little more.`}
+        </p>
+      )}
       <table className="ds-table st-diag-table">
         <thead>
           <tr>
@@ -390,13 +395,17 @@ function Diagnostics({ household }) {
             <th scope="col" className="ds-num">
               Calls
             </th>
+            <th scope="col" className="ds-num">
+              Cost
+            </th>
           </tr>
         </thead>
         <tbody>
-          {days.map(([day, count]) => (
-            <tr key={day}>
-              <td className="ds-muted st-mono">{shortDate(day)}</td>
-              <td className="ds-num">{count}</td>
+          {summary.days.map((d) => (
+            <tr key={d.day}>
+              <td className="ds-muted st-mono">{shortDate(d.day)}</td>
+              <td className="ds-num">{d.calls}</td>
+              <td className="ds-num">{d.costUnknown === d.calls ? <span className="ds-muted">Not reported</span> : usdText(d.cost)}</td>
             </tr>
           ))}
         </tbody>
