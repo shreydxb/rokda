@@ -5440,3 +5440,46 @@ moment, and ticks kept for statements settled elsewhere. These were choices:
   changes ("on Dec 2025"), where a close a year back read as last month's.
 - **Links out of a closed month offer the way back** to its page, as the
   steps' links always did.
+
+## Net worth's leftovers from the revamp
+
+The fresh review of Net worth and the account drawer (the revamp, phase 5a)
+left small findings for later (SHR-387). Most were plain fixes: "Closes on
+the nullth" for a card with no statement day, "1 accounts", "No accounts
+yet" beside a listed card, Escape answering the wrong question while the
+drawer asked about leaving for a tab, a ticked Confirm that didn't count as
+a change, an unknown account left in the address, the unconverted balance's
+note only in a tooltip, Confirm buttons that didn't name their account,
+closed accounts that no longer opened, and Planning and an empty Overview
+still linking to the Accounts tab (they now open the add-account drawer).
+"Checked {n}d ago" on a card or loan was already fixed by the review of the
+whole revamp. These were choices:
+
+- **The browser's Back asks before it takes unsaved changes away.** The
+  account drawer is opened through the address, so Back closed it and lost
+  what was typed. The app's router can't refuse a navigation, so while there
+  are changes the drawer puts one extra step in the history at the same
+  address: Back takes only that step, and the drawer asks "Discard
+  changes?" as Escape does. Save, Discard and the tabs take the step away
+  first, so nothing is left for a later Back to land on. The holding and
+  goal drawers have the same finding and can use the same guard
+  (`lib/useBackGuard.js`).
+- **The month change says from when.** With the month just ended not
+  closed, "this month" compared today with an older close; it now says
+  "since {month} closed".
+- **A month not closed is named, whatever is in view.** The line under the
+  chart named the month just ended only while the close could be offered,
+  and said "Every month is closed" past an older month that was skipped; it
+  now names them. The Close button still needs an open account, as Month
+  end's close does.
+- **The chart names its months** (every third, and Today), as the
+  prototype does, and **the history table keeps assets and liabilities**
+  beside net worth and the change, as the old Accounts tab's did: the
+  prototype's three columns lost what each month was made of.
+- **No limit used from a balance nobody confirmed.** On a card without a
+  statement day the share comes from the balance, and from an unconfirmed
+  one it looked as sure as any other; it now says the balance isn't
+  confirmed. With a statement day the share comes from the cycle's records,
+  as before.
+- **The account drawer says when the balance was last confirmed**, on a
+  card's Details too, where only the ledger's chips hinted at it.

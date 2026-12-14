@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useScope } from '../../lib/ScopeContext';
 import { useNow } from '../../lib/useNow';
@@ -48,9 +48,26 @@ export default function AccountDrawer({ household, members = [], data }) {
   // past the page (the fresh review of 5b). Nothing is drawn while the
   // address catches up.
   const [closedFor, setClosedFor] = useState(null);
+  const { accounts = [], transactions = [], statementReconciliations = [], categories = [], reload } = data;
+  // An account the household doesn't have (deleted, or a link from another
+  // household) opens nothing, so it doesn't stay in the address either. Only
+  // once the accounts were read: a list that failed to load is not a list
+  // without it (SHR-387).
+  const unknown = !!id && id !== 'new' && neverLoaded(data, ['accounts']).length === 0 && !accounts.some((a) => a.id === id);
+  useEffect(() => {
+    if (!unknown) return;
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('account');
+        next.delete('view');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [unknown, setParams]);
   if (closedFor && closedFor !== id) setClosedFor(null);
   if (!id || closedFor === id) return null;
-  const { accounts = [], transactions = [], statementReconciliations = [], categories = [], reload } = data;
 
   // Closing leaves the page as it was under the drawer. Opened from the page
   // (`state.drawer`), it was a step forward, so closing goes back, and Back
@@ -257,7 +274,7 @@ function CardStatements({ account, rows }) {
   return (
     <div className="ad">
       <div className="ad-head">
-        <span className="ad-ink2">{`Closes on the ${ordinal(account.statement_day)}${account.due_day ? ` · due on the ${ordinal(account.due_day)}` : ''}`}</span>
+        <span className="ad-ink2">{[account.statement_day ? `Closes on the ${ordinal(account.statement_day)}` : 'No statement day set', account.due_day ? `due on the ${ordinal(account.due_day)}` : null].filter(Boolean).join(' · ')}</span>
         {list.length > 0 && (open ? <Chip tone="warn">{`${open} to check`}</Chip> : <Chip tone="pos">All checked</Chip>)}
       </div>
       {list.length === 0 ? (

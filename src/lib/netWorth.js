@@ -27,6 +27,18 @@ export function buildNetWorthSeries(snapshots, liveAssets, liveLiabilities, now 
   return series.sort((a, b) => a.date - b.date);
 }
 
+// The growth chart's month labels, as the prototype sets them (grownCard):
+// every third month from the first, and Today last. A month that would crowd
+// Today is left out.
+export function trendLabels(series) {
+  const labels = {};
+  series.forEach((p, i) => {
+    if (i % 3 === 0 && i < series.length - 2) labels[i] = p.label;
+  });
+  if (series.length > 0) labels[series.length - 1] = 'Today';
+  return labels;
+}
+
 // Change from N months before the latest point to the latest point, using
 // whatever snapshot is closest to that target month (there may be gaps).
 export function changeOverMonths(series, monthsAgo) {

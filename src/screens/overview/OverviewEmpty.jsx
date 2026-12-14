@@ -1,4 +1,4 @@
-import { tabHref } from '../../lib/activityLink';
+import { accountHref } from '../../lib/activityLink';
 import { Card } from '../../design-system/kit';
 
 // A household with nothing recorded yet (the revamp, phase 3; review
@@ -13,7 +13,7 @@ export default function OverviewEmpty({ navigate, onAddTransaction }) {
           <button type="button" className="ds-btn ds-btn-primary" onClick={onAddTransaction}>
             + Transaction
           </button>
-          <button type="button" className="ds-btn" onClick={() => navigate(tabHref('/wealth', 'accounts'))}>
+          <button type="button" className="ds-btn" onClick={() => navigate(accountHref('new'))}>
             + Account
           </button>
         </div>

@@ -59,9 +59,14 @@ function open(entry, data = {}) {
 }
 const where = () => screen.getByTestId('where').textContent;
 const dialog = () => screen.getByRole('dialog');
+// A click and what it sets going: leaving an editor with unsaved work first
+// takes away the entry that guards Back (lib/useBackGuard.js), which the
+// browser does in a task of its own.
+const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 async function click(el) {
   await act(async () => {
     fireEvent.click(el);
+    await settle();
   });
 }
 
@@ -259,5 +264,79 @@ describe('The account drawer: after the fresh review', () => {
     window.localStorage.setItem('rokda.scope', 'me');
     open('/wealth?account=Card');
     expect(within(dialog()).getByText('The whole card, for both of you.')).toBeTruthy();
+  });
+});
+
+// The minor findings 5a left for later (SHR-387).
+describe('The account drawer: the findings left for later', () => {
+  const escape = () => act(async () => fireEvent.keyDown(dialog(), { key: 'Escape' }));
+
+  it('says a card has no statement day rather than "the nullth"', () => {
+    open('/wealth?account=Plain&view=statements', { accounts: [account('Plain', 'credit_card', { due_day: 25 })] });
+    expect(within(dialog()).getByText('No statement day set · due on the 25th')).toBeTruthy();
+    expect(dialog().textContent).not.toMatch(/null/);
+  });
+
+  it('takes an account the household doesn’t have out of the address', () => {
+    open('/wealth?tab=networth&account=Gone&view=details');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(where()).toBe('/wealth?tab=networth');
+  });
+
+  it('keeps an unknown account in the address while the accounts couldn’t be read', () => {
+    open('/wealth?account=Gone', { accounts: [], errors: { accounts: 'down' }, loaded: {} });
+    expect(where()).toBe('/wealth?account=Gone');
+  });
+
+  it('steps back out of leaving for a tab on Escape, without closing', async () => {
+    open('/wealth?account=Card&view=details');
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Renamed' } });
+    await click(screen.getByRole('tab', { name: 'This cycle' }));
+    expect(screen.getByText('Discard changes?')).toBeTruthy();
+    await escape();
+    expect(screen.queryByText('Discard changes?')).toBeNull();
+    expect(screen.getByLabelText('Name').value).toBe('Renamed');
+    expect(where()).toBe('/wealth?account=Card&view=details');
+  });
+
+  it('counts ticking Confirm this balance as unsaved', async () => {
+    open('/wealth?account=Current');
+    fireEvent.click(screen.getByRole('checkbox', { name: /Confirm this balance/ }));
+    await escape();
+    expect(screen.getByText('Discard changes?')).toBeTruthy();
+  });
+
+  it('says when the balance was last confirmed, on a card’s details too', () => {
+    open('/wealth?account=Card&view=details');
+    expect(within(dialog()).getByText('Last confirmed 2 Nov 2026.')).toBeTruthy();
+  });
+
+  it('says a balance was never confirmed', () => {
+    open('/wealth?account=Wallet', { accounts: [account('Wallet', 'cash', { balance_as_of: null })] });
+    expect(within(dialog()).getByText('Not confirmed yet.')).toBeTruthy();
+  });
+
+  // The test's router keeps its own history, so the window's Back here only
+  // takes away the guard entry, as it would in the browser.
+  it('asks before Back takes unsaved changes away, and leaves nothing behind once saved', async () => {
+    // A guard an earlier test left is taken away as it unmounts, in a task
+    // of its own; this starts once that is done, on an entry of its own.
+    await act(settle);
+    window.history.pushState(null, '');
+    const before = window.history.length;
+    open('/wealth?account=Current');
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Main current' } });
+    expect(window.history.length).toBe(before + 1);
+    await act(async () => {
+      window.history.back();
+      await settle();
+    });
+    expect(screen.getByText('Discard changes?')).toBeTruthy();
+    expect(screen.getByLabelText('Name').value).toBe('Main current');
+    await click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(window.history.state?.rokdaBackGuard).toBe(true);
+    await click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(where()).toBe('/wealth');
+    expect(window.history.state?.rokdaBackGuard).toBeUndefined();
   });
 });

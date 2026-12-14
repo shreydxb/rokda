@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { tabHref } from '../../lib/activityLink';
+import { accountHref, tabHref } from '../../lib/activityLink';
 
 // What a projection still needs, said item by item (Planning audit, 3.15).
 // It was Forecast's, the only list of missing inputs, and the Life plan only
@@ -40,7 +40,7 @@ export default function NotEnoughToProject({ inputs, startNetWorth, incomplete =
         ))}
       </dl>
       <div className="ov-empty-actions">
-        <Link className="om-btn ov-btn-primary" to={tabHref('/wealth', 'accounts')}>
+        <Link className="om-btn ov-btn-primary" to={accountHref('new')}>
           Add an account
         </Link>
         <Link className="om-btn" to={tabHref('/money', 'budget')}>

@@ -67,3 +67,22 @@ test('Net worth says what changed since a closed month and how far the next mile
   await expect(changed.getByRole('columnheader', { name: 'Cause' })).toBeVisible();
   await expect(changed.getByRole('row').last()).toHaveText(total);
 });
+
+// The browser's Back with unsaved changes in an account's drawer asks first,
+// as Cancel and Escape do, and leaves no extra step behind (SHR-387).
+test('Back asks before it takes unsaved changes in an account away', async ({ page }) => {
+  await open(page, '/wealth');
+  await page.getByRole('region', { name: 'Assets', exact: true }).getByRole('button', { name: 'Current account' }).click();
+  const drawer = page.getByRole('dialog', { name: 'Current account' });
+  await drawer.getByLabel('Name').fill('Renamed');
+  const url = page.url();
+  await page.goBack();
+  await expect(drawer.getByText('Discard changes?')).toBeVisible();
+  await expect(drawer.getByLabel('Name')).toHaveValue('Renamed');
+  expect(page.url()).toBe(url);
+  await drawer.getByRole('button', { name: 'Discard' }).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(page).toHaveURL(/\/wealth$/);
+  await page.goBack();
+  await expect(page).not.toHaveURL(/account=/);
+});

@@ -172,3 +172,19 @@ describe('paymentDue', () => {
     expect(paymentDue({ ...card, statement_day: null }, [], NOW)).toEqual({ date: '2026-11-25' });
   });
 });
+
+// The minor findings 5a left for later (SHR-387).
+describe('the ledger: the findings left for later', () => {
+  it('says on the row that a balance with no AED rate is not counted', () => {
+    const [group] = assetGroups([account('Euros', 'savings', { currency: 'EUR' })], { now: NOW });
+    expect(group.rows[0]).toMatchObject({ value: null, native: 'EUR 1,000', sub: 'no EUR rate, so not counted' });
+  });
+  it('gives no limit used from an unconfirmed balance, saying why', () => {
+    const [row] = liabilityRows([account('Card', 'credit_card', { credit_limit: 2000, balance_as_of: null })], [], { now: NOW });
+    expect(row.limitUsed).toEqual({ share: null, limit: 2000, currency: 'AED', reason: 'unconfirmed' });
+  });
+  it('still gives the cycle’s share on a card with a statement day, whatever its balance', () => {
+    const [row] = liabilityRows([account('Card', 'credit_card', { credit_limit: 2000, statement_day: 10, balance_as_of: null })], [], { now: NOW });
+    expect(row.limitUsed.share).toBe(0);
+  });
+});

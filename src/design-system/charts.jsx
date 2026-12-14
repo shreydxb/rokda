@@ -17,7 +17,11 @@ const finite = (v) => typeof v === 'number' && Number.isFinite(v);
 // are left out. `compare`, one value a point, is a second line in the
 // context colour to set the first against (Plan's "Show the path": a market
 // fall against the steady plan; the revamp, phase 6), on the same scale.
-export function TrendLine({ points, compare = null, height = 78, activeIndex = null, onActiveChange = () => {}, ariaLabel }) {
+// `labels`, text by point index, names some points under the line, the first
+// to the left and the last to the right, the last in the ink (the prototype's
+// grownCard: every third month and Today). The picked point's label is
+// strong too.
+export function TrendLine({ points, compare = null, labels = null, height = 78, activeIndex = null, onActiveChange = () => {}, ariaLabel }) {
   const [ref, width] = useChartWidth();
   const known = points.filter((p) => finite(p.value));
   if (known.length === 0) return <div ref={ref} className="ds-trend" />;
@@ -49,7 +53,7 @@ export function TrendLine({ points, compare = null, height = 78, activeIndex = n
       tabIndex={0}
       onKeyDown={(e) => handleKey(e, activeIndex, n, onActiveChange)}
     >
-      <svg width={width} height={height} aria-hidden="true">
+      <svg width={width} height={labels ? height + X_AXIS_H : height} aria-hidden="true">
         {comparePath && <path className="ds-trend-compare" d={comparePath} />}
         {n > 1 && (
           <>
@@ -59,6 +63,16 @@ export function TrendLine({ points, compare = null, height = 78, activeIndex = n
         )}
         {active !== null && active !== n - 1 && <circle className="ds-trend-pick" cx={x(active)} cy={y(known[active].value)} r={4} />}
         <circle className="ds-trend-last" cx={x(n - 1)} cy={y(known[n - 1].value)} r={3.5} />
+        {labels &&
+          Object.entries(labels).map(([key, text]) => {
+            const i = Number(key);
+            if (!(i >= 0 && i < n)) return null;
+            return (
+              <text key={key} className={`ch-tick ${i === n - 1 || i === active ? 'ch-tick-active' : ''}`} x={x(i)} y={height + 15} textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}>
+                {text}
+              </text>
+            );
+          })}
         <rect className="ch-hit" x={0} y={0} width={width} height={height} {...pointerHandlers(n, onActiveChange)} />
       </svg>
     </div>
