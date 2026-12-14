@@ -347,11 +347,15 @@ Net worth, which holds the accounts.
 
 - **Net worth**: the figure (Provisional while a balance isn't confirmed,
   with one line naming them and Confirm), "▲ {x} this month · {n}% in 12
-  months", and Assets, Liabilities, Debt ratio (owed as a share of owned:
+  months" ("since {month} closed" when the month just ended isn't closed,
+  so the change reaches further back), and Assets, Liabilities, Debt ratio (owed as a share of owned:
   healthy under 30%, worth watching under 50%, high above) and Runway
   (months of spending the cash accounts cover) beside **How it has grown**: the trend of month-end net
-  worth and today, "Close {month}" (to Month end) while the month just ended
-  isn't closed, and the history as a table. History is the household's, so
+  worth and today, every third month and Today named beneath it, "Close
+  {month}" (to Month end) while the month just ended isn't closed and an
+  account is open, a line naming any month not closed (the one just ended,
+  or an older one skipped) or saying every month is closed, and the history
+  as a table with each month's assets, liabilities, net worth and change. History is the household's, so
   one person's view says to switch to Both. Under them, **What changed**:
   each group (cash and bank, fixed deposits, investments, schemes, other
   assets, credit cards, loans) then and now since the last month closed with
@@ -370,12 +374,15 @@ Net worth, which holds the accounts.
   the accounts ledger:
   **Assets** grouped By type or By owner (in the header, with + Account),
   each row with its owner, a status ("Not confirmed" with Confirm, or
-  "Checked {n}d ago" after 45 days) and its amount, a group's total, the
+  "Checked {n}d ago" after 45 days) and its amount (a balance with no rate
+  to AED gives its own currency and says beneath its name that it isn't
+  counted), "No assets yet" while only cards or loans are listed, a group's total, the
   investments as one row that opens Investments, and Total assets;
   **Liabilities**, a card with "{x} this cycle · closes in {n}d" and the
-  share of its limit used, a loan with its type, and Total liabilities, the
-  closed accounts folded under "Closed (n)" with Reopen (they stay in
-  history); and **What the assets are**, as shares, with the share within
+  share of its limit used (none from a balance nobody confirmed, on a card
+  with no statement day), a loan with its type, and Total liabilities, the
+  closed accounts folded under "Closed (n)", each opening its drawer, with
+  Reopen (they stay in history); and **What the assets are**, as shares, with the share within
   reach in days (cash, bank and investments) and what is held until a date
   or a rule lets it go (deposits and schemes).
 - **An account** opens in a drawer from its row, or from its address
@@ -393,8 +400,13 @@ Net worth, which holds the accounts.
   payment due (the latest statement's while it is ahead, with what it holds),
   the cycle's transactions and "All transactions on this card" (Activity);
   **Statements** lists its statements with the way to check them in Month
-  end; **Details** is the editor, which asks before discarding changes when
-  another tab is chosen. "+ Account" adds one, its type chosen in the drawer;
+  end ("No statement day set" on a card without one); **Details** is the
+  editor, which says when the balance was last confirmed and asks before
+  discarding changes when another tab is chosen (Escape steps back out of
+  that question). Ticking "Confirm this balance" counts as a change, and the
+  browser's Back asks before it takes changes away, as Cancel and Escape do.
+  An address naming an account the household doesn't have opens nothing and
+  is taken out of the address. "+ Account" adds one, its type chosen in the drawer;
   Close account (or Delete for one never used) sits in its footer. Account
   types read as words ("Credit card", "Fixed deposit"), never as stored.
   An investment account can be marked **a PPF account**: from its passbook

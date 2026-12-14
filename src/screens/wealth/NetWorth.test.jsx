@@ -90,7 +90,7 @@ describe('Net worth: the hero', () => {
     const hero = region('Net worth');
     expect(within(hero).getByText('Provisional')).toBeTruthy();
     expect(within(hero).getByText('Wallet · balance not confirmed')).toBeTruthy();
-    await click(within(hero).getByRole('button', { name: 'Confirm' }));
+    await click(within(hero).getByRole('button', { name: 'Confirm Wallet' }));
     expect(where()).toBe('/wealth?account=Wallet');
   });
 
@@ -192,9 +192,9 @@ describe('Net worth: how it has grown', () => {
     const grown = region('How it has grown');
     const rows = [...within(grown).getByText('History as a table').closest('details').querySelectorAll('tbody tr')].map((r) => [...r.cells].map((c) => c.textContent));
     expect(rows).toEqual([
-      ['Today · live', '62,000', '+15,000'],
-      ['Aug 26', '47,000', '+7,000'],
-      ['Jul 26', '40,000', ''],
+      ['Today · live', '62,000', '0', '62,000', '+15,000'],
+      ['Aug 26', '95,000', '−48,000', '47,000', '+7,000'],
+      ['Jul 26', '90,000', '−50,000', '40,000', ''],
     ]);
   });
 
@@ -249,7 +249,7 @@ describe('Net worth: the ledger', () => {
     const row = within(region('Assets')).getByRole('button', { name: 'Wallet' }).closest('tr');
     expect(within(row).getByText('Not confirmed')).toBeTruthy();
     expect(row.textContent).toMatch(/1,000$/);
-    await click(within(row).getByRole('button', { name: 'Confirm' }));
+    await click(within(row).getByRole('button', { name: 'Confirm Wallet' }));
     expect(where()).toBe('/wealth?account=Wallet');
   });
 
@@ -359,7 +359,7 @@ describe('Net worth: after the fresh review', () => {
 
   it('confirms an unconfirmed card on its details', async () => {
     open({ accounts: [card('Card', { balance_as_of: null })] });
-    await click(within(region('Net worth')).getByRole('button', { name: 'Confirm' }));
+    await click(within(region('Net worth')).getByRole('button', { name: 'Confirm Card' }));
     expect(where()).toBe('/wealth?account=Card&view=details');
   });
 
@@ -382,5 +382,80 @@ describe('Net worth: after the fresh review', () => {
     open({ accounts: [account('Current', 'checking')] });
     await click(within(region('Assets')).getByRole('button', { name: 'Current' }));
     expect(JSON.parse(screen.getByTestId('state').textContent)).toEqual({ drawer: true });
+  });
+});
+
+// The minor findings 5a left for later (SHR-387).
+describe('Net worth: the findings left for later', () => {
+  const card = (id, extra = {}) => account(id, 'credit_card', { statement_day: 10, due_day: 25, credit_limit: 1000, ...extra });
+  const readout = () => region('How it has grown').querySelector('.nw-readout').textContent;
+
+  it('counts one account as one', () => {
+    open({ accounts: [account('Current', 'checking'), card('Card')] });
+    expect(region('Assets').textContent).toMatch(/1 account(?!s)/);
+    expect(region('Liabilities').textContent).toMatch(/1 account(?!s)/);
+  });
+
+  it('says there are no assets yet, not no accounts, beside a listed card', () => {
+    open({ accounts: [card('Card')] });
+    expect(screen.getByText('No assets yet')).toBeTruthy();
+    expect(screen.queryByText('No accounts yet')).toBeNull();
+  });
+
+  it('says the month just ended is not closed when only holdings are in view, without offering to close it', () => {
+    open({
+      holdings: [holding('Index fund', 'equity', 5000)],
+      netWorthSnapshots: [
+        { snapshot_date: '2026-08-01', assets: 1, liabilities: 0 },
+        { snapshot_date: '2026-09-01', assets: 2, liabilities: 0 },
+      ],
+    });
+    expect(readout()).toBe('October is not closed');
+    expect(screen.queryByRole('link', { name: /^Close / })).toBeNull();
+  });
+
+  it('names an older month that was never closed, rather than every month closed', () => {
+    open({
+      accounts: [account('Current', 'checking')],
+      netWorthSnapshots: [
+        { snapshot_date: '2026-08-01', assets: 1, liabilities: 0 },
+        { snapshot_date: '2026-10-01', assets: 2, liabilities: 0 },
+      ],
+    });
+    expect(readout()).toBe('September is not closed');
+  });
+
+  it('labels the chart’s months, Today last', () => {
+    open({
+      accounts: [account('Current', 'checking')],
+      netWorthSnapshots: ['2026-06-01', '2026-07-01', '2026-08-01', '2026-09-01', '2026-10-01'].map((snapshot_date) => ({ snapshot_date, assets: 1, liabilities: 0 })),
+    });
+    const labels = [...region('How it has grown').querySelectorAll('svg text')].map((t) => t.textContent);
+    expect(labels).toEqual(['Jun 26', 'Sep 26', 'Today']);
+  });
+
+  it('says the change reaches back past the month just ended when that month isn’t closed', () => {
+    open({ accounts: [account('Current', 'checking', { balance: 6000 })], netWorthSnapshots: [{ snapshot_date: '2026-09-01', assets: 5000, liabilities: 0 }] });
+    expect(region('Net worth').textContent).toMatch(/▲ 1,000 since September closed/);
+  });
+
+  it('says a balance with no rate to AED is not counted, on the row', () => {
+    open({ accounts: [account('Euros', 'savings', { currency: 'EUR', balance: 500 })] });
+    const row = within(region('Assets')).getByRole('button', { name: 'Euros' }).closest('tr');
+    expect(row.textContent).toMatch(/no EUR rate, so not counted/);
+    expect(row.cells[3].querySelector('[title]')).toBeNull();
+  });
+
+  it('gives no limit used from a balance nobody confirmed', () => {
+    open({ accounts: [card('Card', { statement_day: null, balance: 400, balance_as_of: null })] });
+    const row = within(region('Liabilities')).getByRole('button', { name: 'Card' }).closest('tr');
+    expect(row.textContent).toMatch(/1,000 limit · balance not confirmed/);
+    expect(within(row).queryByRole('progressbar')).toBeNull();
+  });
+
+  it('opens a closed account’s drawer from its name', async () => {
+    open({ accounts: [account('Old savings', 'savings', { archived_at: '2026-01-01T00:00:00Z' })] });
+    await click(screen.getByRole('button', { name: 'Old savings' }));
+    expect(where()).toBe('/wealth?account=Old+savings');
   });
 });

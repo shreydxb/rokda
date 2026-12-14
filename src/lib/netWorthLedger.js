@@ -1,6 +1,6 @@
 import { atDayOfMonth, isPosted, parseDay, startOfDay } from './day';
 import { scopedValue } from './scope';
-import { accountTypeLabel, accountValueAed, isArchived, isLiabilityAccount } from './accounts';
+import { accountTypeLabel, accountValueAed, isArchived, isBalanceConfirmed, isLiabilityAccount } from './accounts';
 import { balanceStatus, daysSinceBalanceConfirmed } from './balance';
 import { nextDueDate, utilisation } from './creditCard';
 import { isoDay, statementDueDate } from './statements';
@@ -45,6 +45,9 @@ function ledgerRow(a, { scopeMemberId, now, showType }) {
   const native = `${currency} ${Number(a.balance ?? 0).toLocaleString('en-AE')}`;
   const aed = accountValueAed(a);
   if (currency !== 'AED' && aed !== null) sub.push(native);
+  // Said on the row rather than in a tooltip, which a keyboard or a touch
+  // never reaches (SHR-387).
+  if (aed === null) sub.push(`no ${currency} rate, so not counted`);
   if (a.type === 'fd' && a.maturity_date) {
     sub.push(`${a.fd_status === 'matured' ? 'matured' : 'matures'} ${dayLabel(a.maturity_date)}${a.interest_rate_pct != null ? ` · ${Number(a.interest_rate_pct)}%` : ''}`);
   }
@@ -108,12 +111,15 @@ export function cardCycle(account, transactions = [], now = new Date(), scopeMem
 // a statement day it is the running cycle's spending; that is in AED, so a
 // limit in another currency gives no share rather than a wrong one, and says
 // why (`reason: 'currency'`), which is not the same as having no limit.
-// Without one, the balance against the limit, both in the card's currency.
+// Without one, the balance against the limit, both in the card's currency;
+// a balance nobody confirmed gives no share either (`reason: 'unconfirmed'`),
+// since a share worked out from it would look as sure as any other (SHR-387).
 function limitUsed(account, cycle) {
   const limit = Number(account.credit_limit);
   if (!(limit > 0)) return null;
   const currency = String(account.currency ?? 'AED').toUpperCase();
   if (cycle) return currency === 'AED' ? { share: cycle.spent / limit, limit, currency } : { share: null, limit, currency, reason: 'currency' };
+  if (!isBalanceConfirmed(account)) return { share: null, limit, currency, reason: 'unconfirmed' };
   return { share: utilisation(account), limit, currency };
 }
 

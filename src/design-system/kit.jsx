@@ -83,11 +83,11 @@ export function WarningRow({ tone = 'warn', action, children }) {
       <span className="ds-warn-text">{children}</span>
       {action &&
         (action.href ? (
-          <Link className="ds-btn ds-btn-sm" to={action.href}>
+          <Link className="ds-btn ds-btn-sm" to={action.href} aria-label={action.ariaLabel}>
             {action.label}
           </Link>
         ) : (
-          <button type="button" className="ds-btn ds-btn-sm" onClick={action.onClick}>
+          <button type="button" className="ds-btn ds-btn-sm" onClick={action.onClick} aria-label={action.ariaLabel}>
             {action.label}
           </button>
         ))}

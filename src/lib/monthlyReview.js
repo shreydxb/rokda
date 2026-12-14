@@ -296,7 +296,7 @@ export function monthlyReview({ year, month }, { transactions = [], accounts = [
       detail: unconfirmed.length
         ? `Not confirmed since ${dayLabel(to)}: ${unconfirmed.map((a) => a.name).join(', ')}.`
         : `Every balance is confirmed since ${dayLabel(to)}.`,
-      href: tabHref('/wealth', 'accounts'),
+      href: '/wealth',
     });
   }
 

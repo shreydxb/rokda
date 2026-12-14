@@ -217,6 +217,7 @@
   flex-direction: column;
 }
 .nw-closed-name {
+  align-self: flex-start;
   font-size: 13.5px;
   font-weight: 500;
 }

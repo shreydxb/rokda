@@ -1,12 +1,13 @@
 import { useId, useState } from 'react';
 import { useCloseGuard } from '../../lib/useCloseGuard';
+import { useBackGuard } from '../../lib/useBackGuard';
 import DiscardPrompt from '../DiscardPrompt';
 import { Drawer } from '../../design-system/kit';
 import { supabase } from '../../lib/supabaseClient';
 import { ACCOUNT_TYPE_LABELS, COMPOUNDING_LABELS, closurePlan, isArchived } from '../../lib/accounts';
 import { isBalanceConfirmed } from '../../lib/balance';
 import { todayISODate } from '../../lib/valuation';
-import { householdToday } from '../../lib/day';
+import { householdToday, parseDay } from '../../lib/day';
 import '../money/TransactionEditor.css';
 import OwnerPicker from '../OwnerPicker';
 
@@ -54,6 +55,8 @@ function initialForm(account, defaultType) {
   };
 }
 
+const confirmedDay = (iso) => parseDay(String(iso).slice(0, 10)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
 // An account's details, in the shared kit's drawer (the revamp, phase 5a).
 // A card's drawer has tabs, This cycle and Statements beside these details
 // (screens/wealth/AccountDrawer.jsx): `tabs` and `onTab` draw them, and
@@ -81,15 +84,30 @@ export default function AccountEditor({ account, defaultType, householdId, membe
   const [confirmBalance, setConfirmBalance] = useState(() => !account || !isBalanceConfirmed(account));
   const [balanceAsOf, setBalanceAsOf] = useState(() => todayISODate());
   const [dirty, setDirty] = useState(false);
-  const { confirmingClose, requestClose, keepEditing, escapeKey } = useCloseGuard({ dirty, onClose, listen: false });
+  // Back asks before it takes unsaved work away, as Cancel and Escape do;
+  // every way out on purpose takes the guard away first (lib/useBackGuard.js).
+  const { release } = useBackGuard({ dirty, onBack: () => requestClose() });
+  const leaveNow = () => release().then(onClose);
   // A tab the details are being left for, waiting on "Discard changes?".
   const [leaveTo, setLeaveTo] = useState(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  // Escape steps back out of whatever is being asked before it closes
+  // anything: leaving for a tab, or a pending close or delete (SHR-387).
+  const { confirmingClose, requestClose, keepEditing, escapeKey } = useCloseGuard({
+    dirty,
+    onClose: leaveNow,
+    listen: false,
+    onEscape: () => {
+      if (leaveTo) setLeaveTo(null);
+      else if (confirmingDelete) setConfirmingDelete(false);
+      else requestClose();
+    },
+  });
   const leave = (tab) => {
     if (tab === 'details') return;
     if (dirty) setLeaveTo(tab);
     else onTab(tab);
   };
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   // The database refused to delete the account because trades went through
@@ -186,6 +204,7 @@ export default function AccountEditor({ account, defaultType, householdId, membe
       setError("This account wasn't saved: it may have been deleted elsewhere. Close it and refresh.");
       return;
     }
+    await release();
     await onSaved();
   }
 
@@ -230,6 +249,7 @@ export default function AccountEditor({ account, defaultType, householdId, membe
       setError(mutationError.message);
       return;
     }
+    await release();
     await onSaved();
   }
 
@@ -245,6 +265,7 @@ export default function AccountEditor({ account, defaultType, householdId, membe
       setError(mutationError.message);
       return;
     }
+    await release();
     await onSaved();
   }
 
@@ -264,7 +285,7 @@ export default function AccountEditor({ account, defaultType, householdId, membe
         <div className="te-actions" style={{ borderTop: 'none', paddingTop: 0, marginTop: 0, width: '100%' }}>
           {leaveTo ? (
             <div className="te-actions-right">
-              <DiscardPrompt onDiscard={() => onTab(leaveTo)} onKeepEditing={() => setLeaveTo(null)} />
+              <DiscardPrompt onDiscard={() => release().then(() => onTab(leaveTo))} onKeepEditing={() => setLeaveTo(null)} />
             </div>
           ) : (
             <>
@@ -286,7 +307,7 @@ export default function AccountEditor({ account, defaultType, householdId, membe
               )}
               <div className="te-actions-right">
                 {confirmingClose ? (
-                  <DiscardPrompt onDiscard={onClose} onKeepEditing={keepEditing} />
+                  <DiscardPrompt onDiscard={leaveNow} onKeepEditing={keepEditing} />
                 ) : (
                   <>
                     <button type="button" className="om-btn" onClick={requestClose}>
@@ -341,6 +362,13 @@ export default function AccountEditor({ account, defaultType, householdId, membe
                 A card in credit is entered below zero.
               </div>
             )}
+            {/* When it was last said to be right, which the ledger's chips
+                only hint at (SHR-387). */}
+            {account && !derived && (
+              <div className="ov-muted" style={{ fontSize: 11.5, marginTop: 6 }}>
+                {isBalanceConfirmed(account) && account.balance_as_of ? `Last confirmed ${confirmedDay(account.balance_as_of)}.` : 'Not confirmed yet.'}
+              </div>
+            )}
           </div>
 
           {isFd && account?.fd_status === 'matured' && (
@@ -357,7 +385,16 @@ export default function AccountEditor({ account, defaultType, householdId, membe
               <div className="te-fieldgrid">
                 <div className="te-fieldcell te-span2">
                   <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12.5 }}>
-                    <input type="checkbox" checked={confirmBalance} onChange={(e) => setConfirmBalance(e.target.checked)} />
+                    <input
+                      type="checkbox"
+                      checked={confirmBalance}
+                      onChange={(e) => {
+                        // Ticking it is a claim about the balance, so it is
+                        // unsaved work like any typed field (SHR-387).
+                        setConfirmBalance(e.target.checked);
+                        setDirty(true);
+                      }}
+                    />
                     <span>Confirm this balance{form.balance.trim() === '' || Number(form.balance) === 0 ? ' — including that it is zero' : ''}</span>
                   </label>
                 </div>
@@ -372,7 +409,10 @@ export default function AccountEditor({ account, defaultType, householdId, membe
                     value={balanceAsOf}
                     max={todayISODate()}
                     disabled={!confirmBalance}
-                    onChange={(e) => setBalanceAsOf(e.target.value)}
+                    onChange={(e) => {
+                      setBalanceAsOf(e.target.value);
+                      setDirty(true);
+                    }}
                   />
                 </div>
               </div>

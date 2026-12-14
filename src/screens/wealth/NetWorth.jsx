@@ -7,8 +7,8 @@ import { useScope } from '../../lib/ScopeContext';
 import { resolveScopeMemberId, scopedValue } from '../../lib/scope';
 import { accountTypeLabel, accountValueAed, archivedAccounts, unvaluedAccounts } from '../../lib/accounts';
 import { unconfirmedAccounts } from '../../lib/balance';
-import { historyState, pendingClose } from '../../lib/snapshots';
-import { buildNetWorthSeries, changeOverMonths } from '../../lib/netWorth';
+import { historyState, pendingClose, unclosedMonths } from '../../lib/snapshots';
+import { buildNetWorthSeries, changeOverMonths, trendLabels } from '../../lib/netWorth';
 import { ASSET_CLASS_LABELS, isClosedHolding, scopedHoldingValue, visibleHoldings } from '../../lib/holdings';
 import { isAwaitingFirstValuation } from '../../lib/valuation';
 import { stalePrice } from '../../lib/investmentsView';
@@ -65,6 +65,12 @@ const durationText = (months) => {
   return `${years} year${years === 1 ? '' : 's'}${rest ? ` ${rest} month${rest === 1 ? '' : 's'}` : ''}`;
 };
 
+// Which months a series point closed, as its label says it in full.
+const monthLong = (d) => d.toLocaleDateString('en-GB', { month: 'long' });
+// "September", "September and October", "3 months".
+const monthsText = (months) => (months.length === 1 ? monthLong(months[0]) : months.length === 2 ? `${monthLong(months[0])} and ${monthLong(months[1])}` : `${months.length} months`);
+
+const countText = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 const pctText = (share) => `${share >= 0 ? '+' : '−'}${Math.round(Math.abs(share) * 100)}%`;
 
 export default function NetWorth({ household, me, members, data, loading }) {
@@ -146,8 +152,14 @@ export default function NetWorth({ household, me, members, data, loading }) {
   const gapNames = [...unvaluedAccounts(open), ...held.filter(isAwaitingFirstValuation)].map((r) => r.name).join(', ');
   const change1 = historyAvailable ? changeOverMonths(series, 1) : null;
   const change12 = historyAvailable ? changeOverMonths(series, 12) : null;
-  const pending = open.length > 0 ? pendingClose(netWorthSnapshots, now) : null;
-  const pendingName = pending?.month.toLocaleDateString('en-GB', { month: 'long' });
+  // The month just ended is unclosed whatever is in view; only the offer to
+  // close it needs an open account, as Month end's close does (SHR-387).
+  const pending = pendingClose(netWorthSnapshots, now);
+  const pendingName = pending ? monthLong(pending.month) : null;
+  const closeOffer = open.length > 0 ? pending : null;
+  // Older months skipped over: the line runs straight past them, so
+  // "Every month is closed" would not be true (SHR-387).
+  const skipped = unclosedMonths(netWorthSnapshots, now).filter((d) => !pending || d.getTime() !== pending.month.getTime());
   const investmentsTotal = held.reduce((s, h) => s + scopedHoldingValue(h, scopeMemberId), 0);
   // Stale as Investments counts it (investmentsView.js stalePrice): a failed
   // feed is stale, a holding never valued is not (the review of the whole
@@ -156,6 +168,10 @@ export default function NetWorth({ household, me, members, data, loading }) {
   // The cycle's figures rest on the records: never "0 this cycle" without them.
   const txRead = neverLoaded(data, ['transactions']).length === 0;
   const closed = archivedAccounts(inView);
+  // The change the hero calls this month's is from the month just ended's
+  // close; with that month unclosed it reaches back further, and says from
+  // when (SHR-387).
+  const changeSince = change1 && pending ? `since ${monthLong(change1.from.date)} closed` : 'this month';
   const memberTone = new Map(members.map((m, i) => [m.id, i === 0 ? 'a' : 'b']));
   const owner = (a) => {
     if (a.is_shared) return <Avatar name="Shared" initial="S" />;
@@ -189,7 +205,7 @@ export default function NetWorth({ household, me, members, data, loading }) {
       {row.status?.kind === 'unset' && (
         <span className="nw-status-in">
           <Chip tone="warn">Not confirmed</Chip>
-          <button type="button" className="ds-btn ds-btn-sm" onClick={() => openAccount(row.account.id)}>
+          <button type="button" className="ds-btn ds-btn-sm" aria-label={`Confirm ${row.account.name}`} onClick={() => openAccount(row.account.id)}>
             Confirm
           </button>
         </span>
@@ -203,9 +219,7 @@ export default function NetWorth({ household, me, members, data, loading }) {
     row.value !== null ? (
       <span className={liability && row.value > 0 ? 'nw-neg' : undefined}>{money.fmtBalance(liability ? -row.value : row.value)}</span>
     ) : (
-      <span className="nw-ink3" title="Not converted to AED, so not counted">
-        {row.native}
-      </span>
+      <span className="nw-ink3">{row.native}</span>
     );
   const groupRow = (key, label, total) => (
     <tr key={key} className="nw-group">
@@ -249,7 +263,7 @@ export default function NetWorth({ household, me, members, data, loading }) {
             {change1 ? (
               <>
                 <span className={change1.absolute >= 0 ? 'nw-pos' : 'nw-neg'}>{`${change1.absolute >= 0 ? '▲' : '▼'} ${money.fmt(Math.abs(change1.absolute))}`}</span>
-                {' this month'}
+                {` ${changeSince}`}
                 {change12?.pct != null && <span className="nw-ink3">{` · ${pctText(change12.pct)} in 12 months`}</span>}
               </>
             ) : (
@@ -257,7 +271,7 @@ export default function NetWorth({ household, me, members, data, loading }) {
             )}
           </div>
           {unconfirmed.length > 0 && (
-            <WarningRow action={{ label: 'Confirm', onClick: () => openAccount(unconfirmed[0].id, unconfirmed[0].type === 'credit_card' ? 'details' : undefined) }}>{`${unconfirmed.map((a) => a.name).join(', ')} · balance not confirmed`}</WarningRow>
+            <WarningRow action={{ label: 'Confirm', ariaLabel: `Confirm ${unconfirmed[0].name}`, onClick: () => openAccount(unconfirmed[0].id, unconfirmed[0].type === 'credit_card' ? 'details' : undefined) }}>{`${unconfirmed.map((a) => a.name).join(', ')} · balance not confirmed`}</WarningRow>
           )}
           {/* Not counted as zero but left out: these are not in the total
               at all (QA #4). */}
@@ -308,8 +322,8 @@ export default function NetWorth({ household, me, members, data, loading }) {
           title="How it has grown"
           flush
           right={
-            pending && (
-              <Link className="ds-btn ds-btn-sm" to={tabHref('/money', 'monthend', { month: monthParam(pending.month) })}>
+            closeOffer && (
+              <Link className="ds-btn ds-btn-sm" to={tabHref('/money', 'monthend', { month: monthParam(closeOffer.month) })}>
                 {`Close ${pendingName}`}
               </Link>
             )
@@ -327,9 +341,13 @@ export default function NetWorth({ household, me, members, data, loading }) {
           ) : (
             <>
               <div className="nw-chart">
-                <TrendLine points={points} height={176} activeIndex={pick} onActiveChange={setPick} ariaLabel="Net worth at each month's close, and today. Use the arrow keys to move between months." />
+                <TrendLine points={points} labels={trendLabels(series)} height={176} activeIndex={pick} onActiveChange={setPick} ariaLabel="Net worth at each month's close, and today. Use the arrow keys to move between months." />
                 <div className="nw-readout" aria-live="polite">
-                  {picked ? `${picked.isLive ? 'Today' : picked.label} · ${money.code} ${money.fmtBalance(picked.net)}` : pending ? `${pendingName} is not closed yet` : 'Every month is closed'}
+                  {picked
+                    ? `${picked.isLive ? 'Today' : picked.label} · ${money.code} ${money.fmtBalance(picked.net)}`
+                    : pending || skipped.length > 0
+                      ? `${monthsText([...skipped, ...(pending ? [pending.month] : [])])} ${skipped.length + (pending ? 1 : 0) === 1 ? 'is' : 'are'} not closed`
+                      : 'Every month is closed'}
                 </div>
               </div>
               <Fold label="History as a table">
@@ -337,6 +355,12 @@ export default function NetWorth({ household, me, members, data, loading }) {
                   <thead>
                     <tr>
                       <th scope="col">Month</th>
+                      <th scope="col" className="ds-num">
+                        Assets
+                      </th>
+                      <th scope="col" className="ds-num">
+                        Liabilities
+                      </th>
                       <th scope="col" className="ds-num">
                         Net worth
                       </th>
@@ -351,6 +375,8 @@ export default function NetWorth({ household, me, members, data, loading }) {
                       return (
                         <tr key={`${p.label}-${i}`}>
                           <td>{p.isLive ? 'Today · live' : p.label}</td>
+                          <td className="ds-num nw-ink3">{money.fmtBalance(p.assets)}</td>
+                          <td className="ds-num nw-ink3">{money.fmtBalance(-p.liabilities)}</td>
                           <td className="ds-num">{money.fmtBalance(p.net)}</td>
                           <td className="ds-num">{before ? money.fmtSigned(p.net - before.net) : ''}</td>
                         </tr>
@@ -457,9 +483,14 @@ export default function NetWorth({ household, me, members, data, loading }) {
       </div>
 
       <div className="nw-ledger">
-        <Card title="Assets" right={<span className="nw-ink3">{`${groups.reduce((s, g) => s + g.rows.length, 0)} accounts`}</span>} flush>
+        <Card title="Assets" right={<span className="nw-ink3">{countText(groups.reduce((s, g) => s + g.rows.length, 0), 'account')}</span>} flush>
           {groups.length === 0 && held.length === 0 ? (
-            <EmptyState title="No accounts yet" body="Add an account to start tracking net worth." />
+            // Beside a listed card or loan, "No accounts yet" is not true.
+            debts.length > 0 ? (
+              <EmptyState title="No assets yet" body="Add a current or savings account, cash or a deposit to set against what is owed." />
+            ) : (
+              <EmptyState title="No accounts yet" body="Add an account to start tracking net worth." />
+            )
           ) : (
             <div className="ds-table-wrap" tabIndex={0} role="region" aria-label="Assets by account">
               <table className="ds-table nw-table">
@@ -514,7 +545,7 @@ export default function NetWorth({ household, me, members, data, loading }) {
         </Card>
 
         <div className="nw-stack">
-          <Card title="Liabilities" right={<span className="nw-ink3">{`${debts.length} account${debts.length === 1 ? '' : 's'}`}</span>} flush>
+          <Card title="Liabilities" right={<span className="nw-ink3">{countText(debts.length, 'account')}</span>} flush>
             {debts.length === 0 ? (
               <EmptyState title="Nothing owed" />
             ) : (
@@ -578,7 +609,11 @@ export default function NetWorth({ household, me, members, data, loading }) {
                   {closed.map((a) => (
                     <li key={a.id}>
                       <span className="nw-closed-main">
-                        <span className="nw-closed-name">{a.name}</span>
+                        {/* Opens the account as any row does: its details, its
+                            history and Reopen (SHR-387). */}
+                        <button type="button" className="nw-name nw-closed-name" onClick={() => openAccount(a.id)}>
+                          {a.name}
+                        </button>
                         <span className="nw-sub">{`${accountTypeLabel(a.type)} · stays in history`}</span>
                       </span>
                       <button type="button" className="ds-btn ds-btn-sm" disabled={busy} onClick={() => reopen(a)}>
@@ -613,7 +648,7 @@ export default function NetWorth({ household, me, members, data, loading }) {
 // A cycle of refunds uses none of it.
 export function LimitUsed({ used, name, money }) {
   const limit = used.currency === 'AED' ? money.fmt(used.limit) : `${used.currency} ${Number(used.limit).toLocaleString('en-AE')}`;
-  if (used.share === null) return <span className="nw-sub">{`${limit} limit · not comparable with AED spending`}</span>;
+  if (used.share === null) return <span className="nw-sub">{`${limit} limit · ${used.reason === 'unconfirmed' ? 'balance not confirmed' : 'not comparable with AED spending'}`}</span>;
   const share = Math.max(0, used.share);
   return (
     <div className="nw-util">
