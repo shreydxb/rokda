@@ -27,7 +27,11 @@ export function TrendLine({ points, compare = null, labels = null, height = 78, 
   if (known.length === 0) return <div ref={ref} className="ds-trend" />;
   const n = known.length;
   const values = known.map((p) => p.value);
-  const against = compare ? points.map((p, i) => (finite(p.value) ? compare[i] : null)).filter((v) => v !== null) : [];
+  // The comparison value for each point drawn, in step with `known`: a point
+  // left out takes its comparison with it, and a comparison that is missing
+  // or unreadable (a shorter list, a null) breaks its line there rather than
+  // shifting the rest a point left (SHR-387).
+  const against = compare ? points.flatMap((p, i) => (finite(p.value) ? [compare[i]] : [])) : [];
   const lo = Math.min(...values, ...against.filter(finite));
   const hi = Math.max(...values, ...against.filter(finite));
   const pad = 6;
@@ -35,13 +39,8 @@ export function TrendLine({ points, compare = null, labels = null, height = 78, 
   const y = (v) => height - pad - ((v - lo) / (hi - lo || 1)) * (height - pad * 2);
   const line = known.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
   const wash = `${line} L${x(n - 1).toFixed(1)},${height} L${x(0).toFixed(1)},${height} Z`;
-  const comparePath =
-    against.length > 1
-      ? against
-          .map((v, i) => (finite(v) ? `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(v).toFixed(1)}` : null))
-          .filter(Boolean)
-          .join(' ')
-      : null;
+  const compareSteps = against.map((v, i) => (finite(v) ? `${i === 0 || !finite(against[i - 1]) ? 'M' : 'L'}${x(i).toFixed(1)},${y(v).toFixed(1)}` : null)).filter(Boolean);
+  const comparePath = against.filter(finite).length > 1 ? compareSteps.join(' ') : null;
   const active = activeIndex !== null && known[activeIndex] ? activeIndex : null;
   return (
     <div

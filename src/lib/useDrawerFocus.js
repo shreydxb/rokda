@@ -47,7 +47,17 @@ export function useDrawerFocus() {
       }
     };
     drawer.addEventListener('keydown', onKey);
+    // A focused button the drawer takes away or turns off (Save, once the
+    // note was deleted elsewhere) dropped focus to the page, where Escape no
+    // longer reached the drawer until something in it was clicked (SHR-387).
+    // Focus lost that way comes back to the drawer itself.
+    const lost = new MutationObserver(() => {
+      const at = document.activeElement;
+      if (drawer.isConnected && (!at || at === document.body)) drawer.focus();
+    });
+    lost.observe(drawer, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled'] });
     return () => {
+      lost.disconnect();
       drawer.removeEventListener('keydown', onKey);
       for (const el of inert) el.removeAttribute('inert');
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus();

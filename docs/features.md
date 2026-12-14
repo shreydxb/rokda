@@ -594,26 +594,33 @@ went: Overview's Plan strip and To do say what it said.
     in no plan. A row: the owner, the name and its note, the target and its
     date, what is saved and its share, what it needs a month, its pace over
     about three months (amber below what is planned, or with nothing going
-    in), and one status chip whose tooltip is the sentence it rests on. Rows
-    follow priority, then date. Done folds at the foot; a done goal is out
-    of every plan and the bot, and can be reopened.
+    in), and one status chip that, pressed, gives the sentence it rests on. Rows
+    follow priority, then date. Done folds at the foot (a shared goal at
+    half in one person's view); a done goal is out of every plan and the
+    bot, and can be reopened.
   - **A goal** opens through its address (`/planning?goal={id}`, from any
     Planning tab, To do's Open goal or Plan's timeline) in the kit's drawer:
     Details (the target, spent on its date or kept, name, date, what is
     planned a month, owner, note, priority and funding source),
     Contributions and Linked accounts as tabs, and Delete, Mark done or
-    Reopen, Cancel and Save. A goal has one source of saved: its linked
-    accounts and holdings, or, with none, what is logged to it.
+    Reopen, Cancel and Save. Back asks before unsaved changes go. A goal
+    deleted elsewhere while open stays with its draft and says so, with
+    only Close; an address naming no goal opens nothing and is cleared. A
+    goal has one source of saved: its linked accounts and holdings, or, with
+    none, what is logged to it.
   - **Debts**: how many, Avalanche or Snowball from two debts up (saved for
     the household), then Owed, when they clear (at the minimums, or with the
     extra) and the interest still to pay. A table gives each debt's owner,
-    name and note, a Not in net worth chip with Link account when no valued
-    account carries it, what is owed (or In credit), the rate, the minimum,
+    name and note, a Not in net worth chip that says why when pressed (no
+    account, a closed one, or one with no value in dirhams) beside Link
+    account, Change account or Value its account, what is owed (or In credit), the rate, the minimum,
     when it clears at its minimum and how far it is paid down. A rate or
     minimum of 0 is named for checking. **Extra a month** is typed in
     place: it says at once when the debts clear and what it saves in
-    interest against the minimums, and Make this the plan saves it (Not
-    saved and Reset until then). In one person's view it is read only: the
+    interest against the minimums (no saving is named under 1), and Make
+    this the plan saves it (Not saved and Reset until then); a figure the
+    browser can't read is refused, and one typed while a save is in flight
+    is kept. In one person's view it shows the saved figure, read only: the
     extra is the household's.
   - **A debt** opens through its address (`/planning?debt={id}`) in the
     kit's drawer: the balance, the account that carries it (or Create a
@@ -631,7 +638,7 @@ went: Overview's Plan strip and To do say what it said.
   bullets and `**bold**`, and is written in the kit's drawer (+ Note, or
   Edit on the note). A note can be checked once a year (insurance, wills,
   nominations): it says when it was last checked, "Checked today" records it
-  while it is due, and Overview's Needs attention asks for it a year later,
+  while it is due (Edit waits until it has saved), and Overview's Needs attention asks for it a year later,
   or at once until it first is; its Open note opens that note.
 
 ## Settings (`/settings`)

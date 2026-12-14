@@ -55,6 +55,25 @@ describe('TrendLine', () => {
     expect(Math.min(...ys(d))).toBeGreaterThanOrEqual(0);
     expect(Math.min(...ys(d))).toBeLessThan(Math.min(...ys(container.querySelector('.ds-trend-line').getAttribute('d'))));
   });
+
+  // SHR-387: a missing comparison value broke nothing visible only because
+  // no caller passed one; it shifted the rest of the line a point left.
+  it('breaks the comparison line at a missing value, keeping each value over its own point', () => {
+    const four = [...points, { key: 'd', label: 'Apr', value: 400 }];
+    const { container } = render(<TrendLine points={four} compare={[100, null, 300, 400]} ariaLabel="With a gap" />);
+    const d = container.querySelector('.ds-trend-compare').getAttribute('d');
+    expect(d).not.toMatch(/NaN|undefined/);
+    // Two pieces: the first point alone, then the third and fourth.
+    expect(d.match(/M/g)).toHaveLength(2);
+    const xs = (path) => path.match(/[ML](-?[\d.]+),/g).map((s) => Number(s.slice(1, -1)));
+    const line = xs(container.querySelector('.ds-trend-line').getAttribute('d'));
+    expect(xs(d)).toEqual([line[0], line[2], line[3]]);
+  });
+
+  it('draws no comparison from a shorter list beyond its end', () => {
+    const { container } = render(<TrendLine points={points} compare={[100]} ariaLabel="Too short" />);
+    expect(container.querySelector('.ds-trend-compare')).toBeNull();
+  });
 });
 
 describe('PlanBars', () => {

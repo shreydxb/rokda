@@ -64,4 +64,17 @@ describe('useCloseGuard', () => {
     escape();
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  // SHR-387: a second click outside discarded the changes.
+  it('only asks on a click outside, however many there are, and closes on one with nothing changed', () => {
+    const onClose = vi.fn();
+    const { result, rerender } = renderHook(({ dirty }) => useCloseGuard({ dirty, onClose }), { initialProps: { dirty: true } });
+    act(() => result.current.requestClose({ outside: true }));
+    act(() => result.current.requestClose({ outside: true }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(result.current.confirmingClose).toBe(true);
+    rerender({ dirty: false });
+    act(() => result.current.requestClose({ outside: true }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

@@ -452,3 +452,13 @@ describe('Plan: changing the plan', () => {
     expect(calls.updates).toEqual([{ table: 'categories', patch: { stops_after_work: true }, column: 'id', value: 'rent' }]);
   });
 });
+
+// Planning's leftovers from the revamp (SHR-387): each band is named by its
+// heading once, not again by the card under it.
+describe('Plan: the bands', () => {
+  it('names each band by its heading alone', () => {
+    renderPlan();
+    expect([...document.querySelectorAll('.pl-band-h')].map((h) => h.textContent)).toEqual(['When can we stop?', 'What would it take?', 'What could go wrong?']);
+    expect(screen.queryAllByRole('region', { name: /^(When can we stop\?|What would it take\?)$/ })).toEqual([]);
+  });
+});

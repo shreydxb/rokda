@@ -3,7 +3,7 @@ import { screen, fireEvent, waitFor, within } from '@testing-library/dom';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { renderScreen } from '../../test/renderScreen';
 import { minimumOnlyPayoff, payoffMonthLabel } from '../../lib/debt';
-import { renderHook } from '@testing-library/react';
+import { renderHook, act } from '@testing-library/react';
 import { ScopeProvider } from '../../lib/ScopeContext';
 import GoalsDebts from './GoalsDebts';
 import { usePlanFigures } from './usePlanFigures';
@@ -71,6 +71,11 @@ const where = () => screen.getByTestId('where').textContent;
 const goalRow = (name) => [...document.querySelectorAll('.gd-goals tbody tr')].find((r) => r.querySelector('.gd-name')?.textContent === name);
 const cells = (tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent);
 const card = (title) => screen.getByRole('region', { name: title });
+// A status chip says why when pressed (SHR-387): its pop-over's words.
+const why = (row, label) => {
+  fireEvent.click(within(row).getByRole('button', { name: new RegExp(`: ${label}, why$`) }));
+  return row.querySelector('.gd-why').textContent;
+};
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -116,7 +121,7 @@ describe('Goals & debts: goals due within 3 years, from cash', () => {
     const row = goalRow('Emergency fund');
     expect(cells(row)).toEqual(expect.arrayContaining(['100,000by Dec 2027', '25,000', '5,000', 'Saving']));
     expect(row.textContent).toContain('25%');
-    expect(within(row).getByText('Saving').getAttribute('title')).toBe('Due within 3 years, so paid from cash: 5,000 a month to Dec 2027.');
+    expect(why(row, 'Saving')).toBe('Due within 3 years, so paid from cash: 5,000 a month to Dec 2027.');
   });
 
   it('leaves a linked holding out: a goal due soon can\'t wait for a market', () => {
@@ -147,9 +152,8 @@ describe('Goals & debts: goals due within 3 years, from cash', () => {
     expect(within(goalRow('Emergency fund')).getByText('Planned')).toBeTruthy();
     document.body.innerHTML = '';
     renderScreenAt({ goals: [{ ...GOAL, planned_monthly: 3000 }] });
-    const chip = within(goalRow('Emergency fund')).getByText('Plan short');
     // 75,000 at 3,000 a month: 25 months from Sep 2026.
-    expect(chip.getAttribute('title')).toMatch(/At the 3,000 you plan, it is covered by Oct 2028\.$/);
+    expect(why(goalRow('Emergency fund'), 'Plan short')).toMatch(/At the 3,000 you plan, it is covered by Oct 2028\.$/);
   });
 
   it('orders a group by priority, then by date', () => {
@@ -198,7 +202,7 @@ describe('Goals & debts: pace', () => {
 describe('Goals & debts: later and undated goals', () => {
   it('takes a later goal\'s state from the plan\'s timeline', () => {
     renderScreenAt({ ...LIFE, goals: [CAR, VILLA] }, { transactions: history() });
-    expect(within(goalRow('Car')).getByText('Paid in 2040').getAttribute('title')).toBe('The plan pays it from your savings and investments in 2040.');
+    expect(why(goalRow('Car'), 'Paid in 2040')).toBe('The plan pays it from your savings and investments in 2040.');
     expect(within(goalRow('Villa')).getByText('Short in 2044')).toBeTruthy();
   });
 
@@ -213,7 +217,7 @@ describe('Goals & debts: later and undated goals', () => {
   it('puts a goal with no date in its own card, in no plan', () => {
     renderScreenAt({ goals: [GOAL, HOUSE] });
     expect(within(card('No date')).getByText('House')).toBeTruthy();
-    expect(within(goalRow('House')).getByText('No date').getAttribute('title')).toBe('Not in any plan: set a date to plan for it.');
+    expect(why(goalRow('House'), 'No date')).toBe('Not in any plan: set a date to plan for it.');
   });
 
   it('no longer has the priority what-if', () => {
@@ -229,6 +233,13 @@ describe('Goals & debts: done goals, and none', () => {
     expect(within(fold).getByText('House')).toBeTruthy();
     expect(within(fold).getByText('Done Sep 2026')).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'No date' })).toBeNull();
+  });
+
+  it('counts a shared done goal at half in one person\'s view, as the tables above do', () => {
+    localStorage.setItem('rokda.scope', 'me');
+    renderScreenAt({ goals: [GOAL, { ...HOUSE, done_at: '2026-09-01T08:00:00Z' }] });
+    const fold = [...document.querySelectorAll('details')].find((d) => d.querySelector('summary').textContent === 'Done (1)');
+    expect(cells(within(fold).getByText('House').closest('tr'))).toContain('450,000');
   });
 
   it('says every goal is done rather than that there are none', () => {
@@ -281,6 +292,23 @@ describe('Goals & debts: the debts', () => {
     expect(within(row).getByText('Not in net worth')).toBeTruthy();
     fireEvent.click(within(row).getByRole('button', { name: 'Link account' }));
     expect(where()).toBe('/planning?tab=goals&debt=d1');
+  });
+
+  it('says why from its chip, and sends a closed account to the debt to change it', () => {
+    renderDebts([debt()], { accounts: [{ ...LOAN, archived_at: '2026-08-01T00:00:00Z' }] });
+    const row = debtRow('Car loan');
+    expect(why(row, 'not in net worth')).toBe('Its account is closed, so net worth leaves it out.');
+    expect(within(row).queryByRole('button', { name: 'Link account' })).toBeNull();
+    fireEvent.click(within(row).getByRole('button', { name: 'Change account' }));
+    expect(where()).toBe('/planning?tab=goals&debt=d1');
+  });
+
+  it('sends an account with no value in dirhams to that account, to value it', () => {
+    renderDebts([debt()], { accounts: [{ ...LOAN, currency: 'USD', balance_aed: null }] });
+    const row = debtRow('Car loan');
+    expect(why(row, 'not in net worth')).toBe('Its account has no value in dirhams, so net worth leaves it out.');
+    fireEvent.click(within(row).getByRole('link', { name: 'Value its account' }));
+    expect(where()).toMatch(/^\/wealth.*loan/);
   });
 
   it('gives when the debts clear at the minimums and the interest still to pay', () => {
@@ -360,6 +388,40 @@ describe('Goals & debts: Extra a month', () => {
     expect(extra().value).toBe('2000');
   });
 
+  it('refuses what the browser can\'t read as a number, rather than taking it as nothing', () => {
+    renderDebts([debt()], { assumptions: { debt_extra_payment: 2000 } });
+    // A browser leaves a number field's value empty for "2e" and says so in validity.
+    Object.defineProperty(extra(), 'validity', { configurable: true, get: () => ({ badInput: true }) });
+    fireEvent.input(extra(), { target: { value: '' } });
+    expect(screen.getByText('An extra payment of 0 or more.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Make this the plan' })).toBeNull();
+  });
+
+  it('keeps a figure typed while the last one was saving', async () => {
+    let finish;
+    const reload = vi.fn(() => new Promise((resolve) => (finish = resolve)));
+    renderDebts([debt()], { reload });
+    fireEvent.change(extra(), { target: { value: '2000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Make this the plan' }));
+    await waitFor(() => expect(reload).toHaveBeenCalled());
+    fireEvent.change(extra(), { target: { value: '3000' } });
+    await act(async () => finish());
+    expect(extra().value).toBe('3000');
+  });
+
+  it('says an extra changes nothing when nothing is owed', () => {
+    const cardAccount = { id: 'card', name: 'Bank card', type: 'credit_card', currency: 'AED', balance: -1500, balance_aed: -1500, is_shared: true, archived_at: null };
+    renderDebts([debt({ name: 'Bank card', account_id: 'card' })], { accounts: [cardAccount] });
+    fireEvent.change(extra(), { target: { value: '500' } });
+    expect(screen.getByText('Nothing is owed, so an extra payment changes nothing.')).toBeTruthy();
+  });
+
+  it('gives no saving when the extra saves less than 1 in interest', () => {
+    renderDebts([debt({ apr_pct: 0, account_id: null, balance: 1000, minimum_payment: 500 })]);
+    fireEvent.change(extra(), { target: { value: '100' } });
+    expect(document.querySelector('.gd-extra').textContent).not.toMatch(/saves/);
+  });
+
   it('refuses an amount below nothing', () => {
     renderDebts([debt()]);
     fireEvent.change(extra(), { target: { value: '-5' } });
@@ -371,6 +433,7 @@ describe('Goals & debts: Extra a month', () => {
     localStorage.setItem('rokda.scope', 'me');
     renderDebts([debt()], { assumptions: { debt_extra_payment: 2000 } });
     expect(extra().disabled).toBe(true);
+    expect(extra().value).toBe('2000');
     expect(screen.getByText(/The extra payment is the household’s/)).toBeTruthy();
   });
 

@@ -230,3 +230,17 @@
 .gd-done .gd-table td:nth-child(2) {
   width: 110px;
 }
+
+/* A chip that says why when pressed (SHR-387): its panel reads as a short
+   note. In a debt's first column it opens to the right, inside the card. */
+.gd-why {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink2);
+}
+.gd-flags .ds-popover-panel {
+  left: 0;
+  right: auto;
+}
+

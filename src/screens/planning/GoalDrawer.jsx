@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { neverLoaded } from '../../lib/loadState';
 import GoalEditor from './GoalEditor';
 
 // A goal opened through the address, `?goal={id}` (the revamp, phase 6b;
@@ -19,6 +20,16 @@ export default function GoalDrawer({ household, members = NONE, accounts = NONE,
   const id = params.get('goal');
   const goals = data?.goals ?? NONE;
   const current = id && id !== 'new' ? (goals.find((g) => g.id === id) ?? null) : null;
+  // The goal this address opened. Deleted elsewhere while open, it stays
+  // drawn with what was typed and says so, as a holding does (SHR-387).
+  const [opened, setOpened] = useState(null);
+  if (current && opened?.id !== current.id) setOpened(current);
+  else if (!current && opened && opened.id !== id) setOpened(null);
+  const gone = !!id && id !== 'new' && !current && opened?.id === id;
+  // A goal the household doesn't have, and that wasn't open here, opens
+  // nothing, so it doesn't stay in the address either. Only once the goals
+  // were read.
+  const unknown = !!id && id !== 'new' && !current && !gone && neverLoaded(data, ['goals']).length === 0;
   // The goal this drawer is closing on. A save or a delete closes at once
   // and only then has the page read its data again, so Save and Delete
   // aren't live for that second (as the holding drawer does, the fresh
@@ -36,8 +47,21 @@ export default function GoalDrawer({ household, members = NONE, accounts = NONE,
     if (id && shown.current !== id) closing.current = null;
     shown.current = id;
   }, [id]);
+  useEffect(() => {
+    if (!unknown) return;
+    setParams(
+      (prev) => {
+        const p = new URLSearchParams(prev);
+        p.delete('goal');
+        p.delete('view');
+        return p;
+      },
+      { replace: true },
+    );
+  }, [unknown, setParams]);
   if (!id || closedFor === id) return null;
-  if (id !== 'new' && !current) return null;
+  if (id !== 'new' && !current && !gone) return null;
+  const goal = current ?? (gone ? opened : null);
 
   const view = params.get('view');
   const tab = VIEWS.includes(view) ? view : 'details';
@@ -76,9 +100,10 @@ export default function GoalDrawer({ household, members = NONE, accounts = NONE,
   return (
     <GoalEditor
       key={id}
-      goal={current}
-      contributions={current ? (data.goalContributions ?? NONE).filter((c) => c.goal_id === current.id) : NONE}
-      allocations={current ? (data.goalAllocations ?? NONE).filter((a) => a.goal_id === current.id) : NONE}
+      goal={goal}
+      gone={gone}
+      contributions={goal ? (data.goalContributions ?? NONE).filter((c) => c.goal_id === goal.id) : NONE}
+      allocations={goal ? (data.goalAllocations ?? NONE).filter((a) => a.goal_id === goal.id) : NONE}
       accounts={accounts}
       holdings={holdings}
       householdId={household?.id}

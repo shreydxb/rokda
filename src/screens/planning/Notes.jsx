@@ -34,6 +34,9 @@ export default function Notes({ household, me, members = [], data, sources, onRe
   // Until the read after a save lands, a note on screen is the version from
   // before it: opened again then, it would show the old text.
   const [reloading, setReloading] = useState(false);
+  // A Checked today in flight. Edit waits for it: its read used to close the
+  // drawer opened meanwhile (SHR-387).
+  const [checking, setChecking] = useState(false);
 
   if (loading) return <div className="ov-skel" aria-busy="true" />;
   const missing = neverLoaded(sources, NOTES_INPUTS);
@@ -58,7 +61,7 @@ export default function Notes({ household, me, members = [], data, sources, onRe
       },
       { replace: true },
     );
-  const busy = editing !== null || reloading;
+  const busy = editing !== null || reloading || checking;
   const nameOf = (id) => members.find((m) => m.id === id)?.display_name;
   const nextPosition = notes.reduce((max, n) => Math.max(max, n.position ?? 0), 0) + 1;
   // After a save or a check, the note acted on stays on screen: checking a
@@ -130,7 +133,7 @@ export default function Notes({ household, me, members = [], data, sources, onRe
               <div className="nt-note-body">
                 {/* Keyed by the note, so a failed "Checked today" is not left
                     showing on the next one picked (the review of the whole revamp). */}
-                {chosen.check_yearly && <YearlyCheck key={chosen.id} note={chosen} me={me} disabled={busy} onChecked={() => done(chosen.id)} />}
+                {chosen.check_yearly && <YearlyCheck key={chosen.id} note={chosen} me={me} disabled={busy} onSaving={setChecking} onChecked={() => done(chosen.id)} />}
                 <NoteBody body={chosen.body} />
                 <div className="ds-muted nt-meta">
                   {`Updated ${updatedOn(chosen.updated_at)}`}
@@ -200,21 +203,26 @@ function NoteBody({ body }) {
 // A note checked once a year (Planning audit, 4.18): where it stands, and
 // while it is due, Checked today, which Overview's reminder waits on. The
 // next one is a year from whenever it was done.
-function YearlyCheck({ note, me, disabled, onChecked }) {
+function YearlyCheck({ note, me, disabled, onSaving, onChecked }) {
   const status = yearlyCheckStatus(note);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   async function check() {
     setSaving(true);
+    onSaving?.(true);
     setError('');
-    const { error: saveError } = await supabase.from('household_notes').update({ checked_on: householdToday(), updated_by: me?.id ?? null }).eq('id', note.id);
-    setSaving(false);
-    if (saveError) {
-      setError(saveError.message);
-      return;
+    try {
+      const { error: saveError } = await supabase.from('household_notes').update({ checked_on: householdToday(), updated_by: me?.id ?? null }).eq('id', note.id);
+      setSaving(false);
+      if (saveError) {
+        setError(saveError.message);
+        return;
+      }
+      await onChecked();
+    } finally {
+      onSaving?.(false);
     }
-    await onChecked();
   }
 
   return (

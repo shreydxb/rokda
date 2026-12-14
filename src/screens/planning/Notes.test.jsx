@@ -15,7 +15,8 @@ import Notes from './Notes';
 
 // `stored` is the note's updated_at in the database: an update filtered on an
 // older one matches no row, as PostgREST's would after a partner's save.
-const calls = vi.hoisted(() => ({ inserts: [], updates: [], deletes: [], stored: null }));
+// `check`, when set, answers Checked today's update instead (to fail it, or hold it).
+const calls = vi.hoisted(() => ({ inserts: [], updates: [], deletes: [], stored: null, check: null }));
 vi.mock('../../lib/supabaseClient', () => ({
   supabase: {
     from: (table) => ({
@@ -40,7 +41,8 @@ vi.mock('../../lib/supabaseClient', () => ({
           // An update awaited without reading back, as Checked today does.
           then: (resolve) => {
             calls.updates.push({ table, row, id: filters.id, updatedAt: filters.updated_at });
-            resolve({ error: null });
+            if (calls.check) calls.check(resolve);
+            else resolve({ error: null });
           },
         };
         return chain;
@@ -60,6 +62,7 @@ beforeEach(() => {
   calls.updates.length = 0;
   calls.deletes.length = 0;
   calls.stored = null;
+  calls.check = null;
 });
 
 const MEMBERS = [{ id: 'm1', display_name: 'Alex' }];
@@ -380,5 +383,62 @@ describe('Notes: the open note deleted elsewhere', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('button', { name: 'Edit' }).disabled).toBe(false);
     expect(screen.getByRole('button', { name: '+ Note' }).disabled).toBe(false);
+  });
+});
+
+// Planning's leftovers from the revamp (SHR-387).
+describe('Notes: the findings left for later', () => {
+  const YEARLY = { ...NOTE, check_yearly: true, checked_on: null };
+
+  it('drops a failed Checked today message when another note is chosen', async () => {
+    calls.check = (resolve) => resolve({ error: { message: 'permission denied' } });
+    renderNotes([YEARLY, { ...OTHER, check_yearly: true, checked_on: null }]);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Checked today' })));
+    expect(within(shown()).getByRole('alert').textContent).toBe('permission denied');
+    fireEvent.click(screen.getAllByRole('button', { name: /What is still open/ })[0]);
+    expect(within(shown()).queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps Edit shut while Checked today is saving, so its read can\'t close the drawer', async () => {
+    let finish;
+    calls.check = (resolve) => (finish = () => resolve({ error: null }));
+    const { reload } = renderNotes([YEARLY]);
+    fireEvent.click(screen.getByRole('button', { name: 'Checked today' }));
+    expect(screen.getByRole('button', { name: 'Edit' }).disabled).toBe(true);
+    await waitFor(() => expect(finish).toBeTypeOf('function'));
+    await act(async () => finish());
+    await waitFor(() => expect(reload).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit' }).disabled).toBe(false));
+  });
+
+  it('only asks, however many times the page outside the drawer is clicked', () => {
+    renderNotes();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(within(drawer()).getByLabelText('Note'), { target: { value: 'My long draft' } });
+    const scrim = document.querySelector('.ds-scrim');
+    fireEvent.mouseDown(scrim);
+    fireEvent.mouseDown(scrim);
+    expect(within(drawer()).getByLabelText('Note').value).toBe('My long draft');
+    expect(within(drawer()).getByRole('button', { name: 'Discard' })).toBeTruthy();
+  });
+
+  it('gives focus back to the drawer when Save goes, the note deleted elsewhere, so Escape still answers', async () => {
+    const props = { household: { id: 'h' }, me: { id: 'm1' }, members: MEMBERS, onRetry: vi.fn(), loading: false };
+    const page = (notes) => (
+      <MemoryRouter>
+        <ScopeProvider>
+          <CurrencyProvider>
+            <Notes {...props} data={{ notes, reload: vi.fn() }} />
+          </CurrencyProvider>
+        </ScopeProvider>
+      </MemoryRouter>
+    );
+    const { rerender } = plainRender(page([NOTE, OTHER]));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    within(drawer()).getByRole('button', { name: 'Save' }).focus();
+    await act(async () => rerender(page([OTHER])));
+    await waitFor(() => expect(document.activeElement).toBe(drawer()));
+    fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

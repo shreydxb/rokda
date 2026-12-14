@@ -5553,3 +5553,42 @@ elsewhere. These were choices:
 
 Left for later: the one-off question on a phone, as the app is built
 desktop first.
+
+## Planning's leftovers from the revamp
+
+The fresh reviews of Planning (the revamp, phases 6a to 6c) left small
+findings for later (SHR-387). Some were plain fixes: Plan's bands named
+twice to a screen reader (by the heading and again by the card), the
+comparison line drawn across a missing value, Plan's figures carrying the
+retired summary's extras, a done shared goal at full size in one person's
+view, "saves 0" in interest, and Edit opening while Checked today was still
+saving (its read then closed the drawer). Plan's Cash reserve tile and its
+timeline goals already opened the right place (#195), and a failed Checked
+today was already dropped with the note (#204). These were choices:
+
+- **Extra a month refuses what it can't read.** A number field reads "2e"
+  as empty, so it was taken as no extra at all; the browser's own flag now
+  marks it, as an amount below nothing is. A figure typed while the last
+  was saving is kept, and one person's view shows the saved figure, never
+  one typed in Both.
+- **"Not in net worth" says why and leads to the fix.** Link account was
+  offered for an account that was closed or had no value in dirhams, where
+  it changed nothing. The chip gives the reason when pressed, and the way
+  in is Link account (no account), Change account (a closed one) or Value
+  its account (opens that account).
+- **Status chips say why on a press**, not in a tooltip, which never shows
+  to a keyboard or a touch.
+- **A goal's drawer behaves like a holding's.** Deleted elsewhere it stays
+  with its draft and says so, with only Close; an address naming no goal
+  is cleared; Back asks before unsaved changes go.
+- **A click outside a drawer only asks.** The second click outside a
+  drawer with unsaved changes discarded them, with nothing to say it
+  would. That was the kit's, so every drawer changes: outside clicks ask,
+  and only Discard, the close button or Escape pressed again close it.
+- **A drawer takes focus back when its focused button goes.** With a note
+  deleted elsewhere, Save went and focus fell to the page, where Escape no
+  longer reached the drawer. Every kit drawer now takes focus itself when
+  that happens.
+
+Left for later: the chosen note sitting below the fold on a phone, as the
+app is built desktop first.

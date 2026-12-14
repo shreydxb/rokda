@@ -19,8 +19,12 @@ import { useEffect, useState } from 'react';
 export function useCloseGuard({ dirty, onClose, onEscape, listen = true }) {
   const [confirmingClose, setConfirmingClose] = useState(false);
 
-  function requestClose() {
-    if (dirty && !confirmingClose) {
+  // A click outside the drawer only ever asks: a second one used to discard
+  // the changes, though nothing said a click there would (SHR-387). The kit
+  // Drawer calls this with `{ outside: true }`; the close button and Escape
+  // still close on their second press, the prompt being in view.
+  function requestClose(how) {
+    if (dirty && (!confirmingClose || how?.outside === true)) {
       setConfirmingClose(true);
       return;
     }
