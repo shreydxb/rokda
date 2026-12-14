@@ -87,7 +87,7 @@ export default function AccountEditor({ account, defaultType, householdId, membe
   // Back asks before it takes unsaved work away, as Cancel and Escape do;
   // every way out on purpose takes the guard away first (lib/useBackGuard.js).
   const { release } = useBackGuard({ dirty, onBack: () => requestClose() });
-  const leaveNow = () => release().then(onClose);
+  const leaveNow = () => release(onClose);
   // A tab the details are being left for, waiting on "Discard changes?".
   const [leaveTo, setLeaveTo] = useState(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -204,8 +204,7 @@ export default function AccountEditor({ account, defaultType, householdId, membe
       setError("This account wasn't saved: it may have been deleted elsewhere. Close it and refresh.");
       return;
     }
-    await release();
-    await onSaved();
+    await release(onSaved);
   }
 
   // Closing keeps the ledger; deleting is only offered for an account that was
@@ -249,8 +248,7 @@ export default function AccountEditor({ account, defaultType, householdId, membe
       setError(mutationError.message);
       return;
     }
-    await release();
-    await onSaved();
+    await release(onSaved);
   }
 
   async function handleReopen() {
@@ -265,8 +263,7 @@ export default function AccountEditor({ account, defaultType, householdId, membe
       setError(mutationError.message);
       return;
     }
-    await release();
-    await onSaved();
+    await release(onSaved);
   }
 
   return (
@@ -285,7 +282,7 @@ export default function AccountEditor({ account, defaultType, householdId, membe
         <div className="te-actions" style={{ borderTop: 'none', paddingTop: 0, marginTop: 0, width: '100%' }}>
           {leaveTo ? (
             <div className="te-actions-right">
-              <DiscardPrompt onDiscard={() => release().then(() => onTab(leaveTo))} onKeepEditing={() => setLeaveTo(null)} />
+              <DiscardPrompt onDiscard={() => release(() => onTab(leaveTo))} onKeepEditing={() => setLeaveTo(null)} />
             </div>
           ) : (
             <>

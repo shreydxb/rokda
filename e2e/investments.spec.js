@@ -49,3 +49,21 @@ for (const width of [1100, 1280]) {
     }
   });
 }
+
+// SHR-387: between 1,100 and 1,240 px the table took about 950 px of a card
+// that had 780 to 900, and Today scrolled out of sight. Long names, dollar
+// prices in six figures and a sector chip are what make it widest.
+for (const width of [1100, 1190]) {
+  test(`at ${width}px, all nine columns of the holdings table fit without scrolling`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const wide = HOLDINGS.map((h, i) => ({ ...h, name: `Holding with a long name ${i + 1}`, currency: 'USD', quantity: 1234.5678, day_change_pct: -12.4 }));
+    await stubSupabase(page, { tables: { holdings: wide } });
+    await page.goto('/wealth?tab=investments', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.inv-row').first()).toBeVisible();
+    const wrap = await page.locator('.inv-table').evaluate((t) => {
+      const w = t.closest('.ds-table-wrap');
+      return { scroll: w.scrollWidth, client: w.clientWidth };
+    });
+    expect(wrap.scroll, 'the table scrolls sideways').toBeLessThanOrEqual(wrap.client + 1);
+  });
+}

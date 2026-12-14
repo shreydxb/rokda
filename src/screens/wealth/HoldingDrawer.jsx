@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { neverLoaded } from '../../lib/loadState';
 import HoldingEditor from './HoldingEditor';
@@ -38,6 +38,22 @@ export default function HoldingDrawer({ household, members = [], data }) {
   // twice and went back past the page (the fresh review of 5b). Nothing is
   // drawn while the address catches up.
   const [closedFor, setClosedFor] = useState(null);
+  // A holding the household doesn't have (and wasn't open here when it went)
+  // opens nothing, so it doesn't stay in the address either. Only once the
+  // holdings were read (SHR-387).
+  const unknown = !!id && id !== 'new' && !current && opened?.id !== id && neverLoaded(data, ['holdings']).length === 0;
+  useEffect(() => {
+    if (!unknown) return;
+    setParams(
+      (prev) => {
+        const p = new URLSearchParams(prev);
+        p.delete('holding');
+        p.delete('view');
+        return p;
+      },
+      { replace: true },
+    );
+  }, [unknown, setParams]);
   if (closedFor && closedFor !== id) setClosedFor(null);
   if (!id || closedFor === id) return null;
   const gone = id !== 'new' && !current && opened?.id === id;
@@ -98,6 +114,9 @@ export default function HoldingDrawer({ household, members = [], data }) {
       accounts={data.accounts ?? NONE}
       tab={tab}
       onTab={setTab}
+      // Drawn afresh after a trade or dividend saved: the keyboard goes back
+      // to the tab it was on, not the drawer as a whole (SHR-387).
+      focusTab={generation > 0}
       onClose={close}
       onSaved={async () => {
         close();

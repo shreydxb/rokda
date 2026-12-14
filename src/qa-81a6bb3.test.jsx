@@ -55,6 +55,9 @@ it('a failed initial insert can be retried when nothing was committed', async ()
 
   await act(async () => {
     fireEvent.submit(document.querySelector('form'));
+    // The entry that guards Back goes before onSaved, in a task of its own
+    // (lib/useBackGuard.js).
+    await new Promise((resolve) => setTimeout(resolve, 30));
   });
 
   expect(db.holdings.size).toBe(1);

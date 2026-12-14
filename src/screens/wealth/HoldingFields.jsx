@@ -54,6 +54,14 @@ export default function HoldingFields({
             : 'Auto-computed daily from units × live price × FX, so this field is not editable here.'
           : 'Value is entered in AED directly — no live FX conversion.'}
       </div>
+      {/* Beside the value it leaves old, where To do's Update price lands,
+          rather than at the foot of the form (SHR-387). */}
+      {holding?.price_fetch_error && (
+        <div className="ov-warn" role="status" style={{ fontSize: 11.5, marginTop: -6 }}>
+          Last refresh failed: {holding.price_fetch_error}
+          {holding.price_fetch_fail_count > 1 ? ` (${holding.price_fetch_fail_count} attempts since)` : ''}
+        </div>
+      )}
 
       <div className="te-fieldgrid">
         <div className="te-fieldcell">
@@ -249,12 +257,6 @@ export default function HoldingFields({
             />
           </div>
         </div>
-        {holding?.price_fetch_error && (
-          <div className="ov-warn" style={{ fontSize: 11.5, marginTop: 8 }}>
-            Last refresh failed: {holding.price_fetch_error}
-            {holding.price_fetch_fail_count > 1 ? ` (${holding.price_fetch_fail_count} attempts since)` : ''}
-          </div>
-        )}
       </div>
 
       <div>

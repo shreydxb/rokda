@@ -5483,3 +5483,43 @@ whole revamp. These were choices:
   as before.
 - **The account drawer says when the balance was last confirmed**, on a
   card's Details too, where only the ledger's chips hinted at it.
+
+## Investments' leftovers from the revamp
+
+The fresh review of Investments and the holding drawer (the revamp, phase
+5b) left small findings for later (SHR-387). Most were plain fixes: "1
+have" for one holding, a Sold row's profit with no currency, the
+concentration's name cut short, a stale-price chip that said only "{n}
+stale", an old valuation's date with no year, a price-feed failure shown at
+the foot of the form below where To do's Update price lands, Confirm delete
+still armed after a look at another tab, a failed save's error on every tab,
+and the keyboard left on the drawer rather than its tab after a trade saved.
+These were choices:
+
+- **"{n} untagged" counts what the table's chips count.** It counted only
+  holdings with a value, so a new holding not yet priced had a chip in the
+  table and no place in the count.
+- **Allocation leaves out a holding with no confirmed valuation**, as the
+  Value figure and the concentration do. A feed price with no quote time
+  stores a value but no valuation date, and the bar added it to a total the
+  figure beside it didn't. The bot's copy of the function changes with it.
+- **Exchange rates that fail on their own say so.** A refresh whose prices
+  came in but whose rates didn't was reported as done; it now warns that
+  rupee and dollar holdings are valued at the last rates.
+- **Try again waits for the refresh it started.** Pressed twice, it started
+  two.
+- **All nine columns fit from 1,100 px.** The table needed about 950 px of a
+  card that had 780 to 900, and Today scrolled out of sight. Below 1,240 px
+  the columns sit closer, a price's currency goes under its figure and a
+  holding's chips under its name; no column was dropped.
+- **The chart names its days**, three dates and Today, as Net worth's chart
+  names its months.
+- **Back asks before it takes unsaved work away in the holding drawer**, with
+  the guard Net worth's account drawer has (`lib/useBackGuard.js`). Choosing
+  another tab takes the guard away before the address changes, and puts it
+  back once there, so the tab's own address doesn't strand it.
+- **A holding the household doesn't have leaves the address**, once the
+  holdings were read, as an unknown account does. One that was open when it
+  was deleted elsewhere stays, so its draft can be copied.
+
+Left for later: the page on a phone, as the app is built desktop first.

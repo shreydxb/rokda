@@ -43,6 +43,8 @@ import './Investments.css';
 const NONE = [];
 const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const dayLabel = (d, year = true) => `${d.getDate()} ${SHORT[d.getMonth()]}${year ? ` ${d.getFullYear()}` : ''}`;
+// A day this year without its year, an older one with it (SHR-387).
+const dayLabelFrom = (d, now) => dayLabel(d, d.getFullYear() !== now.getFullYear());
 const stampLabel = (d) => `${dayLabel(d, false)}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 const signedPct = (f, decimals = 1) => (Number.isFinite(f) ? `${f >= 0 ? '+' : '−'}${formatPct(Math.abs(f), { decimals })}` : '');
 const tone = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : undefined);
@@ -51,6 +53,18 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 // out, not only when prices do.
 const MONEY_MOVED = 'The change includes money added or withdrawn, not investment return alone.';
 const names = (list) => (list.length === 1 ? list[0] : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`);
+// The chart's day labels: the first day drawn, two between, and Today, as
+// Net worth names its months (SHR-387).
+function chartLabels(points) {
+  const n = points.length;
+  const labels = {};
+  if (n < 2) return labels;
+  for (const i of [0, Math.round((n - 1) / 3), Math.round((2 * (n - 1)) / 3)]) {
+    if (i < n - 1 && !points[i].isLive) labels[i] = dayLabel(points[i].date, false);
+  }
+  labels[n - 1] = 'Today';
+  return labels;
+}
 
 export default function Investments({ household, members = [], me, data, loading, reloadHousehold }) {
   const { scope } = useScope();
@@ -71,6 +85,9 @@ export default function Investments({ household, members = [], me, data, loading
   const [pick, setPick] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState('');
+  // The prices refreshed but the exchange rates didn't: a warning of its
+  // own, not a failed price refresh (SHR-387).
+  const [fxError, setFxError] = useState('');
   const now = useNow(data?.loadedAt);
 
   // A holding opens over the page; closing it goes back (HoldingDrawer.jsx).
@@ -128,15 +145,17 @@ export default function Investments({ household, members = [], me, data, loading
   // holdings have opted into a provider (price_provider set). Re-reading what
   // is stored, without fetching a price, is the page's own Refresh at the top.
   async function handleRefresh() {
+    if (refreshing) return;
     setRefreshing(true);
     setRefreshError('');
+    setFxError('');
     const { data: result, error } = await supabase.functions.invoke('price-refresh');
     setRefreshing(false);
     if (error) {
       setRefreshError(error.message ?? 'Refresh failed.');
       return;
     }
-    if (result?.fx?.ok === false) setRefreshError(`the exchange rates didn’t refresh: ${result.fx.error}`);
+    if (result?.fx?.ok === false) setFxError(result.fx.error ?? 'no reason given');
     await reload();
   }
 
@@ -173,10 +192,15 @@ export default function Investments({ household, members = [], me, data, loading
           }}
         />
       )}
-      <PricesStamp freshness={freshness} />
+      <PricesStamp freshness={freshness} now={now} />
       {freshness.stale.length > 0 && (
-        <button type="button" className="ds-chip ds-chip-warn" onClick={() => openHolding(freshness.stale[0].id)}>
-          {`${freshness.stale.length} stale`}
+        <button
+          type="button"
+          className="ds-chip ds-chip-warn"
+          aria-label={`${plural(freshness.stale.length, 'stale price')}: open ${freshness.stale[0].name}`}
+          onClick={() => openHolding(freshness.stale[0].id)}
+        >
+          {plural(freshness.stale.length, 'stale price')}
         </button>
       )}
       <button type="button" className="ds-btn" onClick={handleRefresh} disabled={refreshing}>
@@ -191,9 +215,13 @@ export default function Investments({ household, members = [], me, data, loading
   // A failed refresh interrupts, with Try again; a feed that failed for some
   // holdings waits its turn, naming them.
   const banners = refreshError ? (
-    <Banner onRetry={handleRefresh}>{`Couldn’t refresh prices: ${refreshError}.${freshness.lastRefreshed ? ` Showing prices from ${stampLabel(freshness.lastRefreshed)}.` : ''}`}</Banner>
+    <Banner onRetry={handleRefresh} busy={refreshing}>{`Couldn’t refresh prices: ${refreshError}.${freshness.lastRefreshed ? ` Showing prices from ${stampLabel(freshness.lastRefreshed)}.` : ''}`}</Banner>
+  ) : fxError ? (
+    <Banner tone="warn" onRetry={handleRefresh} busy={refreshing}>
+      {`Prices refreshed, but the exchange rates didn’t: ${fxError}. Rupee and dollar holdings are valued at the last rates.`}
+    </Banner>
   ) : freshness.failing.length > 0 ? (
-    <Banner tone="warn" onRetry={handleRefresh}>
+    <Banner tone="warn" onRetry={handleRefresh} busy={refreshing}>
       {`${names(freshness.failing.map((h) => h.name))} didn’t refresh, so ${freshness.failing.length === 1 ? 'its price' : 'their prices'} may be old.`}
     </Banner>
   ) : null;
@@ -238,7 +266,7 @@ export default function Investments({ household, members = [], me, data, loading
     : holdingHistory.length === 0
       ? 'No valuation history yet. Refreshing prices records a dated point.'
       : valueChange.missing?.length && valueChange.missing.length < rows.length
-        ? `No ${range} change: ${names(valueChange.missing)} has no value from then.`
+        ? `No ${range} change: ${names(valueChange.missing)} ${valueChange.missing.length === 1 ? 'has' : 'have'} no value from then.`
         : `Not enough history yet for ${range}.`;
 
   return (
@@ -311,6 +339,7 @@ export default function Investments({ household, members = [], me, data, loading
             {ranged.length >= 2 ? (
               <TrendLine
                 points={ranged.map((p) => ({ value: p.total }))}
+                labels={chartLabels(ranged)}
                 height={200}
                 activeIndex={pick}
                 onActiveChange={setPick}
@@ -453,7 +482,7 @@ function Price({ value, currency }) {
 
 // The Prices stamp: when the feed last ran, and behind it how old the
 // prices are and what the two refreshes do (QA-04).
-function PricesStamp({ freshness }) {
+function PricesStamp({ freshness, now }) {
   const { lastRefreshed, oldestPricedAt, liveFeeds, neverPriced, failing } = freshness;
   return (
     // Quiet, in the mono figures of a time stamp, as the prototype's.
@@ -461,7 +490,7 @@ function PricesStamp({ freshness }) {
     <Popover label={lastRefreshed ? `Prices ${stampLabel(lastRefreshed)}` : 'Prices never refreshed'}>
       <div className="inv-prices">
         <p>
-          {oldestPricedAt ? `Oldest valuation ${dayLabel(oldestPricedAt, false)}` : 'No holding has a confirmed valuation yet.'}
+          {oldestPricedAt ? `Oldest valuation ${dayLabelFrom(oldestPricedAt, now)}` : 'No holding has a confirmed valuation yet.'}
           {neverPriced > 0 ? ` · ${neverPriced} never valued` : ''}
         </p>
         <p>{liveFeeds === 0 ? 'No holding has auto-pricing set up yet: open one to opt it in.' : `${plural(liveFeeds, 'holding')} on a live feed`}</p>
@@ -510,7 +539,10 @@ function SoldRow({ holding, owner, trades, money, scopeMemberId, fx, onOpen }) {
             <span className="inv-ink3">Profit not known</span>
           ) : made.sales > 0 ? (
             <>
-              <span className={`inv-${tone(made.profitAed) ?? 'ink2'}`}>{money.fmtSigned(made.profitAed)}</span>
+              <span className={`inv-${tone(made.profitAed) ?? 'ink2'}`}>
+                <span className="inv-ccy-lead">{money.code}</span>
+                {money.fmtSigned(made.profitAed)}
+              </span>
               <span className="inv-ink3"> profit</span>
             </>
           ) : (

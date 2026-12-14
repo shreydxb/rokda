@@ -67,7 +67,12 @@ export function holdingGain(holding, scopeMemberId) {
 export function allocationByClass(holdings, scopeMemberId) {
   const totals = new Map();
   let grandTotal = 0;
+  // A holding with no confirmed valuation is left out, as the Value figure
+  // and the concentration leave it out: a feed price with no quote time
+  // stores a value but no priced_at, and the bar added it to a total the
+  // figure beside it didn't (SHR-387).
   for (const h of holdings) {
+    if (isAwaitingFirstValuation(h)) continue;
     const v = scopedHoldingValue(h, scopeMemberId);
     totals.set(h.asset_class, (totals.get(h.asset_class) ?? 0) + v);
     grandTotal += v;

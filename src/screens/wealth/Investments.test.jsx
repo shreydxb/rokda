@@ -84,7 +84,7 @@ describe('Investments: the prices', () => {
 
   it('counts the stale prices beside the stamp, and opens the first', () => {
     render([VWRA, AAPL]);
-    fireEvent.click(screen.getByRole('button', { name: '1 stale' }));
+    fireEvent.click(screen.getByRole('button', { name: '1 stale price: open VWRA' }));
     expect(where()).toBe('/wealth?tab=investments&holding=h1');
   });
 
@@ -321,5 +321,79 @@ describe('Investments: nothing to show', () => {
     expect(screen.queryByText('No holdings')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(reload).toHaveBeenCalled();
+  });
+});
+
+// The minor findings 5b left for later (SHR-387).
+describe('Investments: the findings left for later', () => {
+  const press = (el) => act(async () => fireEvent.click(el));
+
+  it('says the exchange rates failed on their own, not as a failed price refresh', async () => {
+    invoke = async () => ({ data: { ok: true, fx: { ok: false, error: 'rate feed down' } }, error: null });
+    render([VWRA, AAPL]);
+    await press(screen.getByRole('button', { name: 'Refresh prices' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(document.querySelector('.ds-banner').textContent).toContain('Prices refreshed, but the exchange rates didn’t: rate feed down.');
+  });
+
+  it('keeps Try again from starting a second refresh while one runs', async () => {
+    // A feed that failed last time puts up a warning with Try again, and the
+    // warning stays while the retry runs.
+    const failing = { ...AAPL, price_fetch_error: 'symbol not found' };
+    render([VWRA, failing]);
+    let finish;
+    let calls = 0;
+    invoke = () => {
+      calls += 1;
+      return new Promise((resolve) => (finish = () => resolve({ data: { ok: true }, error: null })));
+    };
+    await press(within(document.querySelector('.ds-banner')).getByRole('button', { name: 'Try again' }));
+    const busy = within(document.querySelector('.ds-banner')).getByRole('button', { name: 'Trying again…' });
+    expect(busy.disabled).toBe(true);
+    await press(busy);
+    expect(calls).toBe(1);
+    await act(async () => finish());
+  });
+
+  it('names an older valuation with its year', () => {
+    render([{ ...VWRA, priced_at: '2025-03-12T00:00:00Z' }]);
+    fireEvent.click(screen.getByRole('button', { name: /^Prices/ }));
+    expect(screen.getByText(/Oldest valuation 12 Mar 2025/)).toBeTruthy();
+  });
+
+  it('says "have" for more than one holding with no value from the range’s start', () => {
+    const history = [{ holding_id: 'h9', as_of: '2026-01-01', value_aed: 5 }];
+    render([VWRA, { ...AAPL, id: 'h3', name: 'MSFT' }, { ...VWRA, id: 'h9', name: 'Bonds' }], { holdingHistory: history });
+    expect(document.querySelector('.inv-readout').textContent).toContain('VWRA and MSFT have no value from then.');
+  });
+
+  it('counts every untagged holding, valued or not, as the table’s chips do', () => {
+    const untagged = (id, extra = {}) => ({ ...AAPL, id, name: id, sector: null, ...extra });
+    render([untagged('Valued'), untagged('Unvalued', { priced_at: null, value_aed: 0 }), VWRA]);
+    expect(screen.getAllByText('Untagged')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: '2 untagged' })).toBeTruthy();
+  });
+
+  it('leaves a holding with no confirmed valuation out of Allocation, as the Value figure does', () => {
+    render([VWRA, { ...AAPL, priced_at: null }]);
+    expect(kpi('Value').textContent).toMatch(/10,000/);
+    expect(screen.getByRole('img', { name: /By asset class, AED 10,000 in all/ }) ?? null).toBeTruthy();
+    expect(document.querySelector('.inv-alloc').textContent).not.toMatch(/US/);
+  });
+
+  it('gives a sold holding’s profit with its currency', () => {
+    const sold = { ...AAPL, id: 'h4', name: 'Sold co', quantity: 0, value_aed: 0, trades_version: 2 };
+    const day = `${householdToday().slice(0, 4)}-01-15`;
+    const trade = { id: 't1', holding_id: 'h4', kind: 'sell', trade_date: day, traded_at: null, created_at: `${day}T10:00:00Z`, units: 1, price: 150, fees: 0, tax_withheld: 0, tax_to_confirm: false, realised: 100 };
+    render([VWRA, sold], { holdingTrades: [trade], fxRateHistory: [] });
+    expect(document.querySelector('.inv-sold-made').textContent).toBe('AED+367 profit');
+  });
+
+  it('labels the chart’s days, Today last', () => {
+    const history = ['2026-11-01', '2026-11-08', '2026-11-15', '2026-11-22'].map((as_of) => ({ holding_id: 'h1', as_of, value_aed: 9000 }));
+    render([VWRA], { holdingHistory: history });
+    const labels = [...document.querySelectorAll('.inv-chart svg text')].map((t) => t.textContent);
+    expect(labels.at(-1)).toBe('Today');
+    expect(labels.length).toBeGreaterThan(1);
   });
 });
