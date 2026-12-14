@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { useCloseGuard } from '../../lib/useCloseGuard';
+import { useBackGuard } from '../../lib/useBackGuard';
 import DiscardPrompt from '../DiscardPrompt';
 import { supabase } from '../../lib/supabaseClient';
 import { ASSET_CLASS_LABELS, paysDividends } from '../../lib/holdings';
@@ -42,6 +43,7 @@ export default function HoldingEditor({
   // the editor keeps its own.
   tab: tabProp,
   onTab,
+  focusTab = false,
 }) {
   // The editor works from the holding as it was when opened. The screen
   // re-reads its data every few minutes and after a refused save, and the row
@@ -57,7 +59,7 @@ export default function HoldingEditor({
   // nor a trade half typed a look at the details.
   const [ownTab, setOwnTab] = useState('details');
   const tab = holding ? (tabProp ?? ownTab) : 'details';
-  const chooseTab = onTab ?? setOwnTab;
+  const pickTab = onTab ?? setOwnTab;
   const [form, setForm] = useState(() => initialForm(holding));
   // A valuation is only as of a date someone states. Editing a name must not
   // silently certify the stored price as current (QA-04).
@@ -81,7 +83,18 @@ export default function HoldingEditor({
   // A trade or a dividend being typed is as much unsaved work as an edited
   // field.
   // The kit's drawer answers Escape on itself (lib/useCloseGuard.js).
-  const { confirmingClose, requestClose, keepEditing, escapeKey } = useCloseGuard({ dirty: dirty || subFormOpen, onClose, listen: false });
+  // Back asks before it takes unsaved work away, as Cancel and Escape do;
+  // every way out on purpose takes the guard away first (lib/useBackGuard.js).
+  const { release } = useBackGuard({ dirty: dirty || subFormOpen, onBack: () => requestClose() });
+  const leaveNow = () => release(onClose);
+  const { confirmingClose, requestClose, keepEditing, escapeKey } = useCloseGuard({ dirty: dirty || subFormOpen, onClose: leaveNow, listen: false });
+  // Another tab keeps what was typed (every tab stays drawn), but a Delete
+  // armed on Details is disarmed: coming back, one press shouldn't delete
+  // (SHR-387).
+  const chooseTab = (next) => {
+    setConfirmingDelete(false);
+    release(() => pickTab(next), { leaving: false });
+  };
 
   function set(key, value) {
     setForm((f) => ({ ...f, [key]: value }));
@@ -204,7 +217,7 @@ export default function HoldingEditor({
     }
 
     setSaving(false);
-    await onSaved();
+    await release(onSaved);
   }
 
   async function handleDelete() {
@@ -219,11 +232,11 @@ export default function HoldingEditor({
       setError(delError.message);
       return;
     }
-    await onSaved();
+    await release(onSaved);
   }
 
   const discard = (
-    <DiscardPrompt question={tradeFormOpen ? 'Discard this trade?' : dividendFormOpen ? 'Discard this dividend?' : 'Discard changes?'} onDiscard={onClose} onKeepEditing={keepEditing} />
+    <DiscardPrompt question={tradeFormOpen ? 'Discard this trade?' : dividendFormOpen ? 'Discard this dividend?' : 'Discard changes?'} onDiscard={leaveNow} onKeepEditing={keepEditing} />
   );
   // The details' own actions: Delete, Cancel and Save. While a trade or a
   // dividend is being typed its form has its own way back and its own save,
@@ -289,6 +302,7 @@ export default function HoldingEditor({
       tab={holding ? tab : undefined}
       onTab={chooseTab}
       wide
+      focusTab={focusTab}
       onClose={requestClose}
       onEscape={escapeKey}
       footer={tab === 'details' ? detailsFooter : closeFooter}
@@ -331,6 +345,13 @@ export default function HoldingEditor({
             lockedBy={subFormOpen ? lockId : undefined}
           />
         </form>
+        {/* The details' own save and delete: their error stays with them
+            rather than showing on every tab (SHR-387). */}
+        {error && (
+          <p className="ov-warn" role="alert" style={{ fontSize: 12.5 }}>
+            {error}
+          </p>
+        )}
       </div>
       {holding && (
         <>
@@ -374,11 +395,6 @@ export default function HoldingEditor({
             </div>
           </div>
         </>
-      )}
-      {error && (
-        <p className="ov-warn" role="alert" style={{ fontSize: 12.5 }}>
-          {error}
-        </p>
       )}
     </Drawer>
   );

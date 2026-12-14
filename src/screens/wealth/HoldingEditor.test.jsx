@@ -190,7 +190,7 @@ describe('QA #6: a new auto-priced holding is pending, not worth zero', () => {
 describe('cost from units', () => {
   const unitInputs = () => document.querySelectorAll('input[type="number"][step="any"]');
 
-  it('replaces the cost box once units and an average price are entered', () => {
+  it('replaces the cost box once units and an average price are entered', async () => {
     renderScreen(<HoldingEditor holding={null} householdId="hh" members={[]} onClose={() => {}} onSaved={async () => {}} />);
     expect(screen.queryByTestId('invested-from-units')).toBeNull();
     expect(document.querySelector('input.te-fieldvalue[step="0.01"]')).not.toBeNull();
@@ -203,7 +203,7 @@ describe('cost from units', () => {
     cleanup();
   });
 
-  it('keeps the cost box for a currency the database cannot convert', () => {
+  it('keeps the cost box for a currency the database cannot convert', async () => {
     renderScreen(<HoldingEditor holding={null} householdId="hh" members={[]} onClose={() => {}} onSaved={async () => {}} />);
     fireEvent.change(document.querySelector('input[maxlength="3"]'), { target: { value: 'GBP' } });
     fireEvent.change(unitInputs()[0], { target: { value: '10' } });
@@ -336,7 +336,7 @@ describe('a traded holding', () => {
     cleanup();
   });
 
-  it('keeps them editable on a holding without trades', () => {
+  it('keeps them editable on a holding without trades', async () => {
     renderScreen(<HoldingEditor holding={{ ...traded, trades_version: 0 }} householdId="hh" members={[]} onClose={() => {}} onSaved={async () => {}} />);
     expect(screen.getByLabelText('Units').readOnly).toBe(false);
     expect(screen.queryByText("Units and average price come from this holding’s trades.")).toBeNull();
@@ -368,11 +368,18 @@ describe('a holding\'s trades', () => {
   const rows = () => within(screen.getByRole('list', { name: 'Trades' })).getAllByRole('listitem');
   // The trades and the dividends are a tab away from the details (the
   // revamp, phase 5b).
-  const tab = (name) => fireEvent.click(screen.getByRole('tab', { name }));
+  // A tab chosen with something unsaved first takes away the entry that
+  // guards Back (lib/useBackGuard.js), which the browser does in a task of
+  // its own.
+  const tab = (name) =>
+    act(async () => {
+      fireEvent.click(screen.getByRole('tab', { name }));
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
 
-  it('lists a traded holding\'s trades newest first, with brokerage, tax and profit', () => {
+  it('lists a traded holding\'s trades newest first, with brokerage, tax and profit', async () => {
     open();
-    tab('Trades');
+    await tab('Trades');
     const items = rows();
     expect(items).toHaveLength(3);
     expect(items[0].textContent).toContain('Sell 6 at USD 150.00');
@@ -383,18 +390,18 @@ describe('a holding\'s trades', () => {
     cleanup();
   });
 
-  it('shows no trades section for a holding without a trade history', () => {
+  it('shows no trades section for a holding without a trade history', async () => {
     open({ ...abc, trades_version: 0 }, []);
-    tab('Trades');
+    await tab('Trades');
     expect(screen.getByText('No trade history yet')).toBeTruthy();
     expect(screen.queryByRole('list', { name: 'Trades' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Record a trade' })).toBeNull();
     cleanup();
   });
 
-  it('offers no Delete on the opening entry', () => {
+  it('offers no Delete on the opening entry', async () => {
     open();
-    tab('Trades');
+    await tab('Trades');
     const [sell, buy, opening] = rows();
     expect(within(sell).getByRole('button', { name: 'Delete Sell 6 at USD 150.00' })).toBeTruthy();
     expect(within(buy).getByRole('button', { name: 'Delete Buy 5 at USD 130.00' })).toBeTruthy();
@@ -403,32 +410,32 @@ describe('a holding\'s trades', () => {
     cleanup();
   });
 
-  it('disables trade actions while the holding has unsaved changes', () => {
+  it('disables trade actions while the holding has unsaved changes', async () => {
     open();
-    tab('Trades');
+    await tab('Trades');
     expect(screen.getByRole('button', { name: 'Record a trade' }).disabled).toBe(false);
-    tab('Details');
+    await tab('Details');
     fireEvent.change(screen.getByPlaceholderText('e.g. VWRA'), { target: { value: 'ABC renamed' } });
-    tab('Trades');
+    await tab('Trades');
     expect(screen.getByRole('button', { name: 'Record a trade' }).disabled).toBe(true);
     for (const button of screen.getAllByRole('button', { name: /^(Fix|Delete) / })) expect(button.disabled).toBe(true);
     // Said beside the trades and beside the dividends, whose actions wait too.
     expect(screen.getAllByText('Save or discard your changes to the holding first.')).toHaveLength(2);
-    tab('Dividends');
+    await tab('Dividends');
     expect(screen.getByRole('button', { name: 'Add a dividend' }).disabled).toBe(true);
     cleanup();
   });
 
-  it('replaces Delete with the reason on a holding with buys or sales', () => {
+  it('replaces Delete with the reason on a holding with buys or sales', async () => {
     open();
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
     expect(screen.getByText('A holding with buys or sales can’t be deleted. Delete its trades first, or keep it: sold to zero, it moves to Sold.')).toBeTruthy();
     cleanup();
   });
 
-  it('opens the trade form in place of the list, and Back to trades brings the list back', () => {
+  it('opens the trade form in place of the list, and Back to trades brings the list back', async () => {
     open();
-    tab('Trades');
+    await tab('Trades');
     fireEvent.click(screen.getByRole('button', { name: 'Record a trade' }));
     expect(screen.getByRole('button', { name: 'Check' })).toBeTruthy();
     expect(screen.queryByRole('list', { name: 'Trades' })).toBeNull();
@@ -439,37 +446,37 @@ describe('a holding\'s trades', () => {
 
   // SHR-366: a share the dividend feeds cover shows its dividends under its
   // trades, and while one is being typed nothing else in the editor saves.
-  it('shows the dividends of a share that pays them, and none for one that does not', () => {
+  it('shows the dividends of a share that pays them, and none for one that does not', async () => {
     open();
-    tab('Dividends');
+    await tab('Dividends');
     expect(screen.getByRole('button', { name: 'Add a dividend' })).toBeTruthy();
     cleanup();
     open({ ...abc, asset_class: 'crypto' });
-    tab('Dividends');
+    await tab('Dividends');
     expect(screen.queryByRole('button', { name: 'Add a dividend' })).toBeNull();
     expect(screen.getByText('No dividends')).toBeTruthy();
     cleanup();
   });
 
-  it('while a dividend is being typed, the trades wait and the holding has no Save of its own', () => {
+  it('while a dividend is being typed, the trades wait and the holding has no Save of its own', async () => {
     open();
-    tab('Dividends');
+    await tab('Dividends');
     fireEvent.click(screen.getByRole('button', { name: 'Add a dividend' }));
-    tab('Trades');
+    await tab('Trades');
     expect(screen.getByRole('button', { name: 'Record a trade' }).disabled).toBe(true);
     expect(screen.getByText('Finish the dividend first.')).toBeTruthy();
-    tab('Details');
+    await tab('Details');
     expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
-    tab('Dividends');
+    await tab('Dividends');
     fireEvent.click(screen.getByRole('button', { name: 'Back to dividends' }));
-    tab('Details');
+    await tab('Details');
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeTruthy();
-    tab('Trades');
+    await tab('Trades');
     expect(screen.getByRole('button', { name: 'Record a trade' }).disabled).toBe(false);
     cleanup();
   });
 
-  it('says when the dividends did not load', () => {
+  it('says when the dividends did not load', async () => {
     renderScreen(<HoldingEditor holding={abc} trades={trades} dividendsFailed accounts={ACCOUNTS} householdId="hh" members={[]} onClose={() => {}} onSaved={async () => {}} />);
     expect(screen.getByText(/Couldn.t load this holding.s dividends\./)).toBeTruthy();
     cleanup();
@@ -478,7 +485,7 @@ describe('a holding\'s trades', () => {
   it('asks before deleting a trade, with what it would undo', async () => {
     rpcAnswers.preview_delete_trade = DELETE_SELL;
     open();
-    tab('Trades');
+    await tab('Trades');
     await press('Delete Sell 6 at USD 150.00');
     expect(rpcCalls).toEqual([{ name: 'preview_delete_trade', args: { p_trade_id: 't-sell' } }]);
     expect(screen.getByText('Delete Sell 6 at USD 150.00 on 29 Oct? ABC: 9 → 15 shares · Dollar broker funds -USD 899.00')).toBeTruthy();
@@ -491,7 +498,7 @@ describe('a holding\'s trades', () => {
   it('leaves the fund out of the question when the delete moves no money', async () => {
     rpcAnswers.preview_delete_trade = { ...DELETE_SELL, holding_units_after: 9, funds_delta: 0 };
     open();
-    tab('Trades');
+    await tab('Trades');
     await press('Delete Buy 5 at USD 130.00');
     expect(screen.getByText('Delete Buy 5 at USD 130.00 on 28 Oct? ABC: 9 → 9 shares')).toBeTruthy();
     cleanup();
@@ -502,7 +509,7 @@ describe('a holding\'s trades', () => {
     rpcAnswers.delete_trade = { ok: true, trade_id: 't-sell', trades_version: 4 };
     const onTradesChanged = vi.fn().mockResolvedValue(undefined);
     open(abc, trades, onTradesChanged);
-    tab('Trades');
+    await tab('Trades');
     await press('Delete Sell 6 at USD 150.00');
     await press('Delete trade');
     expect(rpcCalls[1]).toEqual({ name: 'delete_trade', args: { p_trade_id: 't-sell', p_expected_version: 3 } });
@@ -516,7 +523,7 @@ describe('a holding\'s trades', () => {
     rpcAnswers.preview_delete_trade = { ...DELETE_SELL, trades_version: 5 };
     rpcAnswers.delete_trade = { ok: true, trade_id: 't-sell', trades_version: 5 };
     open();
-    tab('Trades');
+    await tab('Trades');
     await press('Delete Sell 6 at USD 150.00');
     await press('Delete trade');
     expect(rpcCalls[1].args.p_expected_version).toBe(4);
@@ -526,65 +533,65 @@ describe('a holding\'s trades', () => {
   it('says why a trade cannot be deleted', async () => {
     rpcAnswers.preview_delete_trade = { ok: false, error: 'exceeds_units', entry_id: 't-sell' };
     open();
-    tab('Trades');
+    await tab('Trades');
     await press('Delete Buy 5 at USD 130.00');
     expect(screen.getByText('This would sell more ABC than was held on 29 Oct. Nothing was saved.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Delete trade' })).toBeNull();
     cleanup();
   });
 
-  it('opens a trade to fix it', () => {
+  it('opens a trade to fix it', async () => {
     open();
-    tab('Trades');
+    await tab('Trades');
     fireEvent.click(screen.getByRole('button', { name: 'Fix Buy 5 at USD 130.00' }));
     expect(screen.getByLabelText('Units traded').value).toBe('5');
     expect(screen.getByRole('button', { name: 'Check' })).toBeTruthy();
     cleanup();
   });
 
-  it('hides the holding\'s own Save while a trade is being recorded', () => {
+  it('hides the holding\'s own Save while a trade is being recorded', async () => {
     open();
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeTruthy();
-    tab('Trades');
+    await tab('Trades');
     fireEvent.click(screen.getByRole('button', { name: 'Record a trade' }));
     // Under a trade's preview, "Save changes" would read as saving the trade.
     // Cancel stays, so the details always have a way out (asking first).
-    tab('Details');
+    await tab('Details');
     expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
-    tab('Trades');
+    await tab('Trades');
     fireEvent.click(screen.getByRole('button', { name: 'Back to trades' }));
-    tab('Details');
+    await tab('Details');
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeTruthy();
     cleanup();
   });
 
   // The fresh review of 5b: with the trade on another tab, the locked
   // details must say why, and which tab to finish it on.
-  it('says on the details why they wait while a trade or a dividend is being typed', () => {
+  it('says on the details why they wait while a trade or a dividend is being typed', async () => {
     open();
-    tab('Trades');
+    await tab('Trades');
     fireEvent.click(screen.getByRole('button', { name: 'Record a trade' }));
-    tab('Details');
+    await tab('Details');
     const reason = screen.getByText('Finish the trade first: its form is open on Trades.');
     expect(document.querySelector('fieldset.he-fields').getAttribute('aria-describedby')).toBe(reason.id);
-    tab('Trades');
+    await tab('Trades');
     fireEvent.click(screen.getByRole('button', { name: 'Back to trades' }));
-    tab('Details');
+    await tab('Details');
     expect(screen.queryByText(/^Finish the trade first/)).toBeNull();
     expect(document.querySelector('fieldset.he-fields').hasAttribute('aria-describedby')).toBe(false);
-    tab('Dividends');
+    await tab('Dividends');
     fireEvent.click(screen.getByRole('button', { name: 'Add a dividend' }));
-    tab('Details');
+    await tab('Details');
     expect(screen.getByText('Finish the dividend first: its form is open on Dividends.')).toBeTruthy();
     cleanup();
   });
 
   // SHR-374: follow-ups from the final review.
-  it('locks the holding\'s own fields while a trade is being recorded', () => {
+  it('locks the holding\'s own fields while a trade is being recorded', async () => {
     open();
     expect(screen.getByPlaceholderText('e.g. VWRA').matches(':disabled')).toBe(false);
-    tab('Trades');
+    await tab('Trades');
     fireEvent.click(screen.getByRole('button', { name: 'Record a trade' }));
     // An edit made now would be lost when the trade saves and reloads.
     expect(screen.getByPlaceholderText('e.g. VWRA').matches(':disabled')).toBe(true);
@@ -594,36 +601,43 @@ describe('a holding\'s trades', () => {
     cleanup();
   });
 
-  it('asks before closing on a trade being typed', () => {
+  it('asks before closing on a trade being typed', async () => {
     const onClose = vi.fn();
     renderScreen(<HoldingEditor holding={abc} trades={trades} accounts={ACCOUNTS} householdId="hh" members={[]} onClose={onClose} onSaved={async () => {}} onTradesChanged={async () => {}} />);
-    tab('Trades');
+    await tab('Trades');
     fireEvent.click(screen.getByRole('button', { name: 'Record a trade' }));
     fireEvent.click(within(document.querySelector('.ds-drawer-foot')).getByRole('button', { name: 'Close' }));
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByText('Discard this trade?')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    // Discard first takes away the entry that guards Back, in a task of its own.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
     expect(onClose).toHaveBeenCalledTimes(1);
     cleanup();
   });
 
   // The fresh review of PR #168: Escape asks the same question, about the
   // dividend being typed, and a second Escape discards it.
-  it('asks on Escape before closing on a dividend being typed', () => {
+  it('asks on Escape before closing on a dividend being typed', async () => {
     const onClose = vi.fn();
     renderScreen(<HoldingEditor holding={abc} trades={trades} accounts={ACCOUNTS} householdId="hh" members={[]} onClose={onClose} onSaved={async () => {}} onTradesChanged={async () => {}} />);
-    tab('Dividends');
+    await tab('Dividends');
     fireEvent.click(screen.getByRole('button', { name: 'Add a dividend' }));
     // The kit's drawer answers Escape on itself.
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByText('Discard this dividend?')).toBeTruthy();
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await act(async () => {
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
     expect(onClose).toHaveBeenCalledTimes(1);
     cleanup();
   });
 
-  it('says when its trades could not be loaded, and offers no Delete', () => {
+  it('says when its trades could not be loaded, and offers no Delete', async () => {
     renderScreen(<HoldingEditor holding={abc} trades={[]} tradesFailed accounts={ACCOUNTS} householdId="hh" members={[]} onClose={() => {}} onSaved={async () => {}} onTradesChanged={async () => {}} />);
     expect(screen.getByText('Couldn’t load this holding’s trades. Refresh the page to try again.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Record a trade' })).toBeNull();
@@ -631,9 +645,9 @@ describe('a holding\'s trades', () => {
     cleanup();
   });
 
-  it('puts focus on the form when it opens, and back on Record a trade when it closes', () => {
+  it('puts focus on the form when it opens, and back on Record a trade when it closes', async () => {
     open();
-    tab('Trades');
+    await tab('Trades');
     fireEvent.click(screen.getByRole('button', { name: 'Record a trade' }));
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Buy' }));
     fireEvent.click(screen.getByRole('button', { name: 'Back to trades' }));
@@ -644,7 +658,7 @@ describe('a holding\'s trades', () => {
   it('asks about a delete with focus on Keep it, the question read with it', async () => {
     rpcAnswers.preview_delete_trade = DELETE_SELL;
     open();
-    tab('Trades');
+    await tab('Trades');
     await press('Delete Sell 6 at USD 150.00');
     const keep = screen.getByRole('button', { name: 'Keep it' });
     expect(document.activeElement).toBe(keep);
@@ -653,16 +667,16 @@ describe('a holding\'s trades', () => {
     cleanup();
   });
 
-  it('ties the reason the trade buttons are off to the buttons', () => {
+  it('ties the reason the trade buttons are off to the buttons', async () => {
     open();
     fireEvent.change(screen.getByPlaceholderText('e.g. VWRA'), { target: { value: 'ABC renamed' } });
-    tab('Trades');
+    await tab('Trades');
     const record = screen.getByRole('button', { name: 'Record a trade' });
     expect(document.getElementById(record.getAttribute('aria-describedby')).textContent).toBe('Save or discard your changes to the holding first.');
     cleanup();
   });
 
-  it('keeps Delete on a holding with only its opening entry', () => {
+  it('keeps Delete on a holding with only its opening entry', async () => {
     open(abc, [trades[0]]);
     expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy();
     cleanup();
@@ -671,7 +685,7 @@ describe('a holding\'s trades', () => {
   // Round 2 of the outside review (C2-2): the database refuses to delete a
   // holding with received or presumed dividends, which are tax records, so
   // the editor says so instead of offering a Delete that fails.
-  it('replaces Delete with the reason on a holding with received dividends', () => {
+  it('replaces Delete with the reason on a holding with received dividends', async () => {
     const received = { id: 'd-1', holding_id: abc.id, status: 'presumed', ex_date: '2026-06-01', expected_net: 7 };
     renderScreen(<HoldingEditor holding={abc} trades={[trades[0]]} dividends={[received]} accounts={ACCOUNTS} householdId="hh" members={[]} onClose={() => {}} onSaved={async () => {}} />);
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
@@ -679,13 +693,13 @@ describe('a holding\'s trades', () => {
     cleanup();
   });
 
-  it('offers no Delete when its dividends could not be loaded', () => {
+  it('offers no Delete when its dividends could not be loaded', async () => {
     renderScreen(<HoldingEditor holding={abc} trades={[trades[0]]} dividendsFailed accounts={ACCOUNTS} householdId="hh" members={[]} onClose={() => {}} onSaved={async () => {}} />);
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
     cleanup();
   });
 
-  it("keeps Delete when the only dividends were never received, or are another holding's", () => {
+  it("keeps Delete when the only dividends were never received, or are another holding's", async () => {
     const earned = { id: 'd-2', holding_id: abc.id, status: 'earned', ex_date: '2026-06-01', expected_net: 7 };
     const other = { id: 'd-3', holding_id: 'h-other', status: 'received', ex_date: '2026-06-01', received_net: 7 };
     renderScreen(<HoldingEditor holding={abc} trades={[trades[0]]} dividends={[earned, other]} accounts={ACCOUNTS} householdId="hh" members={[]} onClose={() => {}} onSaved={async () => {}} />);
@@ -697,7 +711,7 @@ describe('a holding\'s trades', () => {
 // The revamp, phase 5b: the long explanations of pricing sit behind an (i),
 // so the details read as fields.
 describe('the pricing explanations', () => {
-  it('sit behind an (i) beside the fields they explain', () => {
+  it('sit behind an (i) beside the fields they explain', async () => {
     renderScreen(<HoldingEditor holding={null} householdId="hh" members={[]} onClose={() => {}} onSaved={async () => {}} />);
     expect(screen.queryByText(/Fills in the holdings table/)).toBeNull();
     expect(screen.queryByText(/Opts this holding into the daily price feed/)).toBeNull();
@@ -741,7 +755,7 @@ describe('dividend withholding and fees', () => {
     cleanup();
   });
 
-  it('is not asked of a holding that pays no dividend the feeds know', () => {
+  it('is not asked of a holding that pays no dividend the feeds know', async () => {
     const gold = { ...indian, id: 'hd2', name: 'Gold', asset_class: 'commodity', currency: 'USD', dividend_tax_pct: null };
     db.holdings.set('hd2', { ...gold });
     renderScreen(<HoldingEditor holding={gold} householdId="hh" members={[]} onClose={() => {}} onSaved={async () => {}} />);

@@ -254,16 +254,18 @@ export function EmptyState({ title, body, action }) {
   );
 }
 
-// What could not be loaded, and Try again (review P12).
-export function Banner({ tone = 'neg', onRetry, children }) {
+// What could not be loaded, and Try again (review P12). While the retry is
+// running (`busy`) the button waits, so a second press doesn't start a
+// second one.
+export function Banner({ tone = 'neg', onRetry, busy = false, children }) {
   return (
     // A failure interrupts; a warning waits its turn.
     <div className={`ds-banner ds-banner-${tone}`} role={tone === 'neg' ? 'alert' : 'status'}>
       <Icon name="alert" />
       <span className="ds-banner-text">{children}</span>
       {onRetry && (
-        <button type="button" className="ds-btn ds-btn-sm" onClick={onRetry}>
-          Try again
+        <button type="button" className="ds-btn ds-btn-sm" onClick={onRetry} disabled={busy}>
+          {busy ? 'Trying again…' : 'Try again'}
         </button>
       )}
     </div>

@@ -58,13 +58,17 @@ export function useBackGuard({ dirty, onBack }) {
     };
   }, []);
 
-  // Takes the guard entry away before the editor leaves; resolves at once
-  // when there is none.
-  const release = () => {
-    left.current = true;
-    if (!armed.current) return Promise.resolve();
+  // Takes the guard entry away, then does `then` (the editor's close, save
+  // or tab), and returns what it returns, in a promise. With no guard on, it
+  // does it at once, in the same moment. `{ leaving: false }` is for a step
+  // that changes the address but stays in the editor (a tab of a drawer that
+  // keeps every tab drawn): the step lands on the real entry, and the guard
+  // goes back on top of it.
+  const release = (then = () => {}, { leaving = true } = {}) => {
+    if (leaving) left.current = true;
+    if (!armed.current) return Promise.resolve(then());
     return new Promise((resolve) => {
-      releasing.current = resolve;
+      releasing.current = () => resolve(then());
       window.history.back();
     });
   };

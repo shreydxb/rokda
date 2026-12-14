@@ -139,9 +139,8 @@
 .inv-conc-name {
   font-weight: 500;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* Wraps rather than cutting a long fund or sector short (SHR-387). */
+  overflow-wrap: anywhere;
 }
 .inv-conc-fig {
   font-weight: 600;
@@ -218,6 +217,11 @@
 .inv-fig {
   font-weight: 500;
 }
+.inv-ccy-lead {
+  margin-right: 4px;
+  font-size: 11.5px;
+  color: var(--ink3);
+}
 .inv-ccy {
   margin-left: 4px;
   font-size: 11.5px;
@@ -265,6 +269,38 @@
   font-size: 13.5px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* Between 1,100 and 1,240 px the nine columns took about 950 px of a card
+   that had 780 to 900, and Today scrolled out of sight (SHR-387). Closer
+   columns, and a price's currency under its figure, keep all nine in. */
+@media (max-width: 1240px) {
+  .inv-table th,
+  .inv-table td {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  .inv-table th:first-child,
+  .inv-table td:first-child {
+    padding-left: 18px;
+  }
+  .inv-table th:last-child,
+  .inv-table td:last-child {
+    padding-right: 18px;
+  }
+  .inv-table .inv-ccy {
+    display: block;
+    margin-left: 0;
+  }
+  /* A holding's chips go under its name rather than beside it, and a
+     heading may take two lines. */
+  .inv-table th {
+    white-space: normal;
+  }
+  .inv-holding {
+    flex-wrap: wrap;
+    gap: 2px 8px;
+  }
 }
 
 /* Side by side, the chart needs more room than a narrower window leaves it

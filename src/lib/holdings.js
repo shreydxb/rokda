@@ -146,7 +146,12 @@ export function portfolioInvestedAndGain(holdings, scopeMemberId) {
 export function allocationByClass(holdings, scopeMemberId) {
   const totals = new Map();
   let grandTotal = 0;
+  // A holding with no confirmed valuation is left out, as the Value figure
+  // and the concentration leave it out: a feed price with no quote time
+  // stores a value but no priced_at, and the bar added it to a total the
+  // figure beside it didn't (SHR-387).
   for (const h of holdings) {
+    if (isAwaitingFirstValuation(h)) continue;
     const v = scopedHoldingValue(h, scopeMemberId);
     totals.set(h.asset_class, (totals.get(h.asset_class) ?? 0) + v);
     grandTotal += v;
@@ -231,7 +236,6 @@ export function largestConcentration(holdings, scopeMemberId, capPct = null) {
   if (!(total > 0)) return null;
   const bySector = new Map();
   let holding = null;
-  let untagged = 0;
   // The largest holding with no sector yet: the one most worth tagging.
   let untaggedTop = null;
   for (const h of invested) {
@@ -242,12 +246,18 @@ export function largestConcentration(holdings, scopeMemberId, capPct = null) {
     if (!holding || value > holding.value) holding = { name: h.name, sector, value };
     if (sector) bySector.set(sector, (bySector.get(sector) ?? 0) + value);
     else if (hasSector(h.asset_class)) {
-      untagged += 1;
       if (!untaggedTop || value > untaggedTop.value) untaggedTop = { id: h.id, value };
     }
   }
+  // Counted as the table's Untagged chips count them: a holding not valued
+  // yet needs its sector as much as any (SHR-387). The chip still opens the
+  // largest valued one, the one most worth tagging, or failing that the
+  // first unvalued one.
+  const untaggedAll = holdings.filter((h) => hasSector(h.asset_class) && !h.sector);
+  const untagged = untaggedAll.length;
+  if (!untaggedTop && untaggedAll.length > 0) untaggedTop = { id: untaggedAll[0].id, value: 0 };
   const cap = (share) => (Number(capPct) > 0 ? { pct: Number(capPct), above: share > Number(capPct) / 100 } : null);
-  if (!holding) return { kind: 'spread', name: null, sector: null, value: 0, share: 0, total, untagged: 0, untaggedId: null, cap: cap(0) };
+  if (!holding) return { kind: 'spread', name: null, sector: null, value: 0, share: 0, total, untagged, untaggedId: untaggedTop?.id ?? null, cap: cap(0) };
   const [sector, sectorValue] = [...bySector.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0] ?? [null, 0];
   const largest =
     sectorValue > holding.value

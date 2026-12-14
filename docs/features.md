@@ -421,29 +421,38 @@ Net worth, which holds the accounts.
   India and the rest present), the Prices stamp (when the feed last ran; its
   pop-over gives the oldest valuation, the live feeds, any that failed, and
   that the page's own Refresh re-reads what is stored while "Refresh prices"
-  fetches), a "{n} stale" chip opening the first, Refresh prices and
-  + Holding. A failed refresh is a banner with Try again; holdings whose feed
-  failed are named in a warning banner. Then one strip: Value, Invested,
+  fetches; a valuation from another year gives its year), a "{n} stale
+  prices" chip opening the first, Refresh prices and + Holding. A failed
+  refresh is a banner with Try again; holdings whose feed failed are named
+  in a warning banner, and exchange rates that failed while the prices
+  came in have a warning of their own. Try again waits while a refresh
+  runs. Then one strip: Value, Invested,
   Profit not yet taken (and its share of cost), Profit on sales this year (in
   dirhams, a rupee sale at its own day's rate; how many sales, after tax, and
   any awaiting the broker's tax) and Change today. **Value over time** draws
   the daily value over 1W to 5Y (a "Partial history" chip names the holdings
-  some days leave out), with the change over the range and today's value
-  beneath, a day picked reading its own. **Allocation** stacks the holdings
-  by asset class, and under it the largest concentration, a sector or a
+  some days leave out; dates along the foot, Today last), with the change
+  over the range and today's value beneath, a day picked reading its own.
+  **Allocation** stacks the holdings with a confirmed valuation (as Value
+  counts them) by asset class, and under it the largest concentration, a sector or a
   single holding, as a share of investments (cash left out) on a bar with
   the household's cap as a tick: "Above 25% cap" in warning colour, or
-  within it, "{n} untagged" opening the holding most worth tagging, and "Set
+  within it, "{n} untagged" (every untagged holding, as the table's chips
+  count them) opening the holding most worth tagging, and "Set
   a cap" or "Change cap" in place, for the household. **Holdings**, largest
   first: name (Stale price and Untagged chips; class and sector beneath),
   owner, units, average price and price now in the holding's currency
   ("manual" where no feed sets it), invested, value (share of total), profit
-  (share of cost) and today's change; a holding sold down to nothing moves
-  to a "Sold" fold with what its sales made.
+  (share of cost) and today's change, all nine in view from 1,100 px; a
+  holding sold down to nothing moves to a "Sold" fold with what its sales
+  made, in the page's currency.
 - **A holding** opens in a drawer from its row, or from its address
   (`/wealth?tab=investments&holding={id}`, which To do's Update price links
   to), on **Details**, **Trades** or **Dividends**, one editor behind the
-  three tabs, so nothing typed is lost between them. A share or share fund
+  three tabs, so nothing typed is lost between them. The browser's Back asks
+  before it takes unsaved work away, a holding the household doesn't have is
+  taken out of the address, and a failed price refresh is said beside the
+  value. A share or share fund
   is tagged with its sector once, in its details: one of the market
   sectors, or for an Indian holding the sector its broker's statement gives
   it (Defence, FMCG, Auto ancillary and the like); a fund spread across
