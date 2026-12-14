@@ -322,7 +322,7 @@ export function Drawer({ kicker, title, dirty = false, tabs, tab, onTab, footer,
     if (bodyRef.current) bodyRef.current.scrollTop = 0;
   }, [tab]);
   return (
-    <div className="ds-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
+    <div className="ds-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose?.({ outside: true })}>
       <div className={`ds-drawer${wide ? ' ds-drawer-wide' : ''}`} ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId} onKeyDown={onKeyDown}>
         <div className="ds-drawer-head">
           <div className="ds-drawer-titles">

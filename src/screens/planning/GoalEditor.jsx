@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import { useCloseGuard } from '../../lib/useCloseGuard';
+import { useBackGuard } from '../../lib/useBackGuard';
 import DiscardPrompt from '../DiscardPrompt';
 import { Drawer } from '../../design-system/kit';
 import { supabase } from '../../lib/supabaseClient';
@@ -45,6 +46,9 @@ export default function GoalEditor({
   tab: shownTab,
   onTab,
   focusTab = false,
+  // Deleted elsewhere while open: the draft stays to be copied, and nothing
+  // is offered that would act on a goal that is gone (GoalDrawer.jsx).
+  gone = false,
   onClose,
   onSaved,
   onChanged = onSaved,
@@ -75,7 +79,7 @@ export default function GoalEditor({
   // otherwise its own.
   const [ownTab, setOwnTab] = useState('details');
   const tab = goal ? (shownTab ?? ownTab) : 'details';
-  const setTab = (next) => (onTab ? onTab(next) : setOwnTab(next));
+  const pickTab = (next) => (onTab ? onTab(next) : setOwnTab(next));
   const [form, setForm] = useState(() => initialForm(goal));
   const [dirty, setDirty] = useState(false);
   // Fields are marked wrong only once a save has been tried, not on opening.
@@ -117,9 +121,17 @@ export default function GoalEditor({
   const unsaved = dirty || pendingWork !== '';
   // The kit's drawer answers Escape on itself (lib/useCloseGuard.js), which
   // steps back out of a pending confirmation before it closes anything.
+  // Back asks before it takes unsaved work away, as Cancel and Escape do;
+  // every way out on purpose takes the guard away first (lib/useBackGuard.js,
+  // SHR-387).
+  const { release } = useBackGuard({ dirty: unsaved, onBack: () => requestClose() });
+  const leaveNow = () => release(onClose);
+  // Another tab changes the address but stays in the drawer: the guard goes
+  // back on once there.
+  const setTab = (next) => release(() => pickTab(next), { leaving: false });
   const { confirmingClose, requestClose, keepEditing, escapeKey } = useCloseGuard({
     dirty: unsaved,
-    onClose,
+    onClose: leaveNow,
     listen: false,
     onEscape: () => {
       if (confirmingRemove) cancelRemove();
@@ -146,7 +158,7 @@ export default function GoalEditor({
     );
   async function handleSave(e) {
     e.preventDefault();
-    if (saving) return;
+    if (saving || gone) return;
     setNotice(null);
     const firstProblem = ['target', 'rate', 'name', 'planned', 'priority'].find((key) => fieldProblems[key]);
     if (firstProblem) {
@@ -177,7 +189,7 @@ export default function GoalEditor({
       setFormError(saveError.message);
       return;
     }
-    await onSaved();
+    await release(onSaved);
   }
 
   // Runs one write for the Contributions or Linked section and reports its
@@ -308,7 +320,7 @@ export default function GoalEditor({
       setFormError(doneError.message);
       return;
     }
-    await onSaved();
+    await release(onSaved);
   }
 
   async function handleDelete() {
@@ -325,7 +337,7 @@ export default function GoalEditor({
       setFormError(delError.message);
       return;
     }
-    await onSaved();
+    await release(onSaved);
   }
 
   // A section's messages. The status line is always in the page, so a screen
@@ -390,12 +402,12 @@ export default function GoalEditor({
 
   const footer = (
     <div className="te-actions gd-foot">
-      {goal && (
+      {goal && !gone && (
         <button type="button" className="om-btn te-delete" onClick={handleDelete} aria-disabled={saving}>
           {confirmingDelete ? 'Confirm delete?' : 'Delete'}
         </button>
       )}
-      {goal && (
+      {goal && !gone && (
         <button
           type="button"
           className="om-btn"
@@ -408,7 +420,11 @@ export default function GoalEditor({
       )}
       <div className="te-actions-right">
         {confirmingClose ? (
-          <DiscardPrompt onDiscard={onClose} onKeepEditing={keepEditing} />
+          <DiscardPrompt onDiscard={leaveNow} onKeepEditing={keepEditing} />
+        ) : gone ? (
+          <button type="button" className="om-btn" onClick={requestClose}>
+            Close
+          </button>
         ) : (
           <>
             <button type="button" className="om-btn" onClick={requestClose}>
@@ -446,6 +462,11 @@ export default function GoalEditor({
       }
     >
       <div ref={bodyRef} className="gd-body">
+        {gone && (
+          <p className="ov-warn" role="alert" style={{ marginTop: 0, fontSize: 12.5 }}>
+            This goal was deleted elsewhere. Copy what you need from your draft, then close.
+          </p>
+        )}
         {/* Each tab in a plain wrapper: the editor's sections set their own
             display, which would override `hidden` on them (the revamp,
             phase 5b). */}

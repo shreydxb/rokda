@@ -8,7 +8,7 @@ import { debtOrder, debtsWithAccounts, minimumOnlyPayoff, orderDebts, simulatePa
 import { cashReserve } from '../../lib/monthlyCheck';
 import { planningModel } from '../../lib/planningModel';
 import { neverLoaded } from '../../lib/loadState';
-import { DEBT_INPUTS, DEBT_PLAN_INPUTS, GOALS_INPUTS, projectionInputs } from './planningSources';
+import { DEBT_INPUTS, GOALS_INPUTS, projectionInputs } from './planningSources';
 
 // The Plan's figures: the stop year, the goals for the next 3 years, the
 // debts and when they clear, the monthly check, and what needs a decision.
@@ -98,7 +98,7 @@ export function usePlanFigures({ household = null, members, me, accounts, transa
   // one is provisional until they are (Planning audit, 1.1); what the start
   // leaves out is said beside the answer. Household-wide, as the projections
   // are, and worked out once with the model for every tab (3.15).
-  const { unentered, incomplete: basisIncomplete } = model.startGaps;
+  const { unentered } = model.startGaps;
   const provisional = unentered.length > 0 ? `Provisional: ${unentered.length} balance${unentered.length === 1 ? '' : 's'} not entered, counted as 0` : null;
   // With ages set, the Life plan answers when work can stop, and only it does:
   // the 25x target of money that lasts forever, decades later, used to answer
@@ -110,7 +110,6 @@ export function usePlanFigures({ household = null, members, me, accounts, transa
   // said "All clear" and moved the stop year (lib/loadState.js, neverLoaded).
   const goalsMissing = neverLoaded(sources, GOALS_INPUTS);
   const debtsMissing = neverLoaded(sources, DEBT_INPUTS);
-  const debtPlanMissing = neverLoaded(sources, DEBT_PLAN_INPUTS);
   const answerMissing = neverLoaded(sources, projectionInputs(forecast));
   const accountsMissing = neverLoaded(sources, ['household', 'accounts']);
 
@@ -151,5 +150,7 @@ export function usePlanFigures({ household = null, members, me, accounts, transa
   // it is not raised (2.7).
   const shortOfCash = goalRows.filter((r) => r.kind === 'near' && (r.state === 'saving' || r.state === 'due') && !r.plan?.enough);
 
-  return { goals, debts, scopeMemberId, now, goalRows, nearGoals, nearCash, nearCost, visibleDebts, totalOwed, atMinimums, canProjectDebt, debtPlan, forecast, unentered, basisIncomplete, provisional, stop, goalsMissing, debtsMissing, debtPlanMissing, answerMissing, accountsMissing, keptCost, reserve, reserveMissing, shortOfCash, assumptions };
+  // What Overview's Plan strip and To do read, and nothing more: the retired
+  // planning summary's extras went with it (SHR-387).
+  return { now, nearGoals, nearCash, nearCost, visibleDebts, totalOwed, atMinimums, canProjectDebt, debtPlan, forecast, provisional, stop, goalsMissing, debtsMissing, answerMissing, reserve, reserveMissing, shortOfCash };
 }

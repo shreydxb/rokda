@@ -323,8 +323,10 @@ export default function Plan({
         householdOnly={householdOnly}
       />
 
+      {/* Each band is named by its heading alone: the card under it named the
+          same again, so a screen reader heard it twice (SHR-387). */}
       <h2 className="pl-band-h">When can we stop?</h2>
-      <section className="ds-card pl-stop" aria-label="When can we stop?">
+      <section className="ds-card pl-stop">
         {(warnings.length > 0 || saveError) && (
           <div className="pl-warns">
             {warnings.map((w) => (
@@ -576,7 +578,7 @@ function Levers({ result, shortRow, earliest, extra, mostSpend, stopYear, endYea
   );
   if (result.lasts) {
     return (
-      <section className="ds-card pl-levers" aria-label="What would it take?">
+      <section className="ds-card pl-levers">
         <div className="pl-lasts">
           <Chip tone="pos">{`Lasts to ${endYear}`}</Chip>
           <span className="pl-ink2">{`Nothing more is needed on ${scenarioLabel}.`}</span>
@@ -595,7 +597,7 @@ function Levers({ result, shortRow, earliest, extra, mostSpend, stopYear, endYea
   }
   if (shortRow?.working) {
     return (
-      <section className="ds-card pl-levers" aria-label="What would it take?">
+      <section className="ds-card pl-levers">
         <p className="pl-goal-short">
           {`The pot is ${aed(shortRow.short)} short for ${shortRow.goals.map((g) => g.name).join(', ')} in ${shortRow.year}. Move it later or make it smaller`}
           {extra !== null && <span className="ds-muted">{` · or save ${aed(extra / 12)} more a month from now`}</span>}
@@ -604,7 +606,7 @@ function Levers({ result, shortRow, earliest, extra, mostSpend, stopYear, endYea
     );
   }
   return (
-    <section className="ds-card pl-levers" aria-label="What would it take?">
+    <section className="ds-card pl-levers">
       <KpiStrip
         items={[
           {

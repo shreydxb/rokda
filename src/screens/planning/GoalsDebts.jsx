@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useSearchParams } from 'react-router-dom';
 import { useNow } from '../../lib/useNow';
 import { useScope } from '../../lib/ScopeContext';
@@ -13,7 +14,8 @@ import { debtOrder, debtsWithAccounts, extraPaymentEffect, minimumOnlyPayoff, mi
 import { andList } from '../../lib/words';
 import { planningModel } from '../../lib/planningModel';
 import { couldntLoad, neverLoaded } from '../../lib/loadState';
-import { Avatar, Banner, Card, Chip, EmptyState, Fold, InfoButton, KpiStrip, ProgressBar, Segmented, WarningRow } from '../../design-system/kit';
+import { Avatar, Banner, Card, Chip, EmptyState, Fold, InfoButton, KpiStrip, Popover, ProgressBar, Segmented, WarningRow } from '../../design-system/kit';
+import { accountHref } from '../../lib/activityLink';
 import { Tools } from '../PageTools';
 import { DEBT_INPUTS, DEBT_PLAN_INPUTS, GOALS_INPUTS, projectionInputs } from './planningSources';
 import Withheld from './Withheld';
@@ -207,7 +209,9 @@ function GoalsHalf({ household, members, accounts, holdings, transactions, recur
                           </button>
                         </div>
                       </td>
-                      <td className="gd-num">{fmt(Number(g.target_amount))}</td>
+                      {/* A shared goal counts half in one person's view, as it
+                          does in the tables above (SHR-387). */}
+                      <td className="gd-num">{fmt(Number(g.target_amount) * (scopeMemberId !== null && g.is_shared ? 0.5 : 1))}</td>
                       <td className="ds-muted">{`Done ${doneMonth(g)}`}</td>
                       <td className="gd-status">
                         <Chip>Done</Chip>
@@ -278,15 +282,27 @@ function GoalTable({ rows, members, onOpen }) {
               <td className="gd-num">{r.needs != null ? fmt(r.needs) : ''}</td>
               <td className={`gd-num gd-pace${r.paceLow ? ' gd-low' : ''}`}>{r.pace != null ? signed(r.pace) : ''}</td>
               <td className="gd-status">
-                <Chip tone={r.chip.tone} title={r.why}>
-                  {r.chip.label}
-                </Chip>
+                {/* Why, a press away: a tooltip never shows to a keyboard or a
+                    touch (SHR-387). */}
+                <ReasonChip tone={r.chip.tone} label={r.chip.label} name={`${r.goal.name}: ${r.chip.label}, why`}>
+                  {r.why}
+                </ReasonChip>
               </td>
             </tr>
           ))}
         </tbody>
       </table>
     </div>
+  );
+}
+
+// A status chip that says why when pressed, as the Feed chip on Dividends
+// does.
+function ReasonChip({ tone, label, name, children }) {
+  return (
+    <Popover label={label} name={name} className={`ds-chip ds-chip-${tone} gd-reason`} chevron={false}>
+      <p className="gd-why">{children}</p>
+    </Popover>
   );
 }
 
@@ -357,13 +373,22 @@ function DebtsHalf({ household, members, accounts, data, sources, onRetry, scope
   // plan (decision 4 of the phase 6 design). Null follows the saved figure.
   const saved = assumptions?.debt_extra_payment != null ? Number(assumptions.debt_extra_payment) : null;
   const [draft, setDraft] = useState(null);
+  // A number field the browser can't read (letters, in Firefox) gives an
+  // empty value: it is not a blank, which would clear the saved figure
+  // (SHR-387).
+  const [unreadable, setUnreadable] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
-  const typed = draft ?? (saved != null ? String(saved) : '');
-  const blankTyped = typed.trim() === '';
-  const valid = blankTyped || (Number.isFinite(Number(typed)) && Number(typed) >= 0);
+  const savedText = saved != null ? String(saved) : '';
+  const typed = draft ?? savedText;
+  const blankTyped = typed.trim() === '' && !unreadable;
+  const valid = !unreadable && (blankTyped || (Number.isFinite(Number(typed)) && Number(typed) >= 0));
   const amount = valid && !blankTyped ? Number(typed) : 0;
   const changed = draft !== null && valid && (blankTyped ? null : Number(typed)) !== saved;
+  const reset = () => {
+    setDraft(null);
+    setUnreadable(false);
+  };
   const effect = useMemo(() => extraPaymentEffect(ordered, householdView ? amount : 0), [ordered, householdView, amount]);
 
   const notLoaded = neverLoaded(sources, DEBT_INPUTS);
@@ -405,15 +430,17 @@ function DebtsHalf({ household, members, accounts, data, sources, onRetry, scope
   async function makeThePlan() {
     setSaving(true);
     setSaveError('');
+    const sent = typed;
     const { error } = await supabase.from('planning_assumptions').upsert({ household_id: household?.id, debt_extra_payment: blankTyped ? null : amount }, { onConflict: 'household_id' });
     setSaving(false);
     if (error) {
       setSaveError(`The extra payment wasn't saved: ${error.message}`);
       return;
     }
-    // The typed figure stays until the saved one is read again.
+    // The typed figure stays until the saved one is read again, and a figure
+    // typed meanwhile stays after it (SHR-387).
     await reload();
-    setDraft(null);
+    setDraft((current) => (current === sent ? null : current));
   }
 
   const minimumsWhen = effect.minimums.months !== null ? payoffMonthLabel(effect.minimums.months, now) : 'no date';
@@ -489,7 +516,7 @@ function DebtsHalf({ household, members, accounts, data, sources, onRetry, scope
               {ordered.map((d) => {
                 const paid = d.original_amount ? Math.max(0, 1 - Number(d.balance) / Number(d.original_amount)) : null;
                 return (
-                  <tr key={d.id} className="gd-row" onClick={(e) => !e.target.closest('button') && onOpen(d.id)}>
+                  <tr key={d.id} className="gd-row" onClick={(e) => !e.target.closest('button, a') && onOpen(d.id)}>
                     <td>
                       <div className="gd-goal">
                         {ownerAvatar(d, members)}
@@ -498,14 +525,32 @@ function DebtsHalf({ household, members, accounts, data, sources, onRetry, scope
                             {d.name}
                           </button>
                           {d.note && <div className="gd-sub">{d.note}</div>}
+                          {/* Why it is left out, and the way in: Link account
+                              only for a debt with no account; a closed one is
+                              changed in the debt, and one with no value is
+                              valued in its own account (SHR-387). */}
                           {!d.inNetWorth && (
                             <div className="gd-flags">
-                              <Chip tone="warn" title={d.account ? 'Its account has no value, so net worth leaves it out.' : 'No account carries it, so net worth leaves it out.'}>
-                                Not in net worth
-                              </Chip>
-                              <button type="button" className="ds-link ds-link-accent" onClick={() => onOpen(d.id)}>
-                                Link account
-                              </button>
+                              <ReasonChip tone="warn" label="Not in net worth" name={`${d.name}: not in net worth, why`}>
+                                {!d.account
+                                  ? 'No account carries it, so net worth leaves it out.'
+                                  : d.account.archived_at
+                                    ? 'Its account is closed, so net worth leaves it out.'
+                                    : 'Its account has no value in dirhams, so net worth leaves it out.'}
+                              </ReasonChip>
+                              {!d.account ? (
+                                <button type="button" className="ds-link ds-link-accent" onClick={() => onOpen(d.id)}>
+                                  Link account
+                                </button>
+                              ) : d.account.archived_at ? (
+                                <button type="button" className="ds-link ds-link-accent" onClick={() => onOpen(d.id)}>
+                                  Change account
+                                </button>
+                              ) : (
+                                <Link className="ds-link ds-link-accent" to={accountHref(d.account.id)} state={{ drawer: true }}>
+                                  Value its account
+                                </Link>
+                              )}
                             </div>
                           )}
                         </div>
@@ -546,20 +591,30 @@ function DebtsHalf({ household, members, accounts, data, sources, onRetry, scope
               step="50"
               inputMode="numeric"
               placeholder="0"
-              value={typed}
+              // In one person's view the box is the household's saved figure,
+              // never a figure typed in Both and not saved (SHR-387).
+              value={householdView ? typed : savedText}
               disabled={!householdView}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => {
+                setUnreadable(Boolean(e.target.validity?.badInput));
+                setDraft(e.target.value);
+              }}
+              // Letters don't change the field's value, so onChange doesn't
+              // fire for them; the input event does.
+              onInput={(e) => setUnreadable(Boolean(e.currentTarget.validity?.badInput))}
               aria-invalid={!valid}
             />
             {!householdView ? (
               <span className="ds-muted">The extra payment is the household&rsquo;s, one figure for both: switch to Both to try one.</span>
             ) : !valid ? (
               <span className="ds-warn-ink">An extra payment of 0 or more.</span>
+            ) : amount > 0 && atMinimums.owed === 0 ? (
+              <span className="ds-muted">Nothing is owed, so an extra payment changes nothing.</span>
             ) : amount > 0 && effect.months !== null ? (
               <span>
                 <span className="ds-muted">→ </span>
                 {`Clears ${payoffMonthLabel(effect.months, now)}`}
-                {effect.saves !== null && (
+                {effect.saves !== null && Math.round(effect.saves) > 0 && (
                   <>
                     {' · saves '}
                     <b className="ds-pos">{fmt(Math.round(effect.saves))}</b>
@@ -576,7 +631,7 @@ function DebtsHalf({ household, members, accounts, data, sources, onRetry, scope
             {householdView && changed && (
               <span className="gd-unsaved">
                 <Chip tone="warn">Not saved</Chip>
-                <button type="button" className="ds-link" onClick={() => setDraft(null)}>
+                <button type="button" className="ds-link" onClick={reset}>
                   Reset
                 </button>
                 <button type="button" className="ds-btn ds-btn-sm" onClick={makeThePlan} disabled={saving}>
