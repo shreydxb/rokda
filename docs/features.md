@@ -488,17 +488,20 @@ Net worth, which holds the accounts.
   part was a one-off" / "No, all ordinary"; splits the trades don't show,
   opening the holding's trades; dividends to add by hand); then one strip:
   received over the last twelve months (or since the record starts, the
-  presumed part as a chip, and behind its (i) what the figures leave out and
+  presumed part as a chip that says, pressed, what presumed means, and
+  behind its (i) what the figures leave out and
   where each market is counted from), expected over the next twelve (with
   its change on the last twelve once the record covers them, and how many
   holdings aren't projected), about so much a month, and against recorded
   spending. "By month" draws the last twelve months and the next twelve, a
   bar a month (received solid, presumed paler, expected outlined, today
-  marked), switching between Received and Earned (a receipt with no
+  marked; the arrow keys step from this month), switching between Received
+  and Earned (a receipt with no
   ex-date is left out of Earned, and it says how many), with this year so
   far and next year's expected (named by the months the twelve ahead hold);
   beside it "Coming up", the earned and declared dividends still to come
-  in, "Record" for one that arrived and Fix or Skip under "⋯". "By holding"
+  in, "Record" for one that arrived and Fix or Skip under "⋯", each row's
+  form open on its own, so another row's doesn't take what was typed. "By holding"
   is a table grouped by market (the group row giving what is withheld there
   and the market's received and expected): each share's sector, rhythm,
   last amount, received, expected, yield on value and on cost, and next
@@ -517,8 +520,10 @@ Net worth, which holds the accounts.
   "Set tax year" (a final dividend declared in March counts in the March
   year), the return with "Edit" (claim basis, filed or revised, the
   dividend figures), and what happened to the refund with "Add", "Fix" and
-  "Remove". Shared holdings are named apart, since a return is one
-  person's.
+  "Remove". A year that leaves the list while it is open (its dividends
+  changed, or the view moved to another member) stays open on what it
+  showed and says so. Shared holdings are named apart, since a return is
+  one person's.
 ## Planning (`/planning`)
 
 Three tabs, as the prototype has them (the revamp, phase 6): Plan, Goals &

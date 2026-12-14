@@ -4,8 +4,12 @@ import { nearestIndex } from './scale';
 // and End move the pick once the chart has focus; hover or touch picks the
 // nearest column or point. Shared by src/charts/Charts.jsx and the kit's
 // charts (src/design-system/charts.jsx).
-export function handleKey(e, activeIndex, count, onActiveChange) {
-  const current = activeIndex ?? count - 1;
+// With nothing picked, the keys step from where the chart rests: its last
+// point, or `restIndex` where that is somewhere else (a chart that runs on
+// past today starts from today, SHR-387).
+export function handleKey(e, activeIndex, count, onActiveChange, restIndex = null) {
+  const rest = restIndex !== null && restIndex >= 0 && restIndex < count ? restIndex : count - 1;
+  const current = activeIndex ?? rest;
   let next = null;
   if (e.key === 'ArrowLeft') next = Math.max(0, current - 1);
   else if (e.key === 'ArrowRight') next = Math.min(count - 1, current + 1);

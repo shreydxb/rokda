@@ -173,3 +173,25 @@ test('the Dividends tab: the strip, needs you, by month, coming up, by holding, 
 
   expect(errors).toEqual([]);
 });
+
+// SHR-387: the "⋯" under an earned row opened the kit's 280 px panel from
+// its right edge, so at the narrow end of a desktop it hung off the card's
+// left side. It opens to the right now, as a small menu inside the card.
+test('at 1,100 px, a coming-up row’s ⋯ menu stays inside its card', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await stubSupabase(page, {
+    tables: {
+      holdings: [...data.holdings, ABC, XYZ, QUIET], accounts: [...data.accounts, ...ACCOUNTS], holding_dividends: DIVIDENDS, holding_trades: TRADES,
+      dividend_events: EVENTS, dividend_splits: [], dividend_special_parts: [],
+    },
+    rpc: { dividend_feed_status: FEED_STATUS },
+  });
+  await page.goto('/wealth?tab=dividends', { waitUntil: 'domcontentloaded' });
+  const coming = page.locator('.dv').getByRole('region', { name: 'Coming up' });
+  await coming.getByRole('button', { name: `More for ${LONG_NAME}` }).click();
+  const panel = coming.locator('.ds-popover-panel');
+  await expect(panel).toBeVisible();
+  const [card, menu] = [await coming.boundingBox(), await panel.boundingBox()];
+  expect(menu.x, 'the menu hangs off the card’s left').toBeGreaterThanOrEqual(card.x);
+  expect(menu.x + menu.width, 'the menu hangs off the card’s right').toBeLessThanOrEqual(card.x + card.width);
+});
