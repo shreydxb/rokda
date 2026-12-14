@@ -372,3 +372,52 @@ describe('Dividends: tax years', () => {
     expect(screen.getByRole('alert').textContent).toMatch(/tax returns/);
   });
 });
+
+// The findings 5c left for later (SHR-387).
+describe('Dividends: the findings left for later', () => {
+  const coming = () => within(section('Coming up')).getAllByRole('listitem');
+
+  it('keeps a form open in one row while another row opens its own', () => {
+    const d = data();
+    open(data({ holdingDividends: [...d.holdingDividends, div('d10', US, { status: 'earned', ex_date: ago(3), pay_date: ahead(8), paid_into_account_id: 'f-usd' })] }));
+    const [first, second] = coming();
+    fireEvent.click(within(first).getByRole('button', { name: 'Record' }));
+    const typed = first.querySelector('input[type=number]');
+    fireEvent.change(typed, { target: { value: '6.5' } });
+    fireEvent.click(within(second).getByRole('button', { name: 'Record' }));
+    expect(coming()[0].querySelector('input[type=number]').value).toBe('6.5');
+    expect(within(coming()[1]).getByRole('button', { name: 'Check' })).toBeTruthy();
+  });
+
+  it('gives the keyboard back to the row when its form closes', () => {
+    open();
+    fireEvent.click(within(coming()[0]).getByRole('button', { name: 'Record' }));
+    fireEvent.click(within(coming()[0]).getByRole('button', { name: 'Back to dividends' }));
+    expect(document.activeElement).toBe(within(coming()[0]).getByRole('button', { name: 'Record' }));
+  });
+
+  it('names its two button groups for what each chooses', () => {
+    open();
+    expect(screen.getByRole('group', { name: 'Income or tax years' })).toBeTruthy();
+    expect(within(section('By month')).getByRole('group', { name: 'Received or earned' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Show' })).toBeNull();
+  });
+
+  it('says what presumed means at a press, not only in a tooltip', () => {
+    open();
+    const chip = within(kpi('Received · 12 months')).getByRole('button', { name: /presumed: what that means$/ });
+    expect(chip.getAttribute('title')).toBeNull();
+    fireEvent.click(chip);
+    expect(screen.getByText(/presumed received 30 days after the ex-date/)).toBeTruthy();
+  });
+
+  it('steps the chart from this month, not from a year ahead', () => {
+    open();
+    const months = section('By month');
+    const chart = within(months).getByRole('group', { name: /^Dividends received by month/ });
+    const readout = () => months.querySelector('.dv-readout').textContent;
+    const label = (day) => new Date(`${day.slice(0, 7)}-15T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+    fireEvent.keyDown(chart, { key: 'ArrowRight' });
+    expect(readout()).toMatch(new RegExp(`^${label(addDays(`${TODAY.slice(0, 7)}-15`, 31))}: `));
+  });
+});

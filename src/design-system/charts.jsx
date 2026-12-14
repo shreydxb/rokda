@@ -148,7 +148,7 @@ export function PairedColumns({ groups, height = 150, formatTick = String, activ
 // came in solid, a part presumed paler on top of it, and what is expected
 // outlined above that; a line after the month marked `today`. The kit's
 // hover, touch and arrow keys pick a month, and the screen reads it out.
-export function MonthBars({ months, height = 160, formatTick = String, activeIndex = null, onActiveChange = () => {}, ariaLabel }) {
+export function MonthBars({ months, height = 160, formatTick = String, activeIndex = null, onActiveChange = () => {}, restIndex = null, ariaLabel }) {
   const [ref, width] = useChartWidth();
   const count = months.length;
   const plotW = Math.max(40, width - AXIS_W - PAD_RIGHT);
@@ -174,7 +174,7 @@ export function MonthBars({ months, height = 160, formatTick = String, activeInd
       aria-roledescription="chart"
       aria-label={ariaLabel}
       tabIndex={0}
-      onKeyDown={(e) => handleKey(e, activeIndex, count, onActiveChange)}
+      onKeyDown={(e) => handleKey(e, activeIndex, count, onActiveChange, restIndex)}
     >
       <svg width={width} height={PAD_TOP + height + X_AXIS_H} aria-hidden="true">
         <Axis ticks={ticks} y={y} width={width} formatTick={formatTick} />

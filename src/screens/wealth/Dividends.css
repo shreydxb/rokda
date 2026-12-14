@@ -125,6 +125,21 @@
   align-items: flex-start;
   gap: 8px;
 }
+/* The "⋯" sits at the left of a narrow card: its two links open as a small
+   menu under it, to the right, rather than the kit's 280 px panel hanging
+   off the card's left edge (SHR-387). The presumed chip, at the strip's
+   left, opens to the right too. */
+.dv-actions .ds-popover-panel {
+  left: 0;
+  right: auto;
+  width: max-content;
+  min-width: 112px;
+  padding: 10px 14px;
+}
+.dv-subrow .ds-popover-panel {
+  left: 0;
+  right: auto;
+}
 .dv-form {
   flex-basis: 100%;
 }

@@ -90,8 +90,8 @@ describe('Tax years', () => {
     open();
     const drawer = openYear(FY25);
     expect(drawer.textContent).toContain('Tax year · One');
-    expect(within(drawer).getByText('agrees with AIS and 26AS')).toBeTruthy();
-    expect(within(drawer).getByText(`dividend tax surplus INR 108.00; refund INR 5,000.00 credited ${shortDate('2026-10-05')}`)).toBeTruthy();
+    expect(within(drawer).getByText('Agrees with AIS and 26AS')).toBeTruthy();
+    expect(within(drawer).getByText(`Dividend tax surplus INR 108.00; refund INR 5,000.00 credited ${shortDate('2026-10-05')}`)).toBeTruthy();
     expect(within(drawer).getByText('Income: Rokda INR 1,000.00 · AIS INR 1,000.00 · agrees with AIS')).toBeTruthy();
     expect(within(drawer).getByText('Tax: Rokda INR 208.00 · 26AS INR 208.00 · AIS INR 200.00 · agrees with 26AS')).toBeTruthy();
     expect(within(drawer).getByText(`Original return, filed ${shortDate('2026-07-20')}`)).toBeTruthy();
@@ -158,7 +158,7 @@ describe('Tax years', () => {
     open(data({ holdingDividends: [rec('d1', IN_A, '2025-08-01'), rec('d2', IN_A, '2026-05-01')] }));
     const label = 'tax year 2026-27';
     expect(cells(label).at(-1)).toBe('—');
-    expect(within(openYear(label)).getByText('no claim basis set (last year: the treaty rate of 10%)')).toBeTruthy();
+    expect(within(openYear(label)).getByText('No claim basis set (last year: the treaty rate of 10%)')).toBeTruthy();
   });
 
   // A credit date estimated (not read from a statement) leaves its year provisional.
@@ -261,5 +261,35 @@ describe("Tax years: a dividend's tax year after a refresh", () => {
     fireEvent.change(within(again).getByLabelText('Tax year'), { target: { value: '2024' } });
     await act(async () => fireEvent.click(within(again).getByRole('button', { name: 'Save tax year' })));
     expect(calls.map((c) => c.args.p_expected_version)).toEqual([1]);
+  });
+});
+
+// The findings 5c left for later (SHR-387).
+describe('Tax years: the findings left for later', () => {
+  const rerenderWith = (rerender, d, scopeMemberId = null) =>
+    rerender(
+      <ScopeProvider>
+        <CurrencyProvider>
+          <TaxYears members={MEMBERS} scopeMemberId={scopeMemberId} data={d} />
+        </CurrencyProvider>
+      </ScopeProvider>,
+    );
+
+  it('keeps a year open, and says so, when a refresh takes it out of the list', () => {
+    const { rerender } = renderScreen(<TaxYears members={MEMBERS} scopeMemberId={null} data={data()} />);
+    const drawer = openYear(FY25);
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Edit' }));
+    rerenderWith(rerender, data({ holdingDividends: [], taxStatements: [], taxStatementLines: [], taxReturns: [], taxReturnEvents: [] }));
+    const still = screen.getByRole('dialog', { name: FY25 });
+    expect(within(still).getByRole('alert').textContent).toMatch(/no longer in this view/);
+    // What was being typed is still there.
+    expect(within(still).getByRole('button', { name: 'Save return' })).toBeTruthy();
+  });
+
+  it('keeps a year open, and says so, when the view moves to another member', () => {
+    const { rerender } = renderScreen(<TaxYears members={MEMBERS} scopeMemberId={null} data={data()} />);
+    openYear(FY25);
+    rerenderWith(rerender, data(), 'm2');
+    expect(within(screen.getByRole('dialog', { name: FY25 })).getByRole('alert').textContent).toMatch(/another member/);
   });
 });

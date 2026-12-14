@@ -20,6 +20,9 @@ import TaxEventForm from './TaxEventForm';
 const TAX_SOURCES = ['taxReturns', 'taxReturnEvents', 'taxStatements', 'taxStatementLines', 'holdings', 'holdingDividends'];
 const fmt = (n) => `INR ${formatMoney(n, { decimals: 2 })}`;
 const paise = (n) => Math.round(Number(n) * 100);
+// The drawer's values start as sentences do; the same words sit mid-line
+// elsewhere, so they are written lower-case (SHR-387).
+const upper = (words) => (words ? words.charAt(0).toUpperCase() + words.slice(1) : words);
 const BASES = [
   ['declared', 'Declared that year (a final dividend)'],
   ['paid', 'Paid that year (an interim dividend)'],
@@ -81,6 +84,49 @@ export default function TaxYears({ members, scopeMemberId, data }) {
   const shared = unassignedWords(unassigned);
   const keyOf = (y) => `${y.memberId}-${y.year}`;
   const opened = openKey ? shown.find((y) => keyOf(y) === openKey) : null;
+  // A year that leaves the list while open (a refresh found its dividends
+  // gone, or the view changed to another member) stays open on what it last
+  // showed, and says so, rather than closing on what was typed (SHR-387).
+  const [lastSeen, setLastSeen] = useState(null);
+  if (opened && opened !== lastSeen) setLastSeen(opened);
+  const gone = Boolean(openKey && !opened && lastSeen && keyOf(lastSeen) === openKey);
+  const shownYear = opened ?? (gone ? lastSeen : null);
+
+  // Drawn over the list, and over the empty state when the year it shows
+  // has left the view.
+  const drawer = shownYear && (
+    <Drawer
+      kicker={`Tax year · ${nameOf(shownYear.memberId)}`}
+      title={shownYear.label}
+      wide
+      onClose={requestClose}
+      onEscape={escapeKey}
+      footer={
+        confirmingClose ? (
+          <DiscardPrompt onDiscard={closeYear} onKeepEditing={keepEditing} />
+        ) : (
+          <button type="button" className="ds-btn" onClick={requestClose}>
+            Close
+          </button>
+        )
+      }
+    >
+      {gone && (
+        <p className="ov-warn" role="alert" style={{ marginTop: 0, fontSize: 12.5 }}>
+          This tax year is no longer in this view: its dividends changed, or the view is another member&rsquo;s. What it showed is kept below; close to see the list.
+        </p>
+      )}
+      <dl className="tx-kv">
+        <dt>Dividends</dt>
+        <dd>{dividendWords(shownYear)}</dd>
+        <dt>Against AIS and 26AS</dt>
+        <dd>{upper(checkWords(shownYear))}</dd>
+        <dt>Where it stands</dt>
+        <dd>{upper(stageWords(shownYear, fmt))}</dd>
+      </dl>
+      <YearDetail key={keyOf(shownYear)} year={shownYear} data={data} onFormOpen={onFormOpen} />
+    </Drawer>
+  );
 
   if (missing.length) {
     return (
@@ -92,10 +138,15 @@ export default function TaxYears({ members, scopeMemberId, data }) {
     );
   }
   if (shown.length === 0 && !shared) {
+    // The drawer in the same place as below, so a year leaving the view
+    // keeps what was being typed in it.
     return (
-      <Card>
-        <EmptyState title="No tax years in this view" body="Indian dividends appear here by tax year once an Indian share pays." />
-      </Card>
+      <>
+        <Card>
+          <EmptyState title="No tax years in this view" body="Indian dividends appear here by tax year once an Indian share pays." />
+        </Card>
+        {drawer}
+      </>
     );
   }
   return (
@@ -164,34 +215,7 @@ export default function TaxYears({ members, scopeMemberId, data }) {
           <p className="dv-note tx-ink3">{"A holding's dividends count for its owner today: changing its owner moves them."}</p>
         </div>
       </Card>
-      {opened && (
-        <Drawer
-          kicker={`Tax year · ${nameOf(opened.memberId)}`}
-          title={opened.label}
-          wide
-          onClose={requestClose}
-          onEscape={escapeKey}
-          footer={
-            confirmingClose ? (
-              <DiscardPrompt onDiscard={closeYear} onKeepEditing={keepEditing} />
-            ) : (
-              <button type="button" className="ds-btn" onClick={requestClose}>
-                Close
-              </button>
-            )
-          }
-        >
-          <dl className="tx-kv">
-            <dt>Dividends</dt>
-            <dd>{dividendWords(opened)}</dd>
-            <dt>Against AIS and 26AS</dt>
-            <dd>{checkWords(opened)}</dd>
-            <dt>Where it stands</dt>
-            <dd>{stageWords(opened, fmt)}</dd>
-          </dl>
-          <YearDetail key={keyOf(opened)} year={opened} data={data} onFormOpen={onFormOpen} />
-        </Drawer>
-      )}
+      {drawer}
     </>
   );
 }

@@ -5523,3 +5523,33 @@ These were choices:
   was deleted elsewhere stays, so its draft can be copied.
 
 Left for later: the page on a phone, as the app is built desktop first.
+
+## Dividends' leftovers from the revamp
+
+The fresh review of Dividends (the revamp, phase 5c) left small findings
+for later (SHR-387). Some were plain fixes: two button groups both named
+"Show" (now "Income or tax years" and "Received or earned"), and the tax
+year drawer's values starting lower-case, as the same words do mid-line
+elsewhere. These were choices:
+
+- **Coming up keeps a form a row.** It had one form at a time, so opening
+  Record on a second row dropped what was typed in the first. Each row now
+  keeps its own until it is saved or left, and closing one hands the
+  keyboard back to that row's Record or "⋯" (or to the list, when the row
+  went with it).
+- **The "⋯" opens a small menu to its right.** It used the kit's 280 px
+  panel, anchored at its right edge, which at 1,100 px hung off the card's
+  left side. The kit's panel is unchanged; this menu is narrower.
+- **What "presumed" means is a press away**, on the chip itself, as the
+  Feed chip's details are: a tooltip never shows to a keyboard or a touch.
+- **The chart's arrow keys step from this month.** By month runs twelve
+  months past today, and with nothing picked the keys started from the last
+  of them. The kit's key handling takes a resting point for such a chart;
+  the others still rest on their last point.
+- **A tax year that leaves the list stays open.** A refresh that took its
+  dividends away, or a change of view to the other member, closed the
+  drawer and whatever was typed in it. It now stays on what it last showed,
+  with a warning, as a holding deleted elsewhere does.
+
+Left for later: the one-off question on a phone, as the app is built
+desktop first.

@@ -76,7 +76,7 @@ test("the Tax years view: a year a row, its drawer with the check, the return an
 
   await year.click();
   const drawer = page.getByRole('dialog', { name: 'FY 2025-26 (AY 2026-27)' });
-  await expect(drawer.getByText(/^dividend tax surplus INR 220\.00/)).toBeVisible();
+  await expect(drawer.getByText(/^Dividend tax surplus INR 220\.00/)).toBeVisible();
   await expect(drawer.getByText(/^Original return, filed /)).toBeVisible();
   // Tax higher with gross equal: a possible extra deduction, offered as a possibility.
   await expect(drawer.getByText(/^Tax: Rokda INR 416\.00 · 26AS INR 420\.00 · 26AS INR 4\.00 more: possibly an additional deduction/)).toBeVisible();

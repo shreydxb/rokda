@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabaseClient';
 import { useScope } from '../../lib/ScopeContext';
@@ -11,7 +11,7 @@ import { couldntLoad, neverLoaded } from '../../lib/loadState';
 import { dividendRefusalMessage, formatPerShare, monthLabel, shortDate } from '../../lib/dividends';
 import { buildDividendInput, comingUp, dividendHeadline, dividendsByMarket, dividendsByMonth, feedStamp, needsYou, spendingEquivalent } from '../../lib/dividendSummary';
 import { MonthBars } from '../../design-system/charts';
-import { Card, Chip, EmptyState, Fold, InfoButton, KpiStrip, Popover, Segmented, WarningRow } from '../../design-system/kit';
+import { Card, EmptyState, Fold, InfoButton, KpiStrip, Popover, Segmented, WarningRow } from '../../design-system/kit';
 import { Tools } from '../PageTools';
 import DividendForm from './DividendForm';
 import TaxYears from './TaxYears';
@@ -84,7 +84,10 @@ export default function Dividends({ household, members, me, data, loading }) {
   const missing = neverLoaded(data, needsRates ? [...SOURCES, 'fxRateHistory'] : SOURCES);
   const tools = (
     <Tools>
-      <Segmented label="Show" options={VIEWS} value={view} onChange={setView} />
+      {/* Named for what it chooses: By month's own choice is beside it on
+          the page, and two groups both called "Show" couldn't be told apart
+          (SHR-387). */}
+      <Segmented label="Income or tax years" options={VIEWS} value={view} onChange={setView} />
       {!missing.length && input.holdings.length > 0 && <FeedChip stamp={feedStamp(input)} />}
     </Tools>
   );
@@ -202,8 +205,12 @@ function Strip({ input, money, transactions }) {
               h.received.presumedAed > 0 || h.received.notCounted > 0 || later ? (
                 <span className="dv-subrow">
                   {later && <span>{`${MARKET_NAMES[later.market]} counted from ${shortDate(later.start)}`}</span>}
+                  {/* What "presumed" means is a press away, not only a tooltip
+                      a keyboard or a touch never shows (SHR-387). */}
                   {h.received.presumedAed > 0 && (
-                    <Chip title="Paid into a bank account and presumed received 30 days after the ex-date; not checked against a statement.">{`${aed(money, h.received.presumedAed)} presumed`}</Chip>
+                    <Popover label={`${aed(money, h.received.presumedAed)} presumed`} name={`${aed(money, h.received.presumedAed)} presumed: what that means`} className="ds-chip dv-presumed" chevron={false}>
+                      <p className="dv-pop">Paid into a bank account and presumed received 30 days after the ex-date; not checked against a statement.</p>
+                    </Popover>
                   )}
                   {h.received.notCounted > 0 && <span className="dv-warn">{`${h.received.notCounted} not counted: no exchange rate`}</span>}
                 </span>
@@ -329,7 +336,7 @@ function ByMonth({ input, money, today }) {
       className="dv-months"
       right={
         <Segmented
-          label="Show"
+          label="Received or earned"
           options={[
             { id: 'received', label: 'Received' },
             { id: 'earned', label: 'Earned' },
@@ -349,6 +356,8 @@ function ByMonth({ input, money, today }) {
           formatTick={(v) => money.fmtCompact(v)}
           activeIndex={pick}
           onActiveChange={setPick}
+          // The arrow keys step from this month, not from a year ahead.
+          restIndex={months.findIndex((m) => m.month === current)}
           ariaLabel={`Dividends ${said} by month, the last twelve months and the next twelve expected. Use the arrow keys to move between months.`}
         />
         <div className="dv-readout" aria-live="polite">
@@ -383,21 +392,44 @@ function ByMonth({ input, money, today }) {
 // (design/prototype comingCard): an earned one into a broker's fund can be
 // recorded here, and its other actions sit under "⋯".
 function ComingUp({ input, data, money }) {
-  const [form, setForm] = useState(null);
+  // A form a row, by its dividend: opening another row's keeps what was
+  // typed in the first (SHR-387).
+  const [forms, setForms] = useState({});
   const items = comingUp(input);
   const holdings = new Map(input.holdings.map((h) => [h.id, h]));
   const accounts = new Map((input.accounts ?? []).map((a) => [a.id, a]));
+  // A form closing hands the keyboard back to its row's Record or "⋯", or,
+  // when the row went with it (recorded, skipped), to the list.
+  const actionsRef = useRef({});
+  const listRef = useRef(null);
+  const focusNext = useRef(null);
+  useEffect(() => {
+    const id = focusNext.current;
+    if (id === null) return;
+    focusNext.current = null;
+    const to = actionsRef.current[id]?.querySelector('button') ?? listRef.current;
+    to?.focus();
+  });
+  const openForm = (id, action) => setForms((prev) => ({ ...prev, [id]: action }));
+  const closeForm = (id) => {
+    focusNext.current = id;
+    setForms((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  };
   return (
     <Card title="Coming up" className="dv-coming" flush>
       {items.length === 0 ? (
         <EmptyState title="Nothing declared or owed" />
       ) : (
-        <ul className="dv-rows">
+        <ul className="dv-rows" ref={listRef} tabIndex={-1} aria-label="Coming up">
           {items.map((x) => {
             const h = holdings.get(x.holdingId);
             const into = accounts.get(x.destinationAccountId)?.name;
             const dividend = x.dividendId ? input.dividends.find((d) => d.id === x.dividendId) : null;
-            const open = form && form.id === x.dividendId && dividend;
+            const action = dividend ? forms[x.dividendId] : undefined;
             return (
               <li key={x.dividendId ?? x.eventId} className="dv-row">
                 {/* A day in another year keeps its year (the fresh review of
@@ -410,20 +442,20 @@ function ComingUp({ input, data, money }) {
                     {h.name}
                   </span>
                   <span className="dv-ink3">{`${x.kind === 'earned' ? 'Earned' : 'Declared'} · ${native(x.net, x.currency)}${into ? ` · into ${into}` : ''}`}</span>
-                  {!open && (x.canRecord || (x.kind === 'earned' && dividend)) && (
-                    <div className="dv-actions dv-actions-under">
+                  {!action && (x.canRecord || (x.kind === 'earned' && dividend)) && (
+                    <div className="dv-actions dv-actions-under" ref={(el) => (actionsRef.current[x.dividendId] = el)}>
                       {x.canRecord && (
-                        <button type="button" className="ds-btn ds-btn-sm" onClick={() => setForm({ id: x.dividendId, action: 'record' })}>
+                        <button type="button" className="ds-btn ds-btn-sm" onClick={() => openForm(x.dividendId, 'record')}>
                           Record
                         </button>
                       )}
                       {x.kind === 'earned' && dividend && (
                         <Popover label="⋯" name={`More for ${h.name}`} chevron={false} className="ds-btn ds-btn-sm">
                           <div className="dv-menu">
-                            <button type="button" className="ds-link" onClick={() => setForm({ id: x.dividendId, action: 'fix' })}>
+                            <button type="button" className="ds-link" onClick={() => openForm(x.dividendId, 'fix')}>
                               Fix
                             </button>
-                            <button type="button" className="ds-link" onClick={() => setForm({ id: x.dividendId, action: 'skip' })}>
+                            <button type="button" className="ds-link" onClick={() => openForm(x.dividendId, 'skip')}>
                               Skip
                             </button>
                           </div>
@@ -433,17 +465,17 @@ function ComingUp({ input, data, money }) {
                   )}
                 </div>
                 <span className="dv-amount">{x.netAed !== null ? money.fmt(x.netAed) : '—'}</span>
-                {open && (
+                {action && (
                   <div className="dv-form">
                     <DividendForm
                       holding={h}
                       dividend={dividend}
-                      action={form.action}
+                      action={action}
                       accounts={input.accounts}
-                      onCancel={() => setForm(null)}
+                      onCancel={() => closeForm(x.dividendId)}
                       onSaved={async () => {
                         await data.reload();
-                        setForm(null);
+                        closeForm(x.dividendId);
                       }}
                     />
                   </div>
