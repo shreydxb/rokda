@@ -11,7 +11,7 @@ verified against. This file records what those names refer to.
 | Cloudflare default | https://rokda-home.pages.dev | The same Pages project, behind the same Access lock |
 | Retired | https://rokda-app.netlify.app | Netlify, retired in October 2026: the site is deleted, and `netlify.toml` with it |
 | Retired | https://shreydxb.github.io/rokda/ | GitHub Pages, retired in October 2026: its workflow is gone, and the site is unpublished in the repository's settings |
-| Preview | Not provisioned/verified yet | PR #1 targets dev; confirm base-branch deploy eligibility and preview configuration |
+| Preview | None, by decision | Branch previews would run unreviewed code against the household's data; see "No isolated preview environment" below |
 
 The correction build identifies itself in the sidebar footer (`build <short sha>`,
 full commit and build time in the tooltip). Cloudflare Pages supplies
@@ -68,7 +68,10 @@ Setting it up (Cloudflare dashboard; done once by the owner):
 
 Cloudflare builds on every push to `main`, not after CI. `main` only takes
 pull requests whose required checks passed on a head that was up to date with
-it (`docs/main-ruleset.json`), so what it builds has already passed CI.
+it (`docs/main-ruleset.json`), so what it builds has already passed CI. Each
+deploy posts a "Cloudflare Pages" check run on its commit; the release job
+("production matches main") waits for it and fails if the deploy failed or
+never reported (`scripts/wait-for-cloudflare.mjs`).
 
 ### The household's domain and Cloudflare Access
 
@@ -118,27 +121,23 @@ The live project has **no Supabase development branches**. A Git branch is not a
 separate database: work on `claude/**` still points at whatever
 `VITE_SUPABASE_URL` is configured for the build.
 
-### Isolated environment for mutation tests — decision required
+### No isolated preview environment (decided 15 Dec 2026)
 
-Write, retry, and concurrency tests (account archival, Inbox approval
-idempotency, month-close idempotency) must not run against live household
-records. None of the existing projects is a safe target: `rokda` is live, and
-the other two hold real historical data.
+Write, retry and concurrency behaviour never runs against the household's
+records. It is covered without a hosted test database:
 
-Options, for the owner to choose — creating any of these is a deployment/billing
-decision and is deliberately **not** made by this correction pass:
+- the database suites build a fresh Postgres from `supabase/migrations/` in
+  CI and run the behaviour, row-level security (as a signed-in user) and
+  concurrency cases (`fresh database from supabase/migrations`);
+- the browser checks run every screen against a stubbed Supabase that can
+  also fail reads and saves;
+- unit and screen tests cover the money logic in `src/lib/` and the screens.
 
-1. **A Supabase development branch on `rokda`.** Closest to production, branches
-   are a paid feature, and merging a branch back changes the live schema.
-2. **A separate free-tier Supabase project `rokda-test`.** Isolated by
-   construction; schema is rebuilt from `supabase/migrations/`, seeded with
-   synthetic fixtures only. Recommended.
-3. **A local stack (`supabase start`).** Free and fully isolated; does not prove
-   anything about hosted configuration (RLS is the same, platform settings are not).
-
-Until one exists, mutation behaviour in this repo is covered by unit and
-component tests over pure functions and mocked Supabase clients, and every
-handoff says so under "Known limitations".
+A second Supabase project for previews was considered and declined: on the
+free plan it pauses after a week idle, so previews would meet a sleeping
+database, and its schema and synthetic data would need keeping in step.
+`docs/decisions.md`, "What must pass before a merge, and what proves a
+release".
 
 ## Migrations
 

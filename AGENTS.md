@@ -203,10 +203,13 @@ Functions match the commit.
    `git mv` the file to that version, and add its entry to
    `docs/applied-migrations.json` with `fingerprint`, `framingFingerprint`
    (from `scripts/compare-migrations.mjs`) and `fingerprintVersion: 2`.
-4. `npm run compare:migrations -- --strict` must pass. Push, wait for green
-   CI, merge (squash).
+4. `npm run compare:migrations -- --strict` must pass. Push: the pull
+   request's "migrations applied to production" check, red until now, turns
+   green. Wait for all of CI to be green, then merge (squash).
 5. Edge Functions deploy from `main` through the Supabase GitHub
-   integration; Cloudflare Pages builds `main` on every push. Check both.
+   integration; Cloudflare Pages builds `main` on every push. The release
+   check ("production matches main") proves the database, the functions and
+   Cloudflare's deploy of the commit; read its result.
 
 ## Git
 
