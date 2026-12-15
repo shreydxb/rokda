@@ -47,29 +47,18 @@ satisfy a rule.
 
 Every build knows its own commit. `vite.config.js` injects `__BUILD_SHA__` from
 `VITE_COMMIT_SHA`, Cloudflare's `CF_PAGES_COMMIT_SHA`, CI's `GITHUB_SHA`, or local `git rev-parse HEAD`,
-and the sidebar footer renders it (`build abc1234`, with the full commit and build
-time in its tooltip). A QA handoff names a preview URL; the preview names the commit
-it was actually built from.
+and the foot of Settings → Household shows it (`build abc1234`, with the full commit
+and build time on hover), so anyone checking the live site can name the commit it
+was built from.
 
-## QA and release
+## How work is organised
 
-Claude implements, ChatGPT verifies. The process lives in the Linear project "Rokda"
-(team Alex):
+`AGENTS.md` is the one set of rules for anyone, person or AI agent, working
+here: where each fact lives, what never goes into this public repository, and
+how work moves from an issue to production. In short:
 
-- **QA and release contract** — the handoff and verdict templates.
-- **QA review — 2026-09-05 — 9bd6a59** — the findings this correction pass addresses.
-- **QA regression reproductions — 9bd6a59** — the synthetic checks, now ported into
-  `src/**/*.test.js`.
-
-Status flow: Todo/Backlog → In Progress → In Review (`Rokda: Ready for QA`) → QA
-verified (`Rokda: QA passed`) → Done (`Rokda: Released`). Claude never sets
-`Rokda: QA passed` itself, and a green CI run is not QA approval.
-
-See `docs/features.md` for a map of everything the app does, `docs/environments.md` for the database and preview environments a handoff
-must name, and `docs/decisions.md` for the product decisions the maths relies on
-(manual balance snapshots, dated valuations, closed accounts, planned versus
-posted).
-
-## Planning
-
-Tracked in Linear, project "Rokda".
+- `docs/features.md` says what the app does; `docs/decisions.md` says why.
+- Open work, the owner's own steps and anything private are tracked in Linear,
+  project "Rokda".
+- A change is done when it is merged, applied and checked live, not when CI
+  is green.

@@ -1,0 +1,217 @@
+# Working on Rokda
+
+Rokda is one household's finance app: a React screen app, a Supabase
+database, and a Telegram bot. These are the rules for every agent that works
+on it, whichever tool it runs in. Tool-specific files (`CLAUDE.md` and the
+like) point here and add nothing that contradicts it.
+
+## Where each fact lives
+
+Look a fact up in its home; never keep a second copy elsewhere.
+
+| Fact | Home |
+|---|---|
+| What the app does, screen by screen | `docs/features.md` |
+| Why it works that way | `docs/decisions.md` (start from its index by area) |
+| A feature's design, and its build plan | `docs/superpowers/specs/`, `docs/superpowers/plans/` |
+| Environments, hosts, secrets' names | `docs/environments.md` |
+| Backups and recovery | `docs/backup-restore.md` |
+| What's next, in progress or blocked | Linear, project "Rokda" (team Shreyash) |
+| Steps only the owner can take | Linear issues |
+| Private how-tos, reviews, household figures | Linear documents and issue comments |
+| The household's own plan | The app, Planning → Notes |
+| The data | Supabase. Never copied into the repo or into Linear text |
+
+Linear's "Start here" document lists the open work and the private
+runbooks. Specs and plans are records of the time they were written; where a
+later decision in `docs/decisions.md` disagrees, the decision wins.
+
+## The repository is public
+
+Nothing private goes into code, tests, docs, commits, branch names or pull
+request text:
+
+- no real names, email addresses, account or card numbers, balances,
+  salaries or any household figure;
+- no keys, tokens or passwords, and no unfixed weakness described in detail;
+- fixtures use generic names ("Partner", "Bank card") and round numbers.
+
+The privacy check in CI (`scripts/check-private.mjs`) fails a pull request
+that adds a secret, a personal email address or a word from the owner's
+private list. If a fact is private, it belongs in Linear.
+
+## Every task
+
+1. **Read before acting.** This file; the area of `docs/features.md` you
+   will touch; the matching sections of `docs/decisions.md`; the Linear
+   issue. Check `git status` and that your branch is up to date with `main`.
+2. **Find the issue, don't make a duplicate.** Search Linear's open and
+   archived issues for the subject before creating one. If one exists, work
+   in it. If the work is new, create one with the template below.
+3. **Agree non-trivial work first.** A new feature or a change of behaviour
+   gets a short design (`docs/superpowers/specs/`) the owner approves
+   before code. A fix whose whole change fits in a message is shown and
+   agreed in the conversation.
+4. **Build test-first** where there is behaviour to test.
+5. **Update the docs in the same pull request**: `docs/features.md` for
+   what changed on screen or in the bot, and a section in
+   `docs/decisions.md` for every product decision.
+6. **Open the pull request** with the template, referring to the issue as
+   `Refs SHR-123`. Never `Fixes`, `Closes` or `Resolves`: a merge must not
+   close an issue before the change is live.
+7. **Merge only when the owner says so** (squash). Migrations go to
+   production only on "apply and merge" (below).
+8. **After the merge, check it is live**: CI green on `main`, the release
+   check passed, the migration applied, the site serving the new build. Then
+   comment on the issue with what shipped and move it to Done, or say
+   what is left and leave it open.
+
+Never claim something works without having run it. Say what was not checked.
+
+## Linear
+
+**Statuses.** Backlog: wanted, not scheduled. Todo: next. In Progress: a
+branch exists. In Review: a pull request is open. Done: live and checked.
+Canceled or Duplicate: not doing, with a comment saying why or where.
+
+**Labels.** One type: Feature, Improvement or Bug. One source: Source:
+Owner, Source: Claude or Source: Review (from another tool or person).
+
+**An issue** is one piece of work a pull request or an owner step can finish.
+A feature that needs several pull requests gets a parent issue with one
+sub-issue per pull request, no deeper. Template:
+
+```markdown
+**Why:** the problem, in the household's terms.
+**Done when:** checks a reviewer can verify.
+**Not in scope:** what this deliberately leaves out.
+
+>>> Agent notes
+Files, functions, plans, links. Optional.
+>>>
+```
+
+**Where it stands** goes in the description's first line once work has
+started (`**Where it stands (15 Dec):** …`), replaced, not appended, as it
+moves.
+
+**A progress comment** is one event, in a few lines:
+
+```markdown
+**Merged and live:** shreydxb/rokda#123, migration `20261215…` applied.
+Checked: release check green, the screen shows the new column.
+Left: nothing. / Left: the bot side, in SHR-456.
+
+— Claude Code · 15 Dec 2026 · <session link>
+```
+
+**Sign every text an agent writes in Linear** (descriptions, comments,
+documents) with a last line naming the tool and the date, and the session
+link where there is one: `— Claude Code · 15 Dec 2026 · <link>`,
+`— Codex · 15 Dec 2026`, `— ChatGPT review, pasted by owner · 15 Dec 2026`.
+Linear shows every agent as the owner's account; the sign-off is the only
+record of who wrote it. Unsigned text is the owner's.
+
+**Owner steps** (dashboards, accounts, household data) are issues like any
+other, written as a checklist the owner can tick.
+
+**Documents** are for what has no better home: "Start here", private
+runbooks, and reviews attached to their issue. No handover documents: the
+issues and "Start here" are the handover.
+
+## Reviews and work from other tools
+
+A review by another tool or person is attached to its issue: as a comment,
+or as a document on the issue when it is long. It starts with what was
+reviewed (the pull request or commit) and uses this form:
+
+```markdown
+**Review of** shreydxb/rokda#123 at `abc1234`, by <tool or person>.
+**Verdict:** pass / changes needed / blocked.
+
+1. **<Finding>** (important / minor). Where: `file:line`. Expected: … Actual: …
+   Fix when: …
+
+**Not checked:** …
+
+— <tool> · <date> (pasted by owner, if so)
+```
+
+The implementing agent answers each finding in a reply, by number: fixed
+(with the commit), not fixed and why, or moved to a new issue. A tool with
+no access to Linear or GitHub gets this file, the issue text and the diff
+from the owner, and returns its review in this form for the owner to paste.
+
+## Code
+
+- Plain JavaScript and JSX, single quotes, long lines, no Prettier. Match
+  the surrounding comment density: comments explain why, in full sentences.
+- Pure logic goes in `src/lib/*.js` with a `*.test.js` beside it. Screens in
+  `src/screens/**` get a `*.test.jsx` for behaviour that matters.
+- Anything the bot shares with the app lives in both `src/lib/` and
+  `supabase/functions/_shared/applib/`, identical
+  (`scripts/applib-parity.test.mjs`).
+- `design/prototype/` is the authority on look (graphite and iris, Geist;
+  `design/README.md`).
+- Desktop first: new work is built and checked on desktop. Keep existing
+  phone layouts working where a change touches them; Playwright runs the
+  desktop project (`PLAYWRIGHT_PHONE=1` adds the phone one).
+
+## Checks before pushing
+
+```sh
+npx eslint src e2e
+npx vitest run
+VITE_SUPABASE_URL=https://e2e.supabase.test VITE_SUPABASE_PUBLISHABLE_KEY=e2e-key npm run build
+npx playwright test     # CHROMIUM_PATH=<chrome> where Playwright's own browser is missing
+node scripts/check-private.mjs --base origin/main
+```
+
+Bot changes, from `supabase/functions` (delete `deno.lock` afterwards):
+
+```sh
+deno check --node-modules-dir=none telegram-webhook/index.ts
+deno test --node-modules-dir=none --allow-env --allow-read --allow-net=api.telegram.org,openrouter.ai,supabase.test telegram-webhook/ _shared/requestAuth.test.ts _shared/scheduledCallers.test.ts _shared/quoteTime.test.ts dividend-refresh/sources.test.ts
+```
+
+Database changes need a local Postgres (`pg_ctlcluster 16 main start`,
+`PGHOST=localhost PGUSER=postgres PGPASSWORD=postgres`):
+
+```sh
+bash scripts/verify-migrations.sh
+# then, for each of rokda_behaviour and rokda_rls: create the database, load
+# supabase/test/platform-shim.sql and every migration in order, and run
+# supabase/test/migration-behaviour.test.sql / rls-policies.test.sql
+```
+
+New tables need RLS policies and a case in `rls-policies.test.sql`; new
+constraints and triggers need a case in `migration-behaviour.test.sql`.
+
+## Production
+
+Production is the Supabase project in `docs/environments.md`. Treat it as
+read-only unless the owner asks for a change; never send real Telegram
+messages. CI on `main` checks that production's migrations and Edge
+Functions match the commit.
+
+1. Write `supabase/migrations/<timestamp>_<name>.sql` and its tests; open the
+   pull request.
+2. Only on "apply and merge": apply the file's contents to production under
+   the same name (Supabase `apply_migration`).
+3. Read the version production assigned
+   (`select version, name from supabase_migrations.schema_migrations order by version desc limit 1`),
+   `git mv` the file to that version, and add its entry to
+   `docs/applied-migrations.json` with `fingerprint`, `framingFingerprint`
+   (from `scripts/compare-migrations.mjs`) and `fingerprintVersion: 2`.
+4. `npm run compare:migrations -- --strict` must pass. Push, wait for green
+   CI, merge (squash).
+5. Edge Functions deploy from `main` through the Supabase GitHub
+   integration; Cloudflare Pages builds `main` on every push. Check both.
+
+## Git
+
+- Work on the branch the session names. After a merge, wait until CI has
+  started on `main` for the merge commit, then reset the branch to
+  `origin/main` and force-push with lease.
+- CI runs on pull requests and on pushes to `main`, not on branch pushes.
+- Commit messages: a short subject, then what changed and why.
