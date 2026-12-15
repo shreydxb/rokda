@@ -320,6 +320,10 @@ jobs:
     name: production matches main
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     needs: [verify, edge, migrations]
+    # Read check runs, to see Cloudflare's report on this commit (last step).
+    permissions:
+      contents: read
+      checks: read
     # Pinned, not ubuntu-latest: this job builds the catalog production is
     # compared with, and Postgres prints definitions in its own major's words.
     # 24.04 ships 16; production runs 17, and the two print this schema
@@ -373,3 +377,12 @@ jobs:
       # reading as "passed" is the exact failure this whole job exists to stop.
       - name: Verify production is running this commit
         run: npm run verify:release
+
+      # The database and functions are proven above; this proves the site
+      # (F-01). Cloudflare posts a "Cloudflare Pages" check run on each main
+      # commit it deploys, so wait for it rather than fetch the site, which
+      # sits behind Cloudflare Access. No report within ten minutes fails.
+      - name: Cloudflare is serving this commit
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/wait-for-cloudflare.mjs "$GITHUB_SHA"
