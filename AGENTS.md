@@ -40,11 +40,45 @@ The privacy check in CI (`scripts/check-private.mjs`) fails a pull request
 that adds a secret, a personal email address or a word from the owner's
 private list. If a fact is private, it belongs in Linear.
 
+## Sessions
+
+A session starts with no memory of earlier chats; what was written down (this
+repository and Linear) is the only memory. Anything decided or raised in a
+chat and not recorded is lost to the next session.
+
+**Starting.** "Start here" is enough. The owner may add an issue
+("start here, then SHR-123"), a question, or a pasted review. Read this file
+and Linear's "Start here" document, then:
+
+- an issue named: work on it (Every task, below);
+- a pasted review: follow "Reviews and work from other tools", below (an
+  issue of its own if it covers the whole project);
+- a question or a discussion: answer it; record what it decides (wrap-up);
+- nothing more: say in a few lines what is open and in progress, and ask
+  what to do.
+
+**One task per session.** Every turn re-reads the whole conversation, so a
+long session makes each later task cost more. Start a new session for each
+pull request when you can.
+
+**Wrap-up.** When the owner says "wrap up", or before a session ends, go
+back through the conversation and record what is not yet written down:
+each decision (`docs/decisions.md` in a pull request, or on its issue),
+each new idea or "later" (a Backlog issue), each open question (on its
+issue, or listed for the owner). Update the "Where it stands" line of any
+unfinished issue, and "Start here" if the open work changed. Then tell the
+owner, in a few lines, what you recorded and where, so they can check
+nothing is missing.
+
 ## Every task
 
-1. **Read before acting.** This file; the area of `docs/features.md` you
-   will touch; the matching sections of `docs/decisions.md`; the Linear
-   issue. Check `git status` and that your branch is up to date with `main`.
+1. **Read before acting.** As soon as there is a task, read the session
+   record and post its usage on the issue as the task's start figures, so
+   they outlive the conversation (Claude Code on the web: `get_session`;
+   elsewhere, only figures a tool returned to you). Then read the area of
+   `docs/features.md` you will touch, the matching sections of
+   `docs/decisions.md` and the Linear issue. Check `git status` and that
+   your branch is up to date with `main`.
 2. **Find the issue, don't make a duplicate.** Search Linear's open and
    archived issues for the subject before creating one. If one exists, work
    in it. If the work is new, create one with the template below.
@@ -62,9 +96,10 @@ private list. If a fact is private, it belongs in Linear.
 7. **Before any merge or migration, run the `reviewer` agent** on the
    pull request, even when the owner asked for the merge first. Post its
    review on the issue, signed as the reviewer agent, and answer each
-   finding by number (see "Reviews and work from other tools"). **Merge
-   only when the owner says so** (squash). Migrations go to
-   production only on "apply and merge" (below).
+   finding by number (see "Reviews and work from other tools"). If the
+   fixes change code, run it again on the final version; wording-only fixes
+   need no second review. **Merge only when the owner says so** (squash).
+   Migrations go to production only on "apply and merge" (below).
 8. **After the merge, check it is live**: CI green on `main`, the release
    check passed, the migration applied, the site serving the new build. Then
    comment on the issue with what shipped and move it to Done, or say
@@ -99,15 +134,36 @@ Files, functions, plans, links. Optional.
 started (`**Where it stands (15 Dec):** …`), replaced, not appended, as it
 moves.
 
-**A progress comment** is one event, in a few lines:
+**A progress comment** is one event, in a few lines. The comment that
+closes a task adds a Run line:
 
 ```markdown
 **Merged and live:** shreydxb/rokda#123, migration `20261215…` applied.
 Checked: release check green, the screen shows the new column.
 Left: nothing. / Left: the bot side, in SHR-456.
+Run: claude-opus-5-5, effort medium · this task +12,400 output,
++3,100,000 cache-read tokens, +2.10 USD (API-equivalent, as reported) ·
+sub-agents, for reference: reviewer (opus) 30,505 tokens.
 
 — Claude Code · 15 Dec 2026 · <session link>
 ```
+
+**The Run line is copied, never estimated.** The model, effort, output
+tokens, cache-read tokens and cost come from the session record (Claude
+Code on the web: `get_session`, its `session_context.model`,
+`effort_level` and `usage`). The task's figures are its end figures less
+the start figures posted on the issue. A task over several sessions lists
+each session's end less start, with its link; a session whose start was
+not posted is "not reported". The cost is what the tool reports, an
+API-price equivalent, not a charge. A sub-agent's figure is the total the
+tool reported when it finished, and its model the one named when it
+started; it is listed for reference and never added to the task's
+figures, which may already include it. A figure no tool returned to you
+is written "not reported". If the model or effort changed during the
+task, or the model that answered (`last_served_model`) differs from the
+one chosen, give both.
+The session link is the evidence: the transcript behind it shows what
+really ran.
 
 **Sign every text an agent writes in Linear** (descriptions, comments,
 documents) with a last line naming the tool and the date, and the session
@@ -140,6 +196,12 @@ reviewed (the pull request or commit) and uses this form:
 
 — <tool> · <date> (pasted by owner, if so)
 ```
+
+A review of the whole project, or of many areas at once, gets its own
+issue ("Review by <tool>, <date>"), with the review attached as a document.
+Each finding the implementing agent agrees with becomes work: added to an
+existing issue, or a new one linked to the review's issue. A finding it
+disagrees with is answered with its reasons, for the owner to decide.
 
 The implementing agent answers each finding in a reply, by number: fixed
 (with the commit), not fixed and why, or moved to a new issue. A tool with
