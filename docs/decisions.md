@@ -5793,3 +5793,11 @@ in one line only, a `shortcut:` comment for known limits, nothing about docs
   are plain instructions, so another tool can be given them too.
 - **Not installed:** the plugin's hooks, commands, status bar and its local
   session log. Superpowers and the copied design skill stay as they were.
+- **Which model does what is written down, and agents start without
+  asking** (later the same day). Claude Code's own default is to start a
+  sub-agent only when asked and never pick a costlier model unasked, so
+  without a rule every delegated job ran as the session did, or not at
+  all. `AGENTS.md` now routes searching to Haiku, building to Sonnet and
+  judgment to Opus, lets the main model start them itself, and makes the
+  `reviewer` run a step before every merge request. Effort stays at its
+  default: forcing a level would raise the cost of every call.

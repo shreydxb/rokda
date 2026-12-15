@@ -59,7 +59,9 @@ private list. If a fact is private, it belongs in Linear.
 6. **Open the pull request** with the template, referring to the issue as
    `Refs SHR-123`. Never `Fixes`, `Closes` or `Resolves`: a merge must not
    close an issue before the change is live.
-7. **Merge only when the owner says so** (squash). Migrations go to
+7. **Before asking for a merge, run the `reviewer` agent** on the pull
+   request, fix what it finds that matters, and say what you left and why.
+   **Merge only when the owner says so** (squash). Migrations go to
    production only on "apply and merge" (below).
 8. **After the merge, check it is live**: CI green on `main`, the release
    check passed, the migration applied, the site serving the new build. Then
@@ -172,14 +174,26 @@ from the owner, and returns its review in this form for the owner to paste.
 
 ## Models and agents
 
-Use the cheapest model that does a job well: a fast model to search the
-code, the session's model to build, the most capable model for a final
-review. Two reviewers live in `.claude/agents/`; another tool can be given
-their file as its instructions:
+The session runs on the model and effort the owner picked. Work handed to a
+sub-agent runs on the model chosen for it here; decide it yourself, without
+asking the owner:
 
-- `reviewer`: a fresh, independent review of a pull request before merge,
-  in the review form above.
-- `lean-reviewer`: on request, "what here could be smaller or deleted?".
+| Job | Model |
+|---|---|
+| Searching the code, reading web pages or docs | Haiku |
+| Building a planned task, writing tests, routine fixes | Sonnet |
+| Design, debugging something odd, the final review | Opus |
+
+Start a sub-agent without asking whenever this table, a step below or a
+superpowers skill calls for one, and name its model when you start it.
+Leave effort at its default. Two reviewers live in `.claude/agents/`, with
+their model in the file; another tool can be given a file as its
+instructions:
+
+- `reviewer` (Opus): a fresh, independent review of a pull request before
+  merge, in the review form above.
+- `lean-reviewer` (Sonnet): on request or on a large pull request, "what
+  here could be smaller or deleted?".
 
 End each piece of work by saying what was skipped or not checked.
 
