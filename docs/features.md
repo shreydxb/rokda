@@ -2,7 +2,7 @@
 
 A map of the app as built: every screen, what the Telegram bot understands,
 and what runs on its own. The reasons behind each piece are in
-`docs/decisions.md`; open ideas are in `docs/ideas.md`. The household's own
+`docs/decisions.md`; open work and ideas are Linear issues. The household's own
 plan (goals, split, open items) is kept in the app under Planning → Notes, not
 here, because this repository is public.
 

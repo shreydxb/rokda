@@ -20,6 +20,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Two commits deep, so a pull request's merge commit has its first
+          # parent (main) to compare against in the privacy check below.
+          fetch-depth: 2
 
       - uses: actions/setup-node@v4
         with:
@@ -32,6 +36,16 @@ jobs:
 
       - name: Lint (application source only)
         run: npm run lint
+
+      # The repository is public: fail a pull request that adds a key, a
+      # personal email address, or a word from the owner's private list
+      # (the PRIVATE_WORDS secret). Only the lines the pull request adds are
+      # read (AGENTS.md, "The repository is public").
+      - name: Nothing private in the change
+        if: github.event_name == 'pull_request'
+        env:
+          PRIVATE_WORDS: ${{ secrets.PRIVATE_WORDS }}
+        run: node scripts/check-private.mjs --base HEAD^1
 
       - name: Test
         run: npm test

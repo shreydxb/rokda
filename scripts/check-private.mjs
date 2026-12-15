@@ -1,0 +1,111 @@
+#!/usr/bin/env node
+// Fails when a change adds something that must never reach this public
+// repository: a key or token, a personal email address, or a word from the
+// owner's private list (names, card digits and the like, kept outside the
+// repo in the PRIVATE_WORDS secret, one per line or comma-separated).
+//
+// Only lines the change adds are read, so text already in the history does
+// not block new work. A line carrying `check-private: allow` is skipped, for
+// the rare fixture that has to look like a secret.
+//
+//   node scripts/check-private.mjs --base origin/main   (lines added since base)
+//   node scripts/check-private.mjs --stdin < file        (any text)
+
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+
+// Each rule names what it found without printing the match whole, so a real
+// secret is not copied into the CI log.
+export const SECRET_RULES = [
+  { name: 'Supabase secret key', re: /sb_secret_[A-Za-z0-9_-]{10,}/ },
+  { name: 'JWT (service role or session token)', re: /eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/ },
+  { name: 'Linear API key', re: /lin_(?:api|oauth)_[A-Za-z0-9]{20,}/ },
+  { name: 'GitHub token', re: /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})/ },
+  { name: 'AI service key', re: /\bsk-(?:or-|ant-|proj-)?[A-Za-z0-9_-]{20,}/ },
+  { name: 'Telegram bot token', re: /\b\d{8,10}:AA[A-Za-z0-9_-]{30,}/ },
+  { name: 'AWS access key', re: /\bAKIA[0-9A-Z]{16}\b/ },
+  { name: 'private key', re: /-----BEGIN [A-Z ]*PRIVATE KEY-----/ },
+];
+
+// Test fixtures use example domains; an address at a personal mail provider
+// is almost always a real person's.
+const PERSONAL_MAIL = /[A-Za-z0-9._%+-]+@(?:gmail|googlemail|yahoo|outlook|hotmail|live|icloud|me|aol|proton|protonmail|gmx|zoho|yandex|rediffmail)\.[A-Za-z.]{2,}/i;
+
+const SKIP_FILES = [/(^|\/)package-lock\.json$/, /(^|\/)deno\.lock$/, /\.(png|jpe?g|gif|webp|ico|pdf|woff2?)$/i];
+
+export function parseWords(text) {
+  return (text || '')
+    .split(/[\n,]/)
+    .map((w) => w.trim())
+    .filter((w) => w.length >= 3);
+}
+
+function escape(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function mask(s) {
+  return s.length <= 6 ? '***' : `${s.slice(0, 3)}…${s.slice(-2)}`;
+}
+
+// lines: [{ file, line, text }]. Returns [{ file, line, rule, sample }].
+export function findPrivate(lines, words = []) {
+  const wordRes = words.map((w) => ({ w, re: new RegExp(`(^|[^A-Za-z0-9])${escape(w)}($|[^A-Za-z0-9])`, 'i') }));
+  const found = [];
+  for (const { file, line, text } of lines) {
+    if (SKIP_FILES.some((re) => re.test(file))) continue;
+    if (text.includes('check-private: allow')) continue;
+    for (const { name, re } of SECRET_RULES) {
+      const m = text.match(re);
+      if (m) found.push({ file, line, rule: name, sample: mask(m[0]) });
+    }
+    const mail = text.match(PERSONAL_MAIL);
+    if (mail) found.push({ file, line, rule: 'personal email address', sample: mask(mail[0]) });
+    for (const { w, re } of wordRes) {
+      if (re.test(text)) found.push({ file, line, rule: 'word on the private list', sample: mask(w) });
+    }
+  }
+  return found;
+}
+
+// Turns `git diff --unified=0` output into the lines it adds.
+export function addedLines(diff) {
+  const out = [];
+  let file = null;
+  let next = 0;
+  for (const raw of diff.split('\n')) {
+    if (raw.startsWith('+++ ')) {
+      file = raw.startsWith('+++ b/') ? raw.slice(6) : null;
+    } else if (raw.startsWith('@@')) {
+      const m = raw.match(/\+(\d+)/);
+      next = m ? Number(m[1]) : 0;
+    } else if (file && raw.startsWith('+')) {
+      out.push({ file, line: next, text: raw.slice(1) });
+      next += 1;
+    }
+  }
+  return out;
+}
+
+function main(argv) {
+  const words = parseWords(process.env.PRIVATE_WORDS);
+  let lines;
+  if (argv.includes('--stdin')) {
+    lines = readFileSync(0, 'utf8').split('\n').map((text, i) => ({ file: '<stdin>', line: i + 1, text }));
+  } else {
+    const at = argv.indexOf('--base');
+    const base = at >= 0 ? argv[at + 1] : 'origin/main';
+    const diff = execFileSync('git', ['diff', '--unified=0', '--no-color', '--no-ext-diff', `${base}...HEAD`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    lines = addedLines(diff);
+  }
+  if (!words.length) console.log('check-private: PRIVATE_WORDS is not set; checking keys and personal email addresses only.');
+  const found = findPrivate(lines, words);
+  for (const f of found) console.log(`${f.file}:${f.line}  ${f.rule} (${f.sample})`);
+  if (found.length) {
+    console.log(`\ncheck-private: ${found.length} finding(s). Take them out of the change: this repository is public (AGENTS.md).`);
+    process.exit(1);
+  }
+  console.log(`check-private: ok, ${lines.length} added line(s) checked.`);
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) main(process.argv.slice(2));
