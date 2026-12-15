@@ -181,7 +181,10 @@ issues and "Start here" are the handover.
 
 ## Reviews and work from other tools
 
-A review by another tool or person is attached to its issue: as a comment,
+The reviewer may be any tool or person: the `reviewer` agent, ChatGPT,
+Codex, a separate Claude chat with or without the repository, or someone
+reading the code. A review by another tool or person is attached to its
+issue: as a comment,
 or as a document on the issue when it is long. It starts with what was
 reviewed (the pull request or commit) and uses this form:
 
@@ -266,6 +269,18 @@ instructions:
   in place of the superpowers code reviewer, so a change is reviewed once.
 - `lean-reviewer` (Sonnet): on request or on a large pull request, "what
   here could be smaller or deleted?".
+
+**Spend tokens on the work, not around it:**
+
+- Long command output (tests, logs, builds, diffs) goes to a file; read
+  its end or search it. Never shorten a failing test's output before you
+  have read it.
+- In chat, answer first. Don't restate the question or recap at the end.
+  Write plain, full sentences the owner can follow.
+- Show code in chat as the changed lines with a little context, not whole
+  files.
+- No commentary between routine steps: one line before a long run, one
+  with its result.
 
 End each piece of work by saying what was skipped or not checked.
 
