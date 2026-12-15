@@ -144,8 +144,21 @@ from the owner, and returns its review in this form for the owner to paste.
 
 ## Code
 
-- Plain JavaScript and JSX, single quotes, long lines, no Prettier. Match
-  the surrounding comment density: comments explain why, in full sentences.
+- Plain JavaScript and JSX, single quotes, long lines, no Prettier.
+- **Before writing code, in this order:** does it need to exist (name what
+  you skip, in one line)? Does the codebase already have it? The platform or
+  standard library? An installed package? Only then write the least code
+  that does the whole job: every caller, test, fixture and doc it touches.
+- **No code "for later":** no abstraction, option or wrapper the task does
+  not need. Deleting beats adding. Keep the file's existing structure.
+- **Fixing a bug:** find every caller of what you change first, and fix the
+  cause once, where it lives.
+- **Code that moves keeps its validation and error handling.** Never cut
+  validation, error handling, security or accessibility to make code
+  shorter.
+- **Comments say why, in a line or two;** the code says what.
+- **Tests:** money, dates, the database, the bot and anything with a branch
+  get a test first. Copy, styling and docs-only changes need none.
 - Pure logic goes in `src/lib/*.js` with a `*.test.js` beside it. Screens in
   `src/screens/**` get a `*.test.jsx` for behaviour that matters.
 - Anything the bot shares with the app lives in both `src/lib/` and
@@ -156,6 +169,19 @@ from the owner, and returns its review in this form for the owner to paste.
 - Desktop first: new work is built and checked on desktop. Keep existing
   phone layouts working where a change touches them; Playwright runs the
   desktop project (`PLAYWRIGHT_PHONE=1` adds the phone one).
+
+## Models and agents
+
+Use the cheapest model that does a job well: a fast model to search the
+code, the session's model to build, the most capable model for a final
+review. Two reviewers live in `.claude/agents/`; another tool can be given
+their file as its instructions:
+
+- `reviewer`: a fresh, independent review of a pull request before merge,
+  in the review form above.
+- `lean-reviewer`: on request, "what here could be smaller or deleted?".
+
+End each piece of work by saying what was skipped or not checked.
 
 ## Checks before pushing
 
@@ -213,8 +239,8 @@ Functions match the commit.
 
 ## Git
 
-- Work on the branch the session names. After a merge, wait until CI has
-  started on `main` for the merge commit, then reset the branch to
-  `origin/main` and force-push with lease.
+- Work on the branch the session names. GitHub deletes a pull request's
+  branch when it merges; after a merge, reset the local branch to
+  `origin/main`, and the next push recreates it.
 - CI runs on pull requests and on pushes to `main`, not on branch pushes.
 - Commit messages: a short subject, then what changed and why.
