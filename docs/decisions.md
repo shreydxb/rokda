@@ -5822,9 +5822,12 @@ than an agent's word (SHR-408).
   long session makes each later task dearer, while a fresh one reads only
   the rules, the issue and the docs it needs.
 - **A Run line on the comment that closes a task:** model, effort, the
-  task's tokens and cost (the session record's usage at the end less at the
-  start), and each sub-agent's reported tokens. Copied from tool output,
-  never estimated; "not reported" where a tool gives nothing. An agent
+  task's output and cache-read tokens and cost (the session record's usage
+  at the end less the start figures, which are posted on the issue when the
+  task starts so a later session can use them), and each sub-agent's
+  reported total, for reference only. Copied from tool output, never
+  estimated; "not reported" where a tool gives nothing. The cost is the
+  tool's API-price equivalent, not a charge. An agent
   copying figures can still copy them wrongly, so the session link stays
   the evidence: its transcript shows what really ran.
 - **A whole-project review from another tool** gets an issue of its own,

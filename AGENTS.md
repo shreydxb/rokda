@@ -51,6 +51,8 @@ chat and not recorded is lost to the next session.
 and Linear's "Start here" document, then:
 
 - an issue named: work on it (Every task, below);
+- a pasted review: follow "Reviews and work from other tools", below (an
+  issue of its own if it covers the whole project);
 - a question or a discussion: answer it; record what it decides (wrap-up);
 - nothing more: say in a few lines what is open and in progress, and ask
   what to do.
@@ -63,16 +65,20 @@ pull request when you can.
 back through the conversation and record what is not yet written down:
 each decision (`docs/decisions.md` in a pull request, or on its issue),
 each new idea or "later" (a Backlog issue), each open question (on its
-issue, or listed for the owner). Then tell the owner, in a few lines, what
-you recorded and where, so they can check nothing is missing.
+issue, or listed for the owner). Update the "Where it stands" line of any
+unfinished issue, and "Start here" if the open work changed. Then tell the
+owner, in a few lines, what you recorded and where, so they can check
+nothing is missing.
 
 ## Every task
 
-1. **Read before acting.** Read the session record and note its usage,
-   for the Run line at the end (Claude Code on the web: `get_session`;
-   elsewhere, whatever usage the tool shows, or none). Then this file; the area of `docs/features.md` you
-   will touch; the matching sections of `docs/decisions.md`; the Linear
-   issue. Check `git status` and that your branch is up to date with `main`.
+1. **Read before acting.** As soon as there is a task, read the session
+   record and post its usage on the issue as the task's start figures, so
+   they outlive the conversation (Claude Code on the web: `get_session`;
+   elsewhere, only figures a tool returned to you). Then read the area of
+   `docs/features.md` you will touch, the matching sections of
+   `docs/decisions.md` and the Linear issue. Check `git status` and that
+   your branch is up to date with `main`.
 2. **Find the issue, don't make a duplicate.** Search Linear's open and
    archived issues for the subject before creating one. If one exists, work
    in it. If the work is new, create one with the template below.
@@ -92,9 +98,8 @@ you recorded and where, so they can check nothing is missing.
    review on the issue, signed as the reviewer agent, and answer each
    finding by number (see "Reviews and work from other tools"). If the
    fixes change code, run it again on the final version; wording-only fixes
-   need no second review. **Merge
-   only when the owner says so** (squash). Migrations go to
-   production only on "apply and merge" (below).
+   need no second review. **Merge only when the owner says so** (squash).
+   Migrations go to production only on "apply and merge" (below).
 8. **After the merge, check it is live**: CI green on `main`, the release
    check passed, the migration applied, the site serving the new build. Then
    comment on the issue with what shipped and move it to Done, or say
@@ -136,20 +141,27 @@ closes a task adds a Run line:
 **Merged and live:** shreydxb/rokda#123, migration `20261215…` applied.
 Checked: release check green, the screen shows the new column.
 Left: nothing. / Left: the bot side, in SHR-456.
-Run: claude-opus-5-5, effort medium · this task +12,400 output tokens,
-+$2.10 · sub-agents: reviewer (opus) 30,505 tokens.
+Run: claude-opus-5-5, effort medium · this task +12,400 output,
++3,100,000 cache-read tokens, +2.10 USD (API-equivalent, as reported) ·
+sub-agents, for reference: reviewer (opus) 30,505 tokens.
 
 — Claude Code · 15 Dec 2026 · <session link>
 ```
 
-**The Run line is copied, never estimated.** The model, effort, tokens and
-cost come from the session record (Claude Code on the web: `get_session`,
-its `session_context.model`, `effort_level` and `usage`), read when the
-task starts and when it ends; the
-task's figures are end minus start. A sub-agent's tokens are those the tool
-reported when it finished, and its model the one named when it started. A
-figure the tool does not report is written "not reported". If the model
-that answered differs from the one chosen (`last_served_model`), say so.
+**The Run line is copied, never estimated.** The model, effort, output
+tokens, cache-read tokens and cost come from the session record (Claude
+Code on the web: `get_session`, its `session_context.model`,
+`effort_level` and `usage`). The task's figures are its end figures less
+the start figures posted on the issue. A task over several sessions lists
+each session's end less start, with its link; a session whose start was
+not posted is "not reported". The cost is what the tool reports, an
+API-price equivalent, not a charge. A sub-agent's figure is the total the
+tool reported when it finished, and its model the one named when it
+started; it is listed for reference and never added to the task's
+figures, which may already include it. A figure no tool returned to you
+is written "not reported". If the model or effort changed during the
+task, or the model that answered (`last_served_model`) differs from the
+one chosen, give both.
 The session link is the evidence: the transcript behind it shows what
 really ran.
 
