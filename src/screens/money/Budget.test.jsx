@@ -9,7 +9,7 @@ const renderScreen = (ui) => renderBare(<MemoryRouter>{ui}</MemoryRouter>);
 import Budget from './Budget';
 
 // What a save sends, for the editor's month (E2-2).
-const { upserts, updates } = vi.hoisted(() => ({ upserts: [], updates: [] }));
+const { upserts, updates, updateResult } = vi.hoisted(() => ({ upserts: [], updates: [], updateResult: { next: null } }));
 vi.mock('../../lib/supabaseClient', () => ({
   supabase: {
     from: (table) => ({
@@ -22,7 +22,10 @@ vi.mock('../../lib/supabaseClient', () => ({
         eq: (col, id) => ({
           select: () => {
             updates.push({ table, row, id });
-            return Promise.resolve({ data: [{ id }], error: null });
+            // A test can make the next save fail, or find nothing to change.
+            const result = updateResult.next ?? { data: [{ id }], error: null };
+            updateResult.next = null;
+            return Promise.resolve(result);
           },
         }),
       }),
@@ -86,6 +89,44 @@ describe('Budget: household share', () => {
     renderShare(TWO);
     const row = screen.getByText('Family Support › Family remittance').closest('tr');
     expect(within(row).getByRole('img', { name: 'Sam' })).toBeTruthy();
+  });
+
+  // The review of the revamp, 4b: the old card ended in the shared lines'
+  // totals, which each person's share is split from.
+  it('ends with the shared lines in all', () => {
+    renderShare(TWO);
+    const section = screen.getByRole('region', { name: 'Planned and paid by person' });
+    const foot = within(section).getByRole('rowheader', { name: 'Shared lines' }).closest('tr');
+    expect(foot.textContent).toMatch(/6,000/);
+  });
+
+  // The review of the revamp, 4b: a group row no longer showed whose it is.
+  it('marks a group that is one person’s with their initial', () => {
+    renderScreen(
+      <Budget
+        household={{ id: 'h' }}
+        me={{ id: 'm1' }}
+        members={TWO}
+        loading={false}
+        data={{
+          categories: [
+            { id: 'family', name: 'Family Support', kind: 'expense', parent_id: null, owner_member_id: 'm2' },
+            { id: 'remit', name: 'Family remittance', kind: 'expense', parent_id: 'family' },
+            { id: 'gifts', name: 'Family gifts', kind: 'expense', parent_id: 'family' },
+          ],
+          budgets: [
+            { id: 'b1', category_id: 'remit', year: 2026, month: 9, amount: 400 },
+            { id: 'b2', category_id: 'gifts', year: 2026, month: 9, amount: 100 },
+          ],
+          transactions: [],
+          accounts: [],
+          recurring: [],
+          reload: vi.fn().mockResolvedValue(undefined),
+        }}
+      />,
+    );
+    const group = screen.getByText('Family Support', { selector: '.bud-name' }).closest('tr');
+    expect(within(group).getByRole('img', { name: 'Sam' })).toBeTruthy();
   });
 
   it('is not shown for a household of one', () => {
@@ -245,6 +286,69 @@ describe('Budget: the month', () => {
     expect(input.value).toBe('1,000');
   });
 
+  // The review of the revamp, 4b: the paths around saving a limit that had
+  // no test.
+  it('takes a limit with pence or a currency, and saves it on Enter', async () => {
+    render();
+    const input = screen.getByRole('textbox', { name: 'Groceries limit' });
+    fireEvent.change(input, { target: { value: '1200.50 AED' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await act(async () => fireEvent.focusOut(input));
+    expect(updates.map((u) => u.row)).toEqual([{ amount: 1200.5 }]);
+  });
+
+  it('says why when a limit could not be saved, and puts the old one back', async () => {
+    render();
+    const input = screen.getByRole('textbox', { name: 'Groceries limit' });
+    updateResult.next = { data: null, error: { message: 'The connection dropped.' } };
+    fireEvent.change(input, { target: { value: '1,500' } });
+    await act(async () => fireEvent.focusOut(input));
+    expect(screen.getByRole('alert').textContent).toBe('The connection dropped.');
+    expect(input.value).toBe('1,000');
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('says when the budget was changed elsewhere, and saves nothing', async () => {
+    render();
+    const input = screen.getByRole('textbox', { name: 'Groceries limit' });
+    updateResult.next = { data: [], error: null };
+    fireEvent.change(input, { target: { value: '1,500' } });
+    await act(async () => fireEvent.focusOut(input));
+    expect(screen.getByRole('alert').textContent).toMatch(/changed elsewhere/);
+    expect(input.value).toBe('1,000');
+  });
+
+  it('clears the message once a later limit saves', async () => {
+    render();
+    const input = screen.getByRole('textbox', { name: 'Groceries limit' });
+    updateResult.next = { data: null, error: { message: 'The connection dropped.' } };
+    fireEvent.change(input, { target: { value: '1,500' } });
+    await act(async () => fireEvent.focusOut(input));
+    fireEvent.change(input, { target: { value: '1,600' } });
+    await act(async () => fireEvent.focusOut(input));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(reload).toHaveBeenCalled();
+  });
+
+  // The review of the revamp, 4b: every bar was "Spent of limit".
+  it('names each bar for its line', () => {
+    render();
+    expect(screen.getByRole('progressbar', { name: 'Groceries: spent of limit' })).toBeTruthy();
+    expect(screen.getByRole('progressbar', { name: 'Dining out: spent of limit' })).toBeTruthy();
+    expect(screen.getByRole('progressbar', { name: 'Budgeted: spent of limit' })).toBeTruthy();
+  });
+
+  // The review of the revamp, 4b: the hero reads monthBudgetTrack, as
+  // Overview does, and the table works out its total beside it.
+  it('gives the same spent and budget in the hero as in the Budgeted row', () => {
+    render();
+    const total = row('Budgeted');
+    const hero = screen.getByRole('region', { name: 'Spent of budget' });
+    expect(total.querySelector('td:nth-child(2)').textContent).toBe('800');
+    expect(total.querySelector('td:nth-child(3)').textContent).toBe('1,400');
+    expect(hero.textContent).toMatch(/800\s*of 1,400/);
+  });
+
   it('leaves a limit that is not a number as it was', async () => {
     render();
     const input = screen.getByRole('textbox', { name: 'Groceries limit' });
@@ -263,6 +367,16 @@ describe('Budget: the month', () => {
     expect(onOpenRecords).toHaveBeenCalledWith({ categoryId: 'dine', year: 2026, month: 9 });
     fireEvent.click(within(records).getByRole('button', { name: 'Edit budget' }));
     expect(screen.getByRole('dialog', { name: 'Edit budget' })).toBeTruthy();
+  });
+
+  // The review of the revamp, 4b: a past month's records said "this month".
+  it("names a past month's records for that month", () => {
+    vi.setSystemTime(new Date(2026, 9, 3));
+    render();
+    fireEvent.click(screen.getByRole('button', { name: 'Previous month' }));
+    fireEvent.click(screen.getByText('Groceries', { selector: '.bud-name' }));
+    expect(screen.getByRole('region', { name: 'Groceries in Sep 2026' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Groceries this month' })).toBeNull();
   });
 
   it('totals the budgeted lines, and opens what was spent outside them', () => {

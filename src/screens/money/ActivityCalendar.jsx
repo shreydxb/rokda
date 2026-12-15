@@ -22,7 +22,9 @@ function daySummary(bucket) {
 // dialog in the middle of the screen, as a table like the list's, rather than
 // beneath the calendar where they had to be scrolled to. renderDay is given
 // the dialog's close, so opening a record closes it first.
-export default function ActivityCalendar({ rows, scopeMemberId = null, month, amountOf, renderDay }) {
+// `note` says which month a longer range is shown at, since a calendar
+// shows one.
+export default function ActivityCalendar({ rows, scopeMemberId = null, month, note = null, amountOf, renderDay }) {
   const [selectedKey, setSelectedKey] = useState(null);
   const byDay = useMemo(() => dayTotals(rows, scopeMemberId, amountOf), [rows, scopeMemberId, amountOf]);
   const year = month.getFullYear();
@@ -41,6 +43,7 @@ export default function ActivityCalendar({ rows, scopeMemberId = null, month, am
   return (
     <>
       <Card title={month.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })} right={<span className="ds-muted">Net amount each day · choose a day</span>}>
+        {note && <p className="cal-note ds-muted">{note}</p>}
         <div className="cal">
           <div className="cal-grid cal-grid-head">
             {WEEKDAYS.map((w) => (

@@ -8,6 +8,7 @@ import { activitySummary, isUncategorised, matchesDateBasis, sortRows } from '..
 import {
   activityPeriod,
   categoryAndChildren,
+  dateRangeLabel,
   inDateRange,
   monthRange,
   readActivityFilters,
@@ -90,12 +91,22 @@ export default function Activity({ household, members, me, data, loading }) {
       });
     }
   };
-  const setRange = (end, value) =>
+  // Both ends cleared is no limit at all, so it reads as All dates: it went
+  // back to this month while the select still said Custom (the review of
+  // the revamp, phase 4a).
+  const setRange = (end, value) => {
+    const other = end === 'from' ? to : from;
+    if (!value && !other) {
+      setCustomDates(false);
+      update(withAllDates);
+      return;
+    }
     update((prev) => {
       const next = withActivityFilter(prev, end, value);
       next.delete('range');
       return next;
     });
+  };
   const clearAll = () => {
     setCustomDates(false);
     update((prev) => {
@@ -189,10 +200,23 @@ export default function Activity({ household, members, me, data, loading }) {
 
   if (loading) return <div className="ov-skel" aria-busy="true" />;
 
-  const step = (by) => toMonth(new Date(period.month.getFullYear(), period.month.getMonth() + by, 1));
+  // Dates other than one whole month (a link's quarter or year, Custom, All
+  // dates): Merchants counts all of them, and the calendar, which shows a
+  // month, shows the range's latest month up to today and says so. Both were
+  // on the range's first month (the review of the revamp, phase 4a).
+  const ranged = period.mode !== 'month';
+  const rangeLabel = period.mode === 'all' ? 'All dates' : dateRangeLabel(from, to);
+  const lastDay = to && parseDay(to) < now ? parseDay(to) : now;
+  const calendarMonth = !ranged || period.mode === 'all' ? period.month : new Date(lastDay.getFullYear(), lastDay.getMonth(), 1);
+  const calendarFirst = from ? parseDay(from) : null;
+  const spansMonths = period.mode === 'all' || !calendarFirst || calendarFirst.getFullYear() !== calendarMonth.getFullYear() || calendarFirst.getMonth() !== calendarMonth.getMonth();
+  const calendarNote = ranged && spansMonths ? `The calendar shows one month: ${monthLong(calendarMonth)}. The list shows every date in ${rangeLabel === 'All dates' ? 'all dates' : rangeLabel}.` : null;
+  // On the calendar the stepper names the month drawn and steps from it.
+  const stepperMonth = view === 'calendar' ? calendarMonth : period.month;
+  const step = (by) => toMonth(new Date(stepperMonth.getFullYear(), stepperMonth.getMonth() + by, 1));
   const tools = (
     <Tools>
-      <MonthStepper label={monthShort(period.month)} onPrev={() => step(-1)} onNext={() => step(1)} />
+      <MonthStepper label={monthShort(stepperMonth)} onPrev={() => step(-1)} onNext={() => step(1)} />
       <Segmented label="View" options={VIEWS} value={view} onChange={(v) => setFilter('view', v)} />
       <button type="button" className="ds-btn ds-btn-primary" onClick={() => setEditing('new')}>
         + Transaction
@@ -252,7 +276,8 @@ export default function Activity({ household, members, me, data, loading }) {
         <ActivityCalendar
           rows={rows}
           scopeMemberId={scopeMemberId}
-          month={period.month}
+          month={calendarMonth}
+          note={calendarNote}
           amountOf={amountOf}
           renderDay={(day, items, close) => (
             <ActivityTable
@@ -278,7 +303,8 @@ export default function Activity({ household, members, me, data, loading }) {
           transactions={transactions}
           scopeMemberId={scopeMemberId}
           month={period.month}
-          monthLabel={monthShort(period.month)}
+          range={ranged ? { from, to } : null}
+          monthLabel={ranged ? rangeLabel : monthShort(period.month)}
           now={now}
           // Its records for the month, with none of the filters Merchants
           // doesn't offer left on to hide them (the fresh review of 4a).

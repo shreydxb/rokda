@@ -191,7 +191,8 @@ export function bucketRange({ start, end }, now = new Date()) {
 
 // "September 2026" for a whole month, otherwise the two ends.
 export function dateRangeLabel(from, to) {
-  const fmt = (d, withYear) => parseDay(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' } : {}) });
+  // "Sep", as the app writes it everywhere else; some engines write "Sept".
+  const fmt = (d, withYear) => parseDay(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' } : {}) }).replace('Sept', 'Sep');
   if (from && to) {
     const start = parseDay(from);
     const whole = monthRange(start.getFullYear(), start.getMonth() + 1);

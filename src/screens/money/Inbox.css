@@ -258,3 +258,9 @@
     display: none;
   }
 }
+
+/* The empty Inbox takes focus once the last message is dealt with; it is a
+   place to land, not a control, so it draws no ring. */
+.ib-empty:focus {
+  outline: none;
+}

@@ -577,6 +577,40 @@ describe('Inbox: the message beside the list', () => {
     });
     expect(calls[1]).toMatchObject({ kind: 'update', where: { id: 'intake-2', status: 'pending' } });
   });
+
+  // The review of the revamp, 4c: after Approve or Reject focus fell to the
+  // page, and the arrows moved the selection but not focus.
+  it('puts focus on the next message after a rejection, and on the empty Inbox after the last', async () => {
+    let intake = [FIRST, SECOND];
+    const { rerender } = render({ data: { intake, categoryRules: [], reload: vi.fn().mockResolvedValue(undefined) } });
+    await act(async () => {
+      screen.getByRole('button', { name: 'Reject' }).click();
+    });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /Bakery/, pressed: true }));
+    intake = [SECOND];
+    rerender(<Inbox members={MEMBERS} accounts={TWO_ACCOUNTS} categories={[]} loading={false} data={{ intake, categoryRules: [], reload: vi.fn().mockResolvedValue(undefined) }} />);
+    await act(async () => {
+      screen.getByRole('button', { name: 'Reject' }).click();
+    });
+    rerender(<Inbox members={MEMBERS} accounts={TWO_ACCOUNTS} categories={[]} loading={false} data={{ intake: [], categoryRules: [], reload: vi.fn().mockResolvedValue(undefined) }} />);
+    expect(document.activeElement?.textContent).toMatch(/Inbox zero/);
+  });
+
+  it('moves keyboard focus with the selection on the arrows', () => {
+    render();
+    fireEvent.keyDown(document.body, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /Bakery/, pressed: true }));
+    fireEvent.keyDown(document.body, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /Carrefour/, pressed: true }));
+  });
+
+  // The review of the revamp, 4c: a read that failed after an earlier one
+  // still said "Inbox zero" when that one had nothing waiting.
+  it('does not say Inbox zero when the latest read failed', () => {
+    render({ data: { intake: [], categoryRules: [], transactions: [], errors: { intake: 'network' }, loaded: { intake: true }, reload: vi.fn() } });
+    expect(screen.queryByText('Inbox zero')).toBeNull();
+    expect(screen.getByText('Couldn’t check the Inbox')).toBeTruthy();
+  });
 });
 
 // The fresh review of 4c.
