@@ -13,6 +13,8 @@
 //
 //   GITHUB_TOKEN=... GITHUB_REPOSITORY=owner/repo node scripts/wait-for-cloudflare.mjs <sha>
 
+import { pathToFileURL } from 'node:url';
+
 const CLOUDFLARE_APP = 'cloudflare-workers-and-pages';
 const CHECK_NAME = 'Cloudflare Pages';
 
@@ -27,6 +29,21 @@ export function cloudflareVerdict(checkRuns) {
   return latest.conclusion === 'success' ? 'success' : 'failure';
 }
 
+// Every run, not GitHub's default "latest" view: Cloudflare posts a
+// "Building" run it never completes and then a separate completed one, and
+// which of a retried deploy's runs "latest" returns is not defined. With all
+// of them, cloudflareVerdict decides by start time.
+export function checkRunsUrl(repo, sha) {
+  return `https://api.github.com/repos/${repo}/commits/${sha}/check-runs?check_name=${encodeURIComponent(CHECK_NAME)}&filter=all&per_page=100`;
+}
+
+// Whether this module is the script node was asked to run. Comparing against
+// pathToFileURL keeps a path with a space working: a plain `file://` + path
+// would never match, and the gate would exit 0 having checked nothing.
+export function isEntryPoint(metaUrl, argv1) {
+  return Boolean(argv1) && metaUrl === pathToFileURL(argv1).href;
+}
+
 async function main(sha) {
   const { GITHUB_TOKEN, GITHUB_REPOSITORY } = process.env;
   if (!sha || !GITHUB_TOKEN || !GITHUB_REPOSITORY) {
@@ -34,7 +51,7 @@ async function main(sha) {
     process.exit(2);
   }
   const waitSeconds = Number(process.env.CLOUDFLARE_WAIT_SECONDS || 600);
-  const url = `https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${sha}/check-runs?check_name=${encodeURIComponent(CHECK_NAME)}&per_page=100`;
+  const url = checkRunsUrl(GITHUB_REPOSITORY, sha);
   const deadline = Date.now() + waitSeconds * 1000;
   let verdict = 'missing';
   for (;;) {
@@ -60,4 +77,4 @@ async function main(sha) {
   process.exit(1);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main(process.argv[2]);
+if (isEntryPoint(import.meta.url, process.argv[1])) main(process.argv[2]);
