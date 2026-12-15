@@ -49,6 +49,12 @@ const EMPTY_STATE = {
   loadedAt: null,
 };
 
-export function usePlanningData(householdId) {
-  return useSources(householdId, SOURCES, EMPTY_STATE);
+// Overview uses Planning's figures but never its notes: reading them there
+// cost a request on every refresh, and a failed read put "notes" in
+// Overview's load failure for something it does not show (the review of
+// the revamp, phase 3).
+const SOURCES_WITHOUT_NOTES = SOURCES.filter((source) => source.key !== 'notes');
+
+export function usePlanningData(householdId, { notes = true } = {}) {
+  return useSources(householdId, notes ? SOURCES : SOURCES_WITHOUT_NOTES, EMPTY_STATE);
 }

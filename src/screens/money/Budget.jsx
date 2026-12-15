@@ -5,7 +5,7 @@ import { useMonthParam } from '../../lib/useMonthParam';
 import { useScope } from '../../lib/ScopeContext';
 import { resolveScopeMemberId } from '../../lib/scope';
 import { formatBalance, formatMoney, formatSigned } from '../../lib/money';
-import { budgetGroupSpend, monthIncome, monthPace } from '../../lib/budget';
+import { budgetGroupSpend, monthBudgetTrack, monthIncome, monthPace } from '../../lib/budget';
 import { budgetTable, lineRecords, paceVerdict } from '../../lib/budgetTable';
 import { billsInMonth, monthOutlook, notBudgeted, suggestedLimit, trackRecord } from '../../lib/budgetInsights';
 import { UNCATEGORISED } from '../../lib/activityLink';
@@ -157,7 +157,12 @@ function MonthView({ year, month, budgets, allBudgets = budgets, recurring = [],
   // spend"): the bills still due in the budgeted groups are set aside before
   // the safe amount a day, and the forecast carries the rest at its rate.
   const bills = billsInMonth({ recurring, transactions, groupIds: new Set(spend.groups.keys()), catById, year, month, scopeMemberId, now });
-  const outlook = monthOutlook({ spent: table.budgeted.spent, limit: table.budgeted.limit, pace, bills });
+  // The hero's figures are monthBudgetTrack's, the same call Overview's
+  // budget track makes, so the two screens cannot drift apart (the review of
+  // the revamp, 4b). The table's Budgeted row is worked out beside it; a
+  // test holds the two equal.
+  const track = monthBudgetTrack({ budgets: rows, categories, transactions, year, month, scopeMemberId, now });
+  const outlook = track ? monthOutlook({ spent: track.spent, limit: track.budgeted, pace, bills }) : null;
   const record = trackRecord({ budgets: allBudgets, categories, transactions, year, month, scopeMemberId, now });
   const unbudgeted = notBudgeted({ budgets, categories, transactions, year, month, scopeMemberId, now });
 
@@ -169,7 +174,7 @@ function MonthView({ year, month, budgets, allBudgets = budgets, recurring = [],
         </Card>
       ) : (
         <>
-          <Hero spent={table.budgeted.spent} limit={table.budgeted.limit} pace={pace} scoped={scopeMemberId !== null} outlook={outlook} bills={bills} />
+          <Hero spent={track.spent} limit={track.budgeted} pace={pace} scoped={scopeMemberId !== null} outlook={outlook} bills={bills} />
           <BudgetLines
             table={table}
             members={members}
@@ -310,11 +315,13 @@ function BudgetLines({ table, members, catById, categories, transactions, year, 
         <span className="bud-ink2">{formatMoney(usual)}</span>
       </>
     );
-  const paceCell = (spent, limit) =>
+  // Each bar is named for its line: every one was "Spent of limit", so a
+  // screen reader could not tell them apart (the review of the revamp, 4b).
+  const paceCell = (spent, limit, name) =>
     limit ? (
       <div className="bud-pace">
         <div className="bud-pace-bar">
-          <ProgressBar label="Spent of limit" value={spent} max={limit} tick={pace.isPast ? null : pace.elapsedFraction * limit} tone={spent > limit ? 'neg' : 'accent'} format={formatMoney} />
+          <ProgressBar label={`${name}: spent of limit`} value={spent} max={limit} tick={pace.isPast ? null : pace.elapsedFraction * limit} tone={spent > limit ? 'neg' : 'accent'} format={formatMoney} />
         </div>
         {spent > limit + 0.005 && <Chip tone="neg">{`Over by ${formatMoney(spent - limit)}`}</Chip>}
       </div>
@@ -355,7 +362,7 @@ function BudgetLines({ table, members, catById, categories, transactions, year, 
           )}
         </td>
         <td className="ds-num bud-usual">{usualCell(line.spent, line.usual)}</td>
-        <td className="bud-pace-cell">{paceCell(line.spent, line.limit)}</td>
+        <td className="bud-pace-cell">{paceCell(line.spent, line.limit, line.name)}</td>
       </tr>,
       isOpen && (
         <tr key={`${line.id}-records`} className="bud-records-row">
@@ -402,7 +409,11 @@ function BudgetLines({ table, members, catById, categories, transactions, year, 
               section.group && (
                 <tr key={section.group.id} className="bud-group">
                   <td>
-                    <span className="bud-name">{section.group.name}</span>
+                    {/* Whose the group is, as each line shows (the review of the revamp, 4b). */}
+                    <span className="bud-name-cell">
+                      <span className="bud-name">{section.group.name}</span>
+                      {owner(section.group.id)}
+                    </span>
                   </td>
                   <td className="ds-num">{formatBalance(section.group.spent)}</td>
                   <td className="ds-num bud-lim-total">{formatMoney(section.group.limit)}</td>
@@ -419,7 +430,7 @@ function BudgetLines({ table, members, catById, categories, transactions, year, 
               <td className="ds-num">{formatBalance(table.budgeted.spent)}</td>
               <td className="ds-num bud-lim-total">{formatMoney(table.budgeted.limit)}</td>
               <td className="bud-usual" />
-              <td className="bud-pace-cell">{paceCell(table.budgeted.spent, table.budgeted.limit)}</td>
+              <td className="bud-pace-cell">{paceCell(table.budgeted.spent, table.budgeted.limit, 'Budgeted')}</td>
             </tr>
             <tr className="bud-outside">
               <td>
@@ -450,12 +461,16 @@ function BudgetLines({ table, members, catById, categories, transactions, year, 
 
 // A line's records for the month, beneath it, with the way to all of them in
 // Activity and to the line's budget (design/prototype bud-exp).
+// Named for the month shown: a past month's said "this month" (the review of
+// the revamp, 4b).
 function LineRecords({ line, categories, transactions, year, month, scopeMemberId, now, onOpenRecords, onEdit }) {
   const records = lineRecords(transactions, line.recordsCategoryId, categories, year, month, scopeMemberId, now, { ownOnly: line.ownOnly });
+  const current = year === now.getFullYear() && month === now.getMonth() + 1;
+  const when = current ? 'this month' : `in ${MONTH_LABELS[month - 1]} ${year}`;
   return (
-    <div className="bud-records" role="region" aria-label={`${line.name} this month`}>
+    <div className="bud-records" role="region" aria-label={`${line.name} ${when}`}>
       {records.length === 0 ? (
-        <div className="bud-ink3">Nothing spent here this month.</div>
+        <div className="bud-ink3">{`Nothing spent here ${when}.`}</div>
       ) : (
         <ul className="bud-record-list">
           {records.map(({ t, amount }) => (
@@ -583,6 +598,21 @@ function HouseholdShare({ members, categories, budgets, transactions, accounts, 
                 </tr>
               ))}
             </tbody>
+            {/* The shared lines in all, which each person's share is split
+                from (the review of the revamp, 4b: the old card had it). */}
+            <tfoot>
+              <tr className="bud-share-foot">
+                <th scope="row" className="bud-name">
+                  Shared lines
+                </th>
+                <td className="ds-num" />
+                <td className="ds-num">{formatMoney(share.planned.shared)}</td>
+                <td className="ds-num" />
+                {saving && <td className="ds-num">{formatMoney(share.plannedSaving.shared)}</td>}
+                {settled && <td className="ds-num">{formatMoney(share.sharedSpent)}</td>}
+                {settled && <td className="ds-num" />}
+              </tr>
+            </tfoot>
           </table>
         </div>
       )}

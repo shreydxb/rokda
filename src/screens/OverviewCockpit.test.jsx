@@ -20,9 +20,16 @@ vi.mock('../lib/useHousehold', () => ({
   }),
 }));
 const planningOver = {};
+// What Overview asked Planning's hook for.
+const planningAsked = [];
 vi.mock('./usePlanningData', async () => {
   const { emptyPlanning } = await import('../test/planningStub');
-  return { usePlanningData: () => emptyPlanning(planningOver) };
+  return {
+    usePlanningData: (...args) => {
+      planningAsked.push(args);
+      return emptyPlanning(planningOver);
+    },
+  };
 });
 // The dividend questions, stubbed: their own tests are in lib/.
 const questions = { list: [] };
@@ -183,6 +190,27 @@ describe('Overview cockpit', () => {
     const n = Number(screen.getByRole('region', { name: 'To do' }).textContent.match(/(\d+) open/)[1]);
     expect(n).toBeGreaterThan(6);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(`${n} things need a decision`);
+  });
+
+  // The review of the revamp, phase 3: the goals short of cash join To do
+  // once Planning's records arrive, and the title's count rose as they did.
+  it("waits for Planning's records before counting in the title", async () => {
+    planningOver.loading = true;
+    try {
+      await open();
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Checking what needs a decision…');
+    } finally {
+      delete planningOver.loading;
+    }
+  });
+
+  // The review of the revamp, phase 3: Overview read Planning's notes, which
+  // it never shows.
+  it("does not read Planning's notes", async () => {
+    planningAsked.length = 0;
+    await open();
+    expect(planningAsked.length).toBeGreaterThan(0);
+    expect(planningAsked.every(([, options]) => options?.notes === false)).toBe(true);
   });
 
   it('says All clear with nothing to do', async () => {

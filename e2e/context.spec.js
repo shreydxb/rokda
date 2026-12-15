@@ -29,7 +29,8 @@ test("Back from a budget line's records returns to the month it came from", asyn
   await expect(label).not.toHaveText(current);
   const chosen = await label.innerText();
   await page.getByRole('button', { name: 'Groceries', exact: true }).click();
-  await page.getByRole('region', { name: 'Groceries this month' }).getByRole('button', { name: 'All in Activity →' }).click();
+  // A past month's records are named for it (the review of the revamp, 4b).
+  await page.getByRole('region', { name: `Groceries in ${chosen}` }).getByRole('button', { name: 'All in Activity →' }).click();
   await expect(page).toHaveURL(/tab=activity/);
   await page.goBack();
   await expect(page.getByRole('button', { name: 'Budget', exact: true })).toHaveAttribute('data-active', 'true');

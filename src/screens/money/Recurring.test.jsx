@@ -151,6 +151,17 @@ describe("Recurring: one person's view", () => {
   });
 });
 
+// The review of the revamp, 4a: the owner's avatar and the name beside it
+// were both read out.
+describe('Recurring: whose a bill is', () => {
+  it('reads the owner once', () => {
+    renderRecurring([bill({ name: 'Their gym', amount: -200, is_shared: false, owner_member_id: 'm2', next_due_date: '2026-10-28' })]);
+    const row = screen.getByText('Their gym').closest('tr');
+    expect(within(row).queryByRole('img')).toBeNull();
+    expect(within(row).getByText('Sam')).toBeTruthy();
+  });
+});
+
 // The fresh review of B-02: a bill is settled only by a payment on its own
 // account, so "Mark paid" starts the payment on that account.
 describe('Recurring: Mark paid', () => {

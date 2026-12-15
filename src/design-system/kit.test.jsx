@@ -586,6 +586,17 @@ describe('Popover', () => {
     expect(screen.queryByLabelText('Type')).toBeNull();
   });
 
+  // The review of the revamp, 4a: Tab out of it left it open.
+  it('closes when Tab moves focus out of it, and stays open while focus is inside', () => {
+    renderPop();
+    const button = screen.getByRole('button', { name: /^More/ });
+    fireEvent.click(button);
+    fireEvent.blur(button, { relatedTarget: screen.getByLabelText('Type') });
+    expect(screen.getByLabelText('Type')).not.toBeNull();
+    fireEvent.blur(screen.getByLabelText('Type'), { relatedTarget: screen.getByText('Elsewhere') });
+    expect(screen.queryByLabelText('Type')).toBeNull();
+  });
+
   it('gives no count when none is set', () => {
     render(<Popover label="More">x</Popover>);
     expect(screen.getByRole('button', { name: 'More' })).not.toBeNull();
@@ -595,6 +606,13 @@ describe('Popover', () => {
 // Whose a record is, as an initial (design/prototype ui.avatar): named for a
 // screen reader, coloured per person.
 describe('Avatar', () => {
+  // The review of the revamp, 4a: beside its written name it was read twice.
+  it('is left out for a screen reader when it is decorative', () => {
+    render(<Avatar name="Sam" initial="S" decorative />);
+    expect(screen.queryByRole('img', { name: 'Sam' })).toBeNull();
+    expect(screen.getByText('S').getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('is named for whose it is, and carries its tone', () => {
     render(<Avatar name="Sam" initial="S" tone="b" />);
     const avatar = screen.getByRole('img', { name: 'Sam' });

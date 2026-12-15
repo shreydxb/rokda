@@ -228,6 +228,12 @@
 
 /* The calendar (prototype css/money.css .cal): a card of day tiles, the
    month the header stepper shows. */
+/* Which month a longer range is shown at (the review of the revamp, 4a). */
+.cal-note {
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+
 .cal-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));

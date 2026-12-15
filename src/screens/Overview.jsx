@@ -67,7 +67,7 @@ export default function Overview() {
   const data = useOverviewData(household?.id);
   const { loading: dataLoading, accounts, transactions, categories, recurring, budgets, netWorthSnapshots, holdings, backupRecords, yearlyChecks, statementReconciliations, errors, loaded, loadedAt, refreshing, reload } = data;
   // The Plan strip's records, read beside Overview's own (the revamp, phase 3).
-  const planning = usePlanningData(household?.id);
+  const planning = usePlanningData(household?.id, { notes: false });
   const sources = {
     errors: { ...errors, ...planning.errors, ...(householdError ? { household: householdError } : {}) },
     loaded: { ...loaded, ...planning.loaded, household: Boolean(household) },
@@ -210,9 +210,15 @@ export default function Overview() {
   // among the newest (the review of the whole revamp).
   const recent = [...visibleRows(transactions, scopeMemberId)].filter((t) => isPosted(t, now)).sort((a, b) => (a.occurred_at < b.occurred_at ? 1 : a.occurred_at > b.occurred_at ? -1 : 0)).slice(0, RECENT_COUNT);
 
+  // The goals short of cash join To do once Planning's records arrive, a
+  // moment after Overview's own: counted before then, the title rose as the
+  // page settled (the review of the revamp, phase 3). Until the first read
+  // lands it says it is still checking.
   const lede = isEmpty
     ? 'Nothing recorded yet'
-    : todo.length > 0
+    : planning.loading
+      ? 'Checking what needs a decision…'
+      : todo.length > 0
       ? `${todo.length} thing${todo.length === 1 ? '' : 's'} need${todo.length === 1 ? 's' : ''} a decision`
       : todoUnread.length > 0
         ? 'Couldn’t check everything'

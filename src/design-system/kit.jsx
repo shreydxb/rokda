@@ -57,7 +57,16 @@ export function KpiStrip({ items }) {
 // Whose a record is, as an initial in a circle (design/prototype ui.avatar):
 // tone 'a' for the first member, 'b' for the second, grey for shared. Named
 // for a screen reader, since the initial alone says little.
-export function Avatar({ name, initial, tone = 'neutral' }) {
+// `decorative` when the name is written beside it: a screen reader then hears
+// it once, not twice (the review of the revamp, phase 4a).
+export function Avatar({ name, initial, tone = 'neutral', decorative = false }) {
+  if (decorative) {
+    return (
+      <span className={`ds-avatar ds-avatar-${tone}`} aria-hidden="true">
+        {initial}
+      </span>
+    );
+  }
   return (
     <span className={`ds-avatar ds-avatar-${tone}`} role="img" aria-label={name} title={name}>
       {initial}
@@ -170,8 +179,14 @@ export function Popover({ label, name, className = 'ds-btn', chevron = true, cou
       button.current?.focus();
     }
   };
+  // Focus moving out with Tab closes it, as a click outside does: it stayed
+  // open over whatever came next (the review of the revamp, phase 4a). Focus
+  // lost to nothing (a click on the panel's own text) keeps it open.
+  const onBlur = (e) => {
+    if (open && e.relatedTarget && wrap.current && !wrap.current.contains(e.relatedTarget)) setOpen(false);
+  };
   return (
-    <span className="ds-popover" ref={wrap} onKeyDown={onKeyDown}>
+    <span className="ds-popover" ref={wrap} onKeyDown={onKeyDown} onBlur={onBlur}>
       <button
         type="button"
         ref={button}

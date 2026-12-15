@@ -85,6 +85,22 @@ export default function Inbox({ household = null, members = [], accounts, catego
   const actionsRef = useRef(null);
   // What the keys move through, as last drawn.
   const listRef = useRef({ ids: [], selected: null, busy: false });
+  // Where keyboard focus goes next: a message's row, or 'empty' for the
+  // empty Inbox. After Approve or Reject the detail it was in is gone, and
+  // focus fell to the page; the arrows moved the selection but left focus
+  // where it was (the review of the revamp, 4c).
+  const rowButtons = useRef(new Map());
+  const emptyRef = useRef(null);
+  const [focusTo, setFocusTo] = useState(null);
+  // Tried again when the list is read again: the empty Inbox is drawn only
+  // once the read after the last one lands.
+  useEffect(() => {
+    if (focusTo === null) return;
+    const target = focusTo === 'empty' ? emptyRef.current : rowButtons.current.get(focusTo);
+    if (!target) return;
+    target.focus();
+    setFocusTo(null);
+  }, [focusTo, data.intake]);
   // Choosing another message clears the last one's error, so it is never
   // read as this one's (the fresh review of 4c).
   const select = (id) => {
@@ -111,6 +127,7 @@ export default function Inbox({ household = null, members = [], accounts, catego
         if (!to) return;
         e.preventDefault();
         setSelectedId(to);
+        setFocusTo(to);
         setError('');
       } else if (key === 'a') {
         actionsRef.current?.approve();
@@ -252,7 +269,16 @@ export default function Inbox({ household = null, members = [], accounts, catego
 
       {pending.length === 0 ? (
         <Card>
-          <EmptyState title="Inbox zero" body="Nothing waiting on review. Approved items appear in Activity straight away." />
+          {/* Focus lands here once the last message is dealt with. A read that
+              failed says so rather than "Inbox zero": what it last had may
+              not be all that is waiting (the review of the revamp, 4c). */}
+          <div ref={emptyRef} tabIndex={-1} className="ib-empty">
+            {data.errors?.intake ? (
+              <EmptyState title="Couldn’t check the Inbox" body="Nothing showed waiting when it was last read, but the latest read failed. Try again above." />
+            ) : (
+              <EmptyState title="Inbox zero" body="Nothing waiting on review. Approved items appear in Activity straight away." />
+            )}
+          </div>
         </Card>
       ) : (
         <div className="ib-panes">
@@ -265,7 +291,11 @@ export default function Inbox({ household = null, members = [], accounts, catego
             <ul className="ib-list" aria-label="Waiting">
               {pending.map((i) => (
                 <li key={i.id}>
-                  <button type="button" className="ib-row-btn" aria-pressed={selected?.id === i.id} data-on={selected?.id === i.id || undefined} onClick={() => select(i.id)}>
+                  <button
+                    type="button"
+                    ref={(el) => (el ? rowButtons.current.set(i.id, el) : rowButtons.current.delete(i.id))}
+                    className="ib-row-btn"
+                    aria-pressed={selected?.id === i.id} data-on={selected?.id === i.id || undefined} onClick={() => select(i.id)}>
                     <span className="ib-tag">{i.photo_path ? 'photo' : 'text'}</span>
                     <span className="ib-row-main">
                       <span className="ib-row-top">
@@ -324,7 +354,9 @@ export default function Inbox({ household = null, members = [], accounts, catego
                 // picked meanwhile stays (the fresh review of 4c).
                 const done = selected.id;
                 const following = next(done);
+                const movesOn = (selectedId ?? done) === done;
                 setSelectedId((cur) => ((cur ?? done) === done ? following : cur));
+                if (movesOn) setFocusTo(following ?? 'empty');
                 setError('');
                 await reload();
               }}

@@ -95,8 +95,9 @@ plan holds.
 - **Activity**: every transaction, as a table, a calendar or by merchant
   (List / Calendar / Merchants in the page header, beside the month stepper
   and + Transaction). It shows this month unless the address names another;
-  the Dates filter also offers All dates and a custom range, and a link's
-  range that is one whole month is that month. Posted / Scheduled / All
+  the Dates filter also offers All dates and a custom range (both ends
+  cleared is All dates), and a link's range that is one whole month is that
+  month. Posted / Scheduled / All
   (under More) picks which dates count, Posted by default like every other
   total; "N scheduled not counted" on the table shows them. Filters: search,
   dates, category (a group includes its subcategories, and "Uncategorised"
@@ -111,12 +112,14 @@ plan holds.
   gets one chosen in place, saved only while it still has none and written to
   its history. Under Me or the partner's name, totals are that person's share
   and a shared row shows their half with the whole beneath. The calendar
-  follows the month stepper and adds up the same way; a payment covering
+  follows the month stepper and adds up the same way; for a longer range it
+  shows the range's latest month up to today, says so, and the stepper names
+  that month; a payment covering
   several months is marked "Covers N months" (see Budget); a day chosen opens its
   records in a dialog in the middle of the screen (the day, how many, what was
   spent and earned, then every record, scrolling inside the dialog), closed
   with ×, Escape or a click outside; opening a record closes it for the
-  editor. Merchants is the month's spending by merchant, net of
+  editor. Merchants is the month's (or the range's) spending by merchant, net of
   refunds, with how many payments each, how many merchants were paid and the
   top three's share; a merchant opens its records. The list shows 200 rows
   at a time; the totals cover everything matching. The month is shared with
@@ -263,8 +266,9 @@ plan holds.
   for another currency), date, category, account, type and whose. An
   account the message did not name is chosen, never filled in, when the
   household has more than one. Approve and Reject; then the next message
-  is chosen. A, R and the arrow keys do the same, except while typing in a
-  field. "Approve N read cleanly" in the header approves the messages read
+  is chosen, with keyboard focus on it (or on the empty Inbox after the
+  last). A, R and the arrow keys do the same, except while typing in a
+  field; the arrows move focus with the choice. "Approve N read cleanly" in the header approves the messages read
   cleanly and dated by the message itself. An entry whose message had no
   date is marked "No date" and is approved only once its date is set or
   "Paid on this day" is ticked, never in bulk. The undated entries of one

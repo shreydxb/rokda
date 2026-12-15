@@ -277,6 +277,16 @@ button.bud-name:focus-visible {
   align-items: center;
   margin-top: 10px;
 }
+/* The shared lines' totals under the people (the review of the revamp, 4b). */
+.bud-share-foot th,
+.bud-share-foot td {
+  font-weight: 500;
+  text-align: left;
+  border-top: 1px solid var(--rule);
+}
+.bud-share-foot td.ds-num {
+  text-align: right;
+}
 .bud-share-settle {
   padding: 6px 18px 12px;
 }

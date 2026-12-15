@@ -316,6 +316,19 @@ describe('Activity: dates', () => {
     expect(summary()).toMatch(/Spent\s*100/);
   });
 
+  // The review of the revamp, 4a: clearing both fields went back to this
+  // month while the select still said Custom.
+  it('reads both custom dates cleared as All dates', () => {
+    renderActivity(ROWS, { url: '/money?from=2026-08-01&to=2026-08-20' });
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '' } });
+    expect(currentSearch()).toBe('?to=2026-08-20');
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '' } });
+    expect(currentSearch()).toBe('?range=all');
+    const dates = screen.getByRole('combobox', { name: 'Dates' });
+    expect(dates.value).toBe('all');
+    expect(merchants()).toEqual(['October shop', 'August shop']);
+  });
+
   it('says a range that is not a whole month by its ends', () => {
     renderActivity(ROWS, { url: '/money?from=2026-10-01&to=2026-10-15' });
     const dates = screen.getByRole('combobox', { name: 'Dates' });
@@ -427,6 +440,22 @@ describe('Activity: the calendar', () => {
     expect(screen.getByRole('dialog', { name: 'Edit transaction' })).toBeTruthy();
   });
 
+  // The review of the revamp, 4a: a quarter or a year put the calendar on
+  // its first month without a word.
+  it('shows a longer range at its latest month, and says so', () => {
+    renderActivity(ROWS, { url: '/money?view=calendar&from=2026-07-01&to=2026-09-30' });
+    expect(screen.getByRole('region', { name: 'September 2026' })).toBeTruthy();
+    expect(screen.getByText(/The calendar shows one month: September 2026/)).toBeTruthy();
+    // The stepper names the month drawn.
+    expect(document.querySelector('.ds-stepper-label').textContent).toBe('Sep 2026');
+  });
+
+  it('says nothing more for a range inside one month', () => {
+    renderActivity(ROWS, { url: '/money?view=calendar&from=2026-10-01&to=2026-10-12' });
+    expect(screen.getByRole('region', { name: 'October 2026' })).toBeTruthy();
+    expect(screen.queryByText(/The calendar shows one month/)).toBeNull();
+  });
+
   it("closes the day's dialog on Escape and on its close button", () => {
     renderActivity(ROWS, { url: '/money?view=calendar' });
     const day = () => [...document.querySelectorAll('.cal-cell')].find((c) => c.querySelector('.cal-daynum')?.textContent === '10');
@@ -475,6 +504,22 @@ describe('Activity: Merchants', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Cafe/ }));
     expect(currentSearch()).toBe('?q=Cafe');
     expect(merchants()).toEqual(['Cafe', 'Cafe']);
+  });
+
+  // The review of the revamp, 4a: a quarter, a year or every date counted
+  // only the range's first month.
+  it('counts every date in a longer range, and names it', () => {
+    renderActivity(ROWS, { url: '/money?view=merchants&from=2026-09-01&to=2026-10-15' });
+    const card = screen.getByRole('region', { name: 'Merchants · 1 Sep – 15 Oct 2026' });
+    const labels = [...card.querySelectorAll('.ds-bl-label')].map((l) => l.textContent);
+    expect(labels[0]).toBe('September · 1');
+    expect(labels).toHaveLength(5);
+  });
+
+  it('counts every date on All dates', () => {
+    renderActivity(ROWS, { url: '/money?view=merchants&range=all' });
+    expect(screen.getByRole('region', { name: 'Merchants · All dates' })).toBeTruthy();
+    expect(screen.getByText('September')).toBeTruthy();
   });
 
   it('opens the records of a merchant chosen', () => {

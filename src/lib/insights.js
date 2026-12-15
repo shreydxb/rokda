@@ -95,11 +95,18 @@ export function notableMoves(
 // purchases drops off; `count` is its purchases, not its refunds.
 const UNNAMED = '\u0000unnamed';
 
-export function topMerchants(transactions, scopeMemberId, { year, month, now = new Date(), limit = 8 } = {}) {
+// With `range` ({ from, to }, inclusive days, either end open) it counts
+// those dates rather than one month: Activity's Merchants for a quarter, a
+// year or every date showed only the range's first month (the review of the
+// revamp, phase 4a).
+export function topMerchants(transactions, scopeMemberId, { year, month, range = null, now = new Date(), limit = 8 } = {}) {
   const byMerchant = new Map();
+  const start = range?.from ? parseDay(range.from) : null;
+  const end = range?.to ? parseDay(range.to) : null;
   for (const t of transactions) {
     const d = parseDay(t.occurred_at);
-    if (d.getFullYear() !== year || d.getMonth() + 1 !== month || !isPosted(t, now)) continue;
+    const inPeriod = range ? (!start || d >= start) && (!end || d <= end) : d.getFullYear() === year && d.getMonth() + 1 === month;
+    if (!inPeriod || !isPosted(t, now)) continue;
     if (!(scopeMemberId === null || t.is_shared || t.owner_member_id === scopeMemberId)) continue;
     const v = scopedValue(t.amount, t, scopeMemberId);
     if (!isSpendRow(t, v)) continue;

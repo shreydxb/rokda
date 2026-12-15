@@ -5657,3 +5657,33 @@ choices:
   says to use the list's buttons or reply to it, as now: a reaction cannot
   say which entries, and recording the whole list on a thumb is too much
   for a gesture.
+
+## Overview, Money and the Inbox: leftovers from the revamp
+
+The fresh reviews of Overview, Money and the Inbox (the revamp, phases 3,
+4a, 4b and 4c) left small findings for later (SHR-387). Some were plain
+fixes: Overview no longer reads Planning's notes; Budget's bars, records
+and group rows name their line, month and owner; the Household share card
+ends with the shared lines again; the pop-over closes when Tab leaves it;
+an avatar beside a written name is not read twice; and the Inbox puts focus
+on the next message (or the empty Inbox) after Approve or Reject, and moves
+it with the arrows. "Usual months" was already one constant. These were
+choices:
+
+- **Overview's title waits for Planning.** The goals short of cash join To
+  do once Planning's records arrive, so the count rose a moment after the
+  page drew. Until the first read lands the title says "Checking what needs
+  a decision…" rather than a number that will change.
+- **A range longer than a month is counted whole where it can be.**
+  Merchants counts every date in it and names the range. A calendar draws
+  one month, so it draws the range's latest month up to today, says that
+  the list holds every date, and the stepper names that month.
+- **Both custom dates cleared is All dates.** No limit at either end is no
+  limit, which is what All dates says; it went back to this month while the
+  select still said Custom.
+- **Budget's headline reads monthBudgetTrack.** Overview's budget track
+  already did; the table's Budgeted row is worked out beside it, and a test
+  holds the two equal.
+- **A failed Inbox read never says "Inbox zero".** One that never loaded was
+  already withheld; one that failed after an earlier empty read now says it
+  couldn't check.

@@ -230,9 +230,10 @@ function orderRows(rows, transactions, now) {
 function RecurringTable({ rows, sixth, members, accounts, scopeMemberId, now, onEdit, onMarkPaid }) {
   const tone = new Map(members.map((m, i) => [m.id, i === 0 ? 'a' : 'b']));
   const owner = (r) => {
-    if (r.is_shared) return { name: 'Shared', avatar: <Avatar name="Shared" initial="S" /> };
+    // The name is written beside each avatar, so the avatar is not read.
+    if (r.is_shared) return { name: 'Shared', avatar: <Avatar name="Shared" initial="S" decorative /> };
     const m = members.find((x) => x.id === r.owner_member_id);
-    return m ? { name: m.display_name, avatar: <Avatar name={m.display_name} initial={m.display_name.slice(0, 1).toUpperCase()} tone={tone.get(m.id)} /> } : { name: 'Unassigned', avatar: null };
+    return m ? { name: m.display_name, avatar: <Avatar name={m.display_name} initial={m.display_name.slice(0, 1).toUpperCase()} tone={tone.get(m.id)} decorative /> } : { name: 'Unassigned', avatar: null };
   };
   return (
     <div className="ds-table-wrap" tabIndex={0} role="region" aria-label={`${sixth === 'Paid into' ? 'Income' : 'Bills'} table`}>
