@@ -5622,3 +5622,38 @@ under a category no longer offered names it. These were choices:
 - **The empty states carry their own button.** Starter set, + Category or
   + Rule sits in the empty card as well as in the header or the card's
   foot, since the empty card is where the eye goes.
+
+## The bot's leftovers from the revamp
+
+The fresh reviews of the bot (the revamp, phase 8) left small findings for
+later (SHR-387). Some were plain fixes: an Undo whose entry could not be
+read back says Undone and drops its button rather than keeping the tick,
+and `APP_URL` is read as a whole address (https, a named host, no login,
+port, query or fragment) rather than by its first characters. These were
+choices:
+
+- **A typed "yes" leaves the question pointing at its answer.** The answer
+  is a new tick line with Undo; the question was edited to the same tick,
+  so after an Undo below it still said recorded. It now says `Answered
+  below · …`. When the answer fails to send, the question itself shows the
+  tick and the Undo, so there is always one way back.
+- **A "yes" Telegram sends again finishes what the first one owed.** The
+  first delivery recorded the entry and died before its tick line went: the
+  retry only said it was recorded, with no Undo. When the record is the
+  bot's own from the last ten minutes, the retry sends the tick line with
+  Undo and ties the entry to it. A record made elsewhere is only named.
+  The same holds for a trade answered yes that came back changed or lapsed:
+  a retry whose new preview never sent sends it now, once, and a later tap
+  on the old question is only told it is settled.
+- **Record says why it did not record.** On a message whose tie to the
+  entry was never saved, the entry is as it was shown, so Record no longer
+  says it changed: it says "Here it is as it stands", ties the message and
+  records on the next tap. An older message, or one that needs more, still
+  says it changed.
+- **A list's message answers only the list's buttons.** A single entry's
+  button on a list message can only be crafted, and would record one line
+  behind the list's back, so it does nothing and says to use the list.
+- **A 👍 on a list stays a pointer to the list.** It records nothing and
+  says to use the list's buttons or reply to it, as now: a reaction cannot
+  say which entries, and recording the whole list on a thumb is too much
+  for a gesture.

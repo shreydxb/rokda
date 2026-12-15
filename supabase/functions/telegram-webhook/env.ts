@@ -16,9 +16,23 @@ export const PARSE_MODEL = "google/gemini-2.5-flash-lite";
 // Edge Function secret, so the public repository names no household's site;
 // until it is set, those buttons are left off (docs/decisions.md, "A tap on
 // Record records, with Undo for ten minutes"). Telegram takes only https.
+// Read as a whole address, not a prefix: a value with a space, a login in
+// it, a query or fragment, or a host that is no public name (localhost, a
+// bare word, an IP address) is refused, since buttons built on it would
+// send the member somewhere other than the app (the review of the bot).
 export function appAddress(raw: string | undefined): string | null {
-  const url = (raw ?? "").trim().replace(/\/+$/, "");
-  return /^https:\/\/[^\s/]+/.test(url) ? url : null;
+  const text = (raw ?? "").trim();
+  if (!text || /\s/.test(text)) return null;
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.port) return null;
+  const host = url.hostname;
+  if (!host.includes(".") || host.startsWith("[") || /^[\d.]+$/.test(host) || /(^|\.)localhost$/.test(host)) return null;
+  return `${url.origin}${url.pathname}`.replace(/\/+$/, "");
 }
 
 export const APP_URL = appAddress(Deno.env.get("APP_URL"));

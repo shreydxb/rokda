@@ -2,7 +2,7 @@
 // back for ten minutes, Discard sets it aside, Category and Account change it
 // before it is recorded. The fake backend is testing/harness.ts.
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { backend, CARD, capturedIntake, dubaiToday, freshTest, handler, HOUSEHOLD, lastReply, MEMBER, PARTNER_TELEGRAM, reactionUpdate, replyUpdate, type Row, tapUpdate, textUpdate } from "./testing/harness.ts";
+import { backend, CARD, capturedIntake, dubaiToday, freshTest, handler, HOUSEHOLD, lastReply, MEMBER, PARTNER_TELEGRAM, reactionUpdate, replyUpdate, type Row, sendCount, tapUpdate, textUpdate } from "./testing/harness.ts";
 // After the harness, which sets the environment env.ts reads.
 import { encodeChoice } from "./choices.ts";
 import { appAddress } from "./env.ts";
@@ -160,6 +160,47 @@ freshTest("Record on a message that no longer shows the entry as it is records n
   assertEquals(lastToast(), "It changed since. Check it, then tap Record.");
 });
 
+// The review of the bot: a message whose tie to the entry was never saved
+// (the send landed, the save after it failed) showed the entry as it was,
+// yet Record said it had changed.
+freshTest("Record on a message whose tie was never saved shows it again without claiming a change", async () => {
+  const prompt = await capture(9627);
+  Object.assign(capturedIntake()[0], { confirm_chat_id: null, confirm_message_id: null });
+  await handler(tapUpdate(9628, prompt.id, tap(prompt, "Record")));
+  assertEquals(backend.rpcCalls.filter((c) => c.fn === "approve_intake").length, 0);
+  assertEquals(lastToast(), "Here it is as it stands. Tap Record to record it.");
+  assertEquals(capturedIntake()[0].confirm_message_id, prompt.id);
+  // Tied now, the next tap records.
+  await handler(tapUpdate(9629, prompt.id, tap(prompt, "Record")));
+  assertEquals(capturedIntake()[0].status, "approved");
+});
+
+// The review of the bot: a list's buttons go through the list, so a single
+// entry's Record on a list message can only be crafted.
+freshTest("a single entry's Record on a pasted list's message records nothing", async () => {
+  const prompt = await capture(9630);
+  const twin = { ...capturedIntake()[0], id: "99990000-0000-4000-8000-000000000631" };
+  backend.tables.intake.push(twin);
+  await handler(tapUpdate(9631, prompt.id, tap(prompt, "Record")));
+  assertEquals(backend.rpcCalls.filter((c) => c.fn === "approve_intake").length, 0);
+  assertEquals(lastToast(), "Use the buttons on the list, or reply to it.");
+  assertEquals(capturedIntake().map((r) => r.status), ["pending", "pending"]);
+});
+
+// The review of the bot: undone, but the entry could not be read back, the
+// line kept its tick and its Undo.
+freshTest("an Undo whose entry cannot be read back says Undone, without its button", async () => {
+  const prompt = await capture(9632);
+  await handler(tapUpdate(9633, prompt.id, tap(prompt, "Record")));
+  const recorded = { buttons: buttonsOf(lastCall("editMessageText")) };
+  backend.faults.failReadsAfterUndo = ["intake"];
+  await handler(tapUpdate(9634, prompt.id, tap(recorded, "Undo")));
+  const edit = lastCall("editMessageText")!;
+  assertEquals(edit.text, "Undone · Corner Bakery · AED 30 · Groceries\nIt's waiting in the Inbox.");
+  assertEquals(buttonsOf(edit).length, 0);
+  assertEquals(lastToast(), "Undone.");
+});
+
 freshTest("the other member's taps change nothing", async () => {
   backend.tables.household_members.push({ id: "33333333-3333-4333-8333-333333333333", household_id: HOUSEHOLD, display_name: "Partner", telegram_user_id: PARTNER_TELEGRAM, role: "member" });
   const prompt = await capture(9624);
@@ -193,6 +234,18 @@ Deno.test("the app's address is taken only as an https address, without a traili
   assertEquals(appAddress("app.example.test"), null);
   assertEquals(appAddress(""), null);
   assertEquals(appAddress(undefined), null);
+  // Read as a whole address, not a prefix (the review of the bot).
+  assertEquals(appAddress("https://app.example.test/rokda/"), "https://app.example.test/rokda");
+  assertEquals(appAddress("https://app.example.test junk"), null);
+  assertEquals(appAddress("https://user:secret@app.example.test"), null);
+  assertEquals(appAddress("https://app.example.test/?next=elsewhere"), null);
+  assertEquals(appAddress("https://app.example.test/#top"), null);
+  assertEquals(appAddress("https://app.example.test:8443"), null);
+  assertEquals(appAddress("https://localhost"), null);
+  assertEquals(appAddress("https://intranet"), null);
+  assertEquals(appAddress("https://192.0.2.10"), null);
+  assertEquals(appAddress("https://[2001:db8::1]"), null);
+  assertEquals(appAddress("https://"), null);
 });
 
 // The review of the whole revamp: a bare "yes" recorded an entry ready to
@@ -253,13 +306,30 @@ freshTest("a yes sent as a reply records it: a new line with Undo, and the old m
   const sent = lastPrompt();
   assertEquals(sent.text, "✓ Corner Bakery · AED 30 · Groceries");
   assertEquals(sent.buttons.map((b) => b.text), ["Undo"]);
-  const edited = backend.telegramCalls.filter((c) => c.method === "editMessageText" && c.body.message_id === prompt.id).at(-1)?.body;
-  assertEquals(edited?.text, "✓ Corner Bakery · AED 30 · Groceries");
-  assertEquals(buttonsOf(edited).length, 0);
+  // The question points to its answer rather than repeating it, so an
+  // Undo below leaves nothing above still saying recorded (the review of
+  // the bot).
+  const questionNow = () => backend.telegramCalls.filter((c) => c.method === "editMessageText" && c.body.message_id === prompt.id).at(-1)?.body;
+  assertEquals(questionNow()?.text, "Answered below · Corner Bakery · AED 30 · Groceries");
+  assertEquals(buttonsOf(questionNow()).length, 0);
   // The Undo on the new line works.
   await handler(tapUpdate(9642, sent.id, tap(sent, "Undo")));
   assertEquals(capturedIntake()[0].status, "pending");
   assertEquals(buttonsOf(lastCall("editMessageText")).map((b) => b.text), ["Record", "Category", "Account", "Discard"]);
+  assert(!String(questionNow()?.text).startsWith("✓"), "the question still says recorded after the Undo");
+});
+
+// The review of the bot: when the answer to a typed yes does not send, the
+// question itself shows the record with its Undo, rather than a tick with
+// no way back.
+freshTest("a yes whose answer fails to send shows the record and its Undo on the question", async () => {
+  const prompt = await capture(9645);
+  backend.faults.refuseFirstSends = sendCount + 1;
+  await handler(replyUpdate(9646, "yes", prompt.id));
+  assertEquals(capturedIntake()[0].status, "approved");
+  const edited = backend.telegramCalls.filter((c) => c.method === "editMessageText" && c.body.message_id === prompt.id).at(-1)?.body;
+  assertEquals(edited?.text, "✓ Corner Bakery · AED 30 · Groceries");
+  assertEquals(buttonsOf(edited).map((b) => b.text), ["Undo"]);
 });
 
 freshTest("a 👍 on the message records it there, with Undo", async () => {

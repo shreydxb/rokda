@@ -327,6 +327,29 @@ freshTest("a bare yes to an expense delivered again does not record one captured
   assertEquals((await handler(textUpdate(7371, "yes"))).status, 200);
   assertEquals(backend.approveCalls, 1, "the yes delivered again recorded the entry captured since");
   assertEquals(backend.tables.intake.find((r) => r.id === "99990000-0000-4000-8000-000000000372")?.status, "pending");
+  // The bot's own record, whose line never sent: the line comes now, with
+  // its Undo, tied to the entry (the review of the bot).
+  const line = backend.telegramSent.at(-1)!.body;
+  assert(String(line.text).startsWith("✓ Cafe"), String(line.text));
+  const keyboard = (line.reply_markup as { inline_keyboard?: Array<Array<{ text: string }>> } | undefined)?.inline_keyboard ?? [];
+  assertEquals(keyboard.flat().map((b) => b.text), ["Undo"]);
+  const cafe = backend.tables.intake.find((r) => r.id === "99990000-0000-4000-8000-000000000371")!;
+  assertEquals(cafe.confirm_message_id, 1000 + sendCount);
+});
+
+freshTest("a bare yes delivered again for an entry recorded elsewhere only says it is recorded", async () => {
+  backend.tables.accounts.push(NOON);
+  backend.tables.intake.push({
+    id: "99990000-0000-4000-8000-000000000373", household_id: HOUSEHOLD, member_id: MEMBER, status: "pending", raw_text: "Cafe 40",
+    created_at: new Date().toISOString(), parsed_merchant: "Cafe", parsed_amount: 40, parsed_date: "2026-09-24", parsed_category_id: "cat-dining",
+    parsed_account_id: NOON.id, parsed_currency: "AED", parsed_kind: "expense", confidence: 1, date_guessed: false,
+    confirm_chat_id: TELEGRAM_USER, confirm_message_id: 5373,
+  });
+  backend.faults.failFirstSends = sendCount + 1;
+  assertEquals((await handler(textUpdate(7373, "yes"))).status, 500);
+  // The bot's note of its Record is gone (undone and recorded again in the app, say).
+  backend.tables.bot_recordings.length = 0;
+  assertEquals((await handler(textUpdate(7373, "yes"))).status, 200);
   assert(lastReply().startsWith("That one is already recorded"), lastReply());
 });
 
