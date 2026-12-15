@@ -153,7 +153,7 @@ const SUBVIEWS = [
   // Settings like the prototype (the revamp, phase 7): Telegram's two cards,
   // and a member's link drawer opened through its address.
   { name: 'telegram', path: '/settings', tabs: ['Telegram'], expectText: 'Questions that need an answer' },
-  { name: 'telegram-link', path: '/settings?tab=telegram&link=22222222-2222-4222-8222-333333333333', tabs: [], expectText: 'Works once, for 15 minutes.', rpc: { generate_telegram_link_code: '0123456789abcdef0123456789abcdef' } },
+  { name: 'telegram-link', path: '/settings?tab=telegram&link=22222222-2222-4222-8222-333333333333', tabs: ['Make a new code'], expectText: 'Works once, for 15 minutes.', rpc: { generate_telegram_link_code: '0123456789abcdef0123456789abcdef' } },
   { name: 'categories', path: '/settings', tabs: ['Categories & rules'], expectText: 'When the merchant' },
   { name: 'backups', path: '/settings', tabs: ['Backups'], expectText: 'Record a backup' },
   { name: 'starter-categories', path: '/settings', tabs: ['Categories & rules', 'Starter set'], expectText: 'Starter categories' },

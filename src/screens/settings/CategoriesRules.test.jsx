@@ -152,7 +152,9 @@ describe('Categories: the table', () => {
     renderAt('/settings?tab=categories', { categories: [], rules: [] });
     expect(screen.getByText('No categories yet')).toBeTruthy();
     expect(screen.getByRole('button', { name: '+ Rule' }).disabled).toBe(true);
-    fireEvent.click(within(categoriesCard()).getByRole('button', { name: 'Starter set' }));
+    // The empty state's own Starter set, beside the one at the card's foot.
+    expect(within(categoriesCard()).getAllByRole('button', { name: 'Starter set' })).toHaveLength(2);
+    fireEvent.click(within(categoriesCard()).getAllByRole('button', { name: 'Starter set' })[0]);
     expect(screen.getByRole('dialog')).toBeTruthy();
   });
 });
@@ -197,6 +199,31 @@ describe('Merchant rules', () => {
   it('says there are none yet, with + Rule', () => {
     renderAt('/settings?tab=categories', { rules: [] });
     expect(within(rulesCard()).getByText('No rules yet')).toBeTruthy();
+    // Its own + Rule, beside the header's (SHR-387).
+    fireEvent.click(within(rulesCard()).getByRole('button', { name: '+ Rule' }));
+    expect(screen.getByRole('dialog', { name: 'Add a rule' })).toBeTruthy();
+  });
+});
+
+// Categories & rules' leftovers from the revamp (SHR-387).
+describe('Categories & rules: the findings left for later', () => {
+  it('says every category is archived, rather than "0 in 0 groups" over an empty table', () => {
+    renderAt('/settings?tab=categories', { categories: [cat('c-old', 'Old hobby', { archived: true })], rules: [] });
+    expect(within(categoriesCard()).queryByText(/0 in 0/)).toBeNull();
+    expect(within(categoriesCard()).queryByRole('table')).toBeNull();
+    expect(within(categoriesCard()).getByText('Every category is archived')).toBeTruthy();
+    // Nothing left for a rule to file under.
+    expect(screen.getAllByRole('button', { name: '+ Rule' }).every((b) => b.disabled)).toBe(true);
+    expect(within(rulesCard()).getByText('A rule files a merchant under a category. Add a category first.')).toBeTruthy();
+    fireEvent.click(within(categoriesCard()).getByRole('button', { name: '+ Category' }));
+    expect(screen.getByRole('dialog', { name: 'Add a category' })).toBeTruthy();
+  });
+
+  it('names the category a rule files under when it is no longer offered', () => {
+    renderAt('/settings?tab=categories', { rules: [{ id: 'r3', pattern: 'club', match_type: 'contains', category_id: 'c-old', archived: false }] });
+    fireEvent.click(within(rulesCard()).getByRole('button', { name: /club/ }));
+    const select = within(drawer()).getByLabelText('Category');
+    expect(select.selectedOptions[0].textContent).toBe('Old hobby (archived)');
   });
 });
 

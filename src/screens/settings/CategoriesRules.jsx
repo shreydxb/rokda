@@ -55,6 +55,9 @@ export default function CategoriesRules({ household, members = [], data, loading
   // why (the review of the whole revamp).
   const categoryArchived = (id) => Boolean(categories.find((c) => c.id === id)?.archived);
   const activeRules = categoryRules.filter((r) => !r.archived).length;
+  // What a rule can file under: savings and archived categories aren't
+  // offered. With none, + Rule would open on an empty list.
+  const offered = categories.filter((c) => !c.archived && !c.is_savings);
 
   async function applyRule(rule) {
     setApplying(rule.id);
@@ -109,7 +112,7 @@ export default function CategoriesRules({ household, members = [], data, loading
   return (
     <div className="st-grid st-grid-7-5">
       <Tools>
-        <button type="button" className="ds-btn" onClick={() => setEditingRule('new')} disabled={categories.length === 0}>
+        <button type="button" className="ds-btn" onClick={() => setEditingRule('new')} disabled={offered.length === 0}>
           + Rule
         </button>
         <button type="button" className="ds-btn ds-btn-primary" onClick={() => setEditingCategory('new')}>
@@ -117,9 +120,14 @@ export default function CategoriesRules({ household, members = [], data, loading
         </button>
       </Tools>
 
-      <Card title="Categories" right={categories.length ? <span>{`${table.count} in ${table.groupCount} ${table.groupCount === 1 ? 'group' : 'groups'}`}</span> : null} flush>
+      <Card title="Categories" right={table.count ? <span>{`${table.count} in ${table.groupCount} ${table.groupCount === 1 ? 'group' : 'groups'}`}</span> : null} flush>
+        {/* Each empty state has its own next step (SHR-387). With every
+            category archived the card said "0 in 0 groups" over an empty
+            table. */}
         {categories.length === 0 ? (
-          <EmptyState title="No categories yet" body="Start from a common set, and change it from there." />
+          <EmptyState title="No categories yet" body="Start from a common set, and change it from there." action={{ label: 'Starter set', onClick: () => setStarter(true) }} />
+        ) : table.count === 0 ? (
+          <EmptyState title="Every category is archived" body="Open one under Archived to bring it back, or add one." action={{ label: '+ Category', onClick: () => setEditingCategory('new') }} />
         ) : (
           <div className="ds-table-wrap">
             <table className="ds-table st-cats">
@@ -189,7 +197,11 @@ export default function CategoriesRules({ household, members = [], data, loading
         flush
       >
         {categoryRules.length === 0 ? (
-          <EmptyState title="No rules yet" body="A rule files a merchant under a category." />
+          <EmptyState
+            title="No rules yet"
+            body={offered.length ? 'A rule files a merchant under a category.' : 'A rule files a merchant under a category. Add a category first.'}
+            action={offered.length ? { label: '+ Rule', onClick: () => setEditingRule('new') } : undefined}
+          />
         ) : (
           <div className="ds-table-wrap">
             <table className="ds-table st-rules">
@@ -277,7 +289,8 @@ export default function CategoriesRules({ household, members = [], data, loading
           key={shownRule === 'new' ? 'new' : shownRule.id}
           rule={shownRule === 'new' ? null : shownRule}
           householdId={household?.id}
-          categories={categories.filter((c) => !c.archived && !c.is_savings)}
+          categories={offered}
+          allCategories={categories}
           onClose={closeRule}
           onSaved={async () => {
             closeRule();

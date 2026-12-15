@@ -52,9 +52,14 @@ test("Overview's yearly reminder opens the note that is due", async ({ page }) =
   await expect(page.locator('.om-main .ov-skel')).toHaveCount(0, { timeout: 15_000 });
   // To do folds past six items; how many there are depends on the fixtures'
   // dates (a statement from before the card was added is not listed).
+  // To do fills in as each page's data lands, so this waits for either the
+  // note or the fold, rather than looking once: it looked before the seventh
+  // item came and found no fold to open.
   const showAll = page.getByRole('button', { name: /^Show all/ });
-  if (await showAll.count()) await showAll.click();
-  await page.getByRole('listitem').filter({ hasText: 'Wills' }).getByRole('link', { name: 'Open note' }).click();
+  const wills = page.getByRole('listitem').filter({ hasText: 'Wills' }).getByRole('link', { name: 'Open note' });
+  await expect(wills.or(showAll).first()).toBeVisible();
+  if (await showAll.isVisible()) await showAll.click();
+  await wills.click();
   await expect(page).toHaveURL(/\/planning\?tab=notes&note=a3a3a3a3-0000-4000-8000-000000000042$/);
   await expect(page.getByRole('region', { name: 'Wills' })).toContainText('Wills body.');
 });
@@ -73,5 +78,8 @@ test("a member's Link opens their link drawer on the Telegram tab", async ({ pag
   await drawer.getByRole('button', { name: 'Close' }).last().click();
   await expect(page).toHaveURL(/\/settings\?tab=telegram$/);
   await expect(activeTab(page)).toHaveText('Telegram');
+  // The member's drawer that opened it is gone, so the keyboard goes to
+  // Sam's Link on this tab rather than to the page (SHR-387).
+  await expect(page.getByRole('button', { name: 'Link Sam' })).toBeFocused();
 });
 

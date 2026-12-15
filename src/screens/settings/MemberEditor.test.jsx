@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, fireEvent, within, act } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { renderScreen } from '../../test/renderScreen';
+import { takeLinkAsked } from '../../lib/linkIntent';
 
 const calls = vi.hoisted(() => ({ updates: [], inserts: [], deletes: [] }));
 vi.mock('../../lib/supabaseClient', () => ({
@@ -118,6 +119,8 @@ describe('MemberEditor: login and Telegram', () => {
     fireEvent.click(within(drawer()).getByRole('button', { name: 'Link' }));
     expect(screen.getByTestId('where').textContent).toBe('/settings?tab=telegram&link=m-partner');
     expect(onClose).toHaveBeenCalled();
+    // So the drawer there makes its code at once, as a reload's doesn't (SHR-387).
+    expect(takeLinkAsked()).toBe('m-partner');
   });
 
   it('asks before leaving unsaved changes for the link', () => {

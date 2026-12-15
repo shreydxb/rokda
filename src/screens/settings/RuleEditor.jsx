@@ -11,7 +11,7 @@ import './SettingsTabs.css';
 // under and whether it is active, saved together.
 const MATCH = { contains: 'Contains', starts_with: 'Starts with' };
 
-export default function RuleEditor({ rule, householdId, categories, onClose, onSaved }) {
+export default function RuleEditor({ rule, householdId, categories, allCategories = categories, onClose, onSaved }) {
   const uid = useId();
   const [pattern, setPattern] = useState(rule?.pattern ?? '');
   const [matchType, setMatchType] = useState(rule?.match_type ?? 'contains');
@@ -33,8 +33,11 @@ export default function RuleEditor({ rule, householdId, categories, onClose, onS
     },
   });
   // A rule filing under a category no longer offered (archived, or savings)
-  // keeps it, rather than the first one shown taking its place.
-  const options = rule && !categories.some((c) => c.id === rule.category_id) ? [{ id: rule.category_id, name: 'Its category (not offered now)' }, ...categories] : categories;
+  // keeps it, rather than the first one shown taking its place, and names it
+  // with why it isn't offered (SHR-387).
+  const kept = rule && !categories.some((c) => c.id === rule.category_id) ? allCategories.find((c) => c.id === rule.category_id) : null;
+  const keptName = kept ? `${kept.name} (${kept.archived ? 'archived' : 'savings'})` : 'Its category (not offered now)';
+  const options = rule && !categories.some((c) => c.id === rule.category_id) ? [{ id: rule.category_id, name: keptName }, ...categories] : categories;
 
   async function handleSave(e) {
     e.preventDefault();

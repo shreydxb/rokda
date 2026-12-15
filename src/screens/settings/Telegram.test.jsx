@@ -16,7 +16,7 @@ const ROW = {
   dividends_enabled: true,
   autopay_enabled: true,
 };
-const calls = vi.hoisted(() => ({ selected: [], upserts: [], rpcs: [], log: [], events: [], eventPages: [], rpcError: null, rpcEmpty: false }));
+const calls = vi.hoisted(() => ({ selected: [], upserts: [], rpcs: [], log: [], events: [], eventPages: [], rpcError: null, rpcEmpty: false, member: { telegram_user_id: null, telegram_link_code_expires_at: null } }));
 vi.mock('../../lib/supabaseClient', () => {
   const chain = (table) => {
     let before = null;
@@ -42,10 +42,14 @@ vi.mock('../../lib/supabaseClient', () => {
       range: (from, to) => Promise.resolve({ data: calls.log.slice(from, Math.min(to + 1, from + 1000)), error: null }),
       upsert: (row) => {
         calls.upserts.push({ table, row });
+        // A save held open, to look at the switch while it saves.
+        if (calls.hold) return new Promise((resolve) => (calls.release = () => resolve({ error: null })));
         return Promise.resolve({ error: null });
       },
       // Returns only the columns asked for, as PostgREST does.
       maybeSingle: () => {
+        // The member's row, as the link drawer reads it while a code shows.
+        if (table === 'household_members') return Promise.resolve({ data: calls.member, error: null });
         const cols = calls.selected.at(-1).cols.split(',').map((x) => x.trim());
         return Promise.resolve({ data: Object.fromEntries(cols.map((k) => [k, ROW[k]])), error: null });
       },
@@ -65,6 +69,7 @@ vi.mock('../../lib/supabaseClient', () => {
 });
 
 const { default: Telegram } = await import('./Telegram');
+const { askToLink } = await import('../../lib/linkIntent');
 
 beforeEach(() => {
   calls.selected.length = 0;
@@ -75,6 +80,8 @@ beforeEach(() => {
   calls.eventPages.length = 0;
   calls.rpcError = null;
   calls.rpcEmpty = false;
+  calls.member = { telegram_user_id: null, telegram_link_code_expires_at: null };
+  calls.hold = false;
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -87,15 +94,21 @@ function Where() {
 }
 const where = () => screen.getByTestId('where').textContent;
 
-async function renderTelegram({ me = ME, at = '/settings?tab=telegram' } = {}) {
+async function renderTelegram({ me = ME, at = '/settings?tab=telegram', reload = vi.fn() } = {}) {
   await act(async () => {
     renderScreen(
       <MemoryRouter initialEntries={[at]}>
-        <Telegram household={{ id: 'h1' }} members={[ME, PARTNER]} me={me} loading={false} />
+        <Telegram household={{ id: 'h1' }} members={[ME, PARTNER]} me={me} loading={false} reload={reload} />
         <Where />
       </MemoryRouter>,
     );
   });
+}
+// The drawer opened from the page, by its Link button: only then does it
+// make a code at once (SHR-387).
+async function openLink(name, options) {
+  await renderTelegram(options);
+  await act(async () => fireEvent.click(screen.getByRole('button', { name })));
 }
 const morning = () => screen.getByRole('region', { name: 'Morning message' });
 const questions = () => screen.getByRole('region', { name: 'Questions that need an answer' });
@@ -125,6 +138,24 @@ describe('Telegram: the switches', () => {
     await act(async () => fireEvent.click(toggle));
     expect(calls.upserts.at(-1)).toEqual({ table: 'telegram_notification_prefs', row: { household_id: 'h1', autopay_enabled: false } });
     expect(within(morning()).queryByRole('switch', { name: 'Autopay bills' })).toBeNull();
+  });
+
+  // SHR-387: the switch was disabled while it saved, which dropped the
+  // keyboard to the page.
+  it('keeps the keyboard on a switch while it saves, and takes no second press', async () => {
+    calls.hold = true;
+    await renderTelegram();
+    const toggle = within(questions()).getByRole('switch', { name: 'Dividends' });
+    toggle.focus();
+    await act(async () => fireEvent.click(toggle));
+    expect(toggle.disabled).toBe(false);
+    expect(document.activeElement).toBe(toggle);
+    expect(toggle.getAttribute('aria-busy')).toBe('true');
+    await act(async () => fireEvent.click(toggle));
+    expect(calls.upserts).toHaveLength(1);
+    await act(async () => calls.release());
+    expect(toggle.getAttribute('aria-busy')).toBeNull();
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
   });
 
   it('saves the dividend question as dividends_enabled', async () => {
@@ -182,7 +213,7 @@ describe('Telegram: linked accounts', () => {
 
 describe('Telegram: the link drawer', () => {
   it('makes a code for the member, with Copy, and says it works once', async () => {
-    await renderTelegram({ at: '/settings?tab=telegram&link=m2' });
+    await openLink('Link Sam');
     const drawer = screen.getByRole('dialog', { name: 'Link Sam' });
     expect(calls.rpcs).toEqual([{ name: 'generate_telegram_link_code', args: { p_member_id: 'm2' } }]);
     expect(within(drawer).getByText('0123456789abcdef0123456789abcdef')).toBeTruthy();
@@ -192,7 +223,7 @@ describe('Telegram: the link drawer', () => {
 
   it('opens the bot with the code, and draws it as a QR code, when the bot is named', async () => {
     vi.stubEnv('VITE_TELEGRAM_BOT', 'test_bot');
-    await renderTelegram({ at: '/settings?tab=telegram&link=m2' });
+    await openLink('Link Sam');
     const drawer = screen.getByRole('dialog', { name: 'Link Sam' });
     expect(within(drawer).getByRole('link', { name: 'Open Telegram' }).getAttribute('href')).toBe('https://t.me/test_bot?start=0123456789abcdef0123456789abcdef');
     expect(await within(drawer).findByRole('img', { name: 'QR code to open Telegram' })).toBeTruthy();
@@ -200,7 +231,7 @@ describe('Telegram: the link drawer', () => {
 
   it('gives the code alone when the bot is not named', async () => {
     vi.stubEnv('VITE_TELEGRAM_BOT', '');
-    await renderTelegram({ at: '/settings?tab=telegram&link=m2' });
+    await openLink('Link Sam');
     const drawer = screen.getByRole('dialog', { name: 'Link Sam' });
     expect(within(drawer).queryByRole('link', { name: 'Open Telegram' })).toBeNull();
     expect(within(drawer).getByText('Send this code to the bot.')).toBeTruthy();
@@ -223,7 +254,7 @@ describe('Telegram: the link drawer', () => {
 
   it('says when no code could be made, and tries again', async () => {
     calls.rpcError = { message: 'not allowed' };
-    await renderTelegram({ at: '/settings?tab=telegram&link=m2' });
+    await openLink('Link Sam');
     const drawer = screen.getByRole('dialog', { name: 'Link Sam' });
     expect(within(drawer).getByRole('alert').textContent).toBe('not allowed');
     calls.rpcError = null;
@@ -233,7 +264,7 @@ describe('Telegram: the link drawer', () => {
 
   it('says so, rather than waiting, when no code comes back', async () => {
     calls.rpcEmpty = true;
-    await renderTelegram({ at: '/settings?tab=telegram&link=m2' });
+    await openLink('Link Sam');
     const drawer = screen.getByRole('dialog', { name: 'Link Sam' });
     expect(within(drawer).getByRole('alert').textContent).toBe('No code came back. Try again.');
     expect(within(drawer).queryByRole('img')).toBeNull();
@@ -254,7 +285,7 @@ describe('Telegram: the link drawer', () => {
   it('says so when the code could not be copied', async () => {
     const writeText = vi.fn().mockRejectedValue(new Error('denied'));
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-    await renderTelegram({ at: '/settings?tab=telegram&link=m2' });
+    await openLink('Link Sam');
     const drawer = screen.getByRole('dialog', { name: 'Link Sam' });
     await act(async () => fireEvent.click(within(drawer).getByRole('button', { name: 'Copy' })));
     expect(within(drawer).queryByRole('button', { name: 'Copied' })).toBeNull();
@@ -262,10 +293,59 @@ describe('Telegram: the link drawer', () => {
     delete navigator.clipboard;
   });
 
-  it('opens for no one when the address names no member', async () => {
+  it('opens for no one when the address names no member, and takes the id out of it', async () => {
     await renderTelegram({ at: '/settings?tab=telegram&link=gone' });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(calls.rpcs).toHaveLength(0);
+    await waitFor(() => expect(where()).toBe('/settings?tab=telegram'));
+  });
+
+  // SHR-387: a reload kept `?link=` and made a fresh code, which stopped the
+  // one already on the phone.
+  it('makes no code by itself when opened by the address, as after a reload', async () => {
+    await renderTelegram({ at: '/settings?tab=telegram&link=m2' });
+    const drawer = screen.getByRole('dialog', { name: 'Link Sam' });
+    expect(calls.rpcs).toHaveLength(0);
+    expect(within(drawer).getByText('A code made before this page was reloaded still works for 15 minutes. A new one stops it.')).toBeTruthy();
+    await act(async () => fireEvent.click(within(drawer).getByRole('button', { name: 'Make a new code' })));
+    expect(calls.rpcs).toHaveLength(1);
+    expect(within(drawer).getByText('0123456789abcdef0123456789abcdef')).toBeTruthy();
+  });
+
+  it('makes a code at once when asked for from a member\'s drawer', async () => {
+    askToLink('m2');
+    await renderTelegram({ at: '/settings?tab=telegram&link=m2' });
+    expect(calls.rpcs).toEqual([{ name: 'generate_telegram_link_code', args: { p_member_id: 'm2' } }]);
+  });
+
+  it('stops showing the code once it is used, and reads the household again', async () => {
+    const reload = vi.fn();
+    calls.member = { telegram_user_id: null, telegram_link_code_expires_at: '2026-12-15T10:15:00Z' };
+    await renderTelegram({ reload });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Link Sam' })));
+    const drawer = screen.getByRole('dialog', { name: 'Link Sam' });
+    expect(within(drawer).getByText('0123456789abcdef0123456789abcdef')).toBeTruthy();
+    calls.member = { telegram_user_id: 99, telegram_link_code_expires_at: null };
+    await waitFor(() => expect(within(drawer).getByRole('status').textContent).toBe("Linked. Sam's Telegram sent the code, so it no longer works."), { timeout: 6000 });
+    expect(within(drawer).queryByText('0123456789abcdef0123456789abcdef')).toBeNull();
+    expect(reload).toHaveBeenCalled();
+  }, 10000);
+
+  it('says so when a newer code was made elsewhere', async () => {
+    calls.member = { telegram_user_id: null, telegram_link_code_expires_at: '2026-12-15T10:15:00Z' };
+    await openLink('Link Sam');
+    const drawer = screen.getByRole('dialog', { name: 'Link Sam' });
+    calls.member = { telegram_user_id: null, telegram_link_code_expires_at: '2026-12-15T10:20:00Z' };
+    await waitFor(() => expect(within(drawer).getByText('A newer code was made elsewhere, so this one no longer works.')).toBeTruthy(), { timeout: 6000 });
+    expect(within(drawer).queryByText('0123456789abcdef0123456789abcdef')).toBeNull();
+  }, 10000);
+
+  it('hands the keyboard to the member\'s Link when it closes and what opened it is gone', async () => {
+    askToLink('m2');
+    await renderTelegram({ at: '/settings?tab=telegram&link=m2' });
+    const drawer = screen.getByRole('dialog', { name: 'Link Sam' });
+    await act(async () => fireEvent.click(within(drawer).getAllByRole('button', { name: 'Close' }).at(-1)));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Link Sam' }));
   });
 });
 

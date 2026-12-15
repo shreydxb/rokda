@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCloseGuard } from '../../lib/useCloseGuard';
 import { supabase } from '../../lib/supabaseClient';
+import { askToLink } from '../../lib/linkIntent';
 import { Chip, Drawer, Segmented } from '../../design-system/kit';
 import DiscardPrompt from '../DiscardPrompt';
 import '../money/TransactionEditor.css';
@@ -29,6 +30,8 @@ export default function MemberEditor({ member, householdId, isSelf, isLastOwner,
   // about first, as closing asks.
   const [leavingFor, setLeavingFor] = useState(null);
   const leave = (to = leavingFor) => {
+    // Going to link this member: the drawer there makes its code at once.
+    if (to && to === linkPath) askToLink(member.id);
     if (to) navigate(to);
     onClose();
   };
