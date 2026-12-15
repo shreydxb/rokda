@@ -61,6 +61,20 @@ and Linear's "Start here" document, then:
 long session makes each later task cost more. Start a new session for each
 pull request when you can.
 
+**Spend tokens on the work, not around it:**
+
+- Long command output (tests, logs, builds, diffs) goes to a file outside
+  the repository (a temporary or scratch folder); read its end or search
+  it. Never shorten a failing test's output before you have read it.
+- In chat, answer first. Don't restate the question or recap what you did;
+  the closing note on what was skipped or not checked, and the wrap-up
+  list, still go in. Write plain, full sentences the owner can follow.
+- Show code in chat as the changed lines with a little context, not whole
+  files.
+- No commentary between routine steps: one line before a long run, one
+  with its result. Say anything unexpected when it happens: a failure, a
+  skip, a warning, a retry or a change of plan.
+
 **Wrap-up.** When the owner says "wrap up", or before a session ends, go
 back through the conversation and record what is not yet written down:
 each decision (`docs/decisions.md` in a pull request, or on its issue),
@@ -181,9 +195,12 @@ issues and "Start here" are the handover.
 
 ## Reviews and work from other tools
 
-A review by another tool or person is attached to its issue: as a comment,
-or as a document on the issue when it is long. It starts with what was
-reviewed (the pull request or commit) and uses this form:
+A review may come from any tool or person: the `reviewer` agent, ChatGPT,
+Codex, a separate Claude chat with or without the repository, or someone
+reading the code. The review before a merge is still the `reviewer`
+agent's (Every task, step 7). Attach the review to its issue: as a
+comment, or as a document on the issue when it is long. It starts with
+what was reviewed (the pull request or commit) and uses this form:
 
 ```markdown
 **Review of** shreydxb/rokda#123 at `abc1234`, by <tool or person>.
