@@ -5846,19 +5846,23 @@ plugin (github.com/JuliusBrussee/caveman) (SHR-410).
   before the agent reads it, test results included. That sends the
   household's working context through third-party software, sends usage
   data by default, and could hide the failing test that test-first relies
-  on. Its terse voice, by its own measure, saves about 3% against "be
-  concise", while its rules cost about 1,160 tokens on every request, and
-  it writes in fragments a non-technical reader struggles with. Like
+  on. By its README's own figures (read 15 Dec 2026), its terse voice saves
+  about 3% against "be concise" over 10 cases, while its rules cost about
+  1,160 tokens on every request, and it writes in fragments a
+  non-technical reader struggles with. Like
   ponytail, its hooks would also inject its rules into every session and
   every reviewer.
-- **Four habits are in `AGENTS.md` instead:** long command output goes to a
-  file and is read from its end or searched, never shortened before a
-  failing test is read; chat answers come first, in plain sentences, with
-  no restating or recap; code shown in chat is the changed lines; no
-  commentary between routine steps.
+- **Four habits are in `AGENTS.md` ("Sessions") instead:** long command
+  output goes to a file outside the repository and is read from its end or
+  searched, never shortened before a failing test is read; chat answers
+  come first, in plain sentences, with no restating or recap (the closing
+  note on what was not checked stays); code shown in chat is the changed
+  lines; no commentary between routine steps, but anything unexpected said
+  when it happens.
 - **The larger saving is elsewhere:** most of a long session's cost is
   re-reading the conversation on every turn, which "one task per session"
   ("Sessions: how they start, how they end, and what each task used")
   addresses.
 - **Any tool or person can review**, in the same form, attached to the
   issue: the `reviewer` agent, ChatGPT, Codex, or a separate Claude chat.
+  The review before a merge is still the `reviewer` agent's.
