@@ -659,7 +659,10 @@ went: Overview's Plan strip and To do say what it said.
   already is a group), whose cost, and switches for savings, stopping with
   work and archived. Beside them the merchant rules, as a table with Apply,
   which files past uncategorised transactions. `?tab=categories&rule=<id>`
-  opens one rule's drawer.
+  opens one rule's drawer; a rule filing under a category no longer offered
+  names it, as archived or savings. Each card's empty state has its own next
+  step: Starter set with no categories, + Category when every one is
+  archived, + Rule with no rules.
 - **Telegram**: what the bot sends, as two cards of switches (the
   household's): the morning message (missed bills, card due dates, cash
   cover, unusual spending, the weekly and month-end brief, and budget alerts,
@@ -669,7 +672,11 @@ went: Overview's Plan strip and To do say what it said.
   Telegram, a QR code of the same link and the one-time code with Copy. Open
   Telegram and the QR code need the bot's username as the build setting
   `VITE_TELEGRAM_BOT`; without it the code alone is offered. For a member
-  already linked, a new code is made only on "Make a new code". Diagnostics,
+  already linked, or a drawer opened by its address (a reload), a new code
+  is made only on "Make a new code". While a code shows, the drawer looks
+  every few seconds for it being used (it then says so and reads the
+  household again) or replaced by a newer one. A switch keeps the keyboard
+  while it saves. Diagnostics,
   folded, count the bot's AI calls over 30 days, how many ended without
   error and what they cost in US dollars as the AI service reported it, with
   each day's calls and cost; calls that reported no cost are counted as

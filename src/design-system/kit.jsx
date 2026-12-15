@@ -225,8 +225,24 @@ export function Segmented({ label, options, value, onChange, full = false }) {
 }
 
 // On or off, saved as it changes (review S-telegram-1).
-export function Switch({ label, checked, onChange, disabled = false }) {
-  return <button type="button" role="switch" className="ds-switch" aria-label={label} aria-checked={checked} data-on={checked || undefined} disabled={disabled} onClick={() => onChange(!checked)} />;
+// `busy` is a switch whose change is saving: it keeps the keyboard, says so
+// (aria-busy) and takes no second press, where `disabled` dropped focus to
+// the page (SHR-387).
+export function Switch({ label, checked, onChange, disabled = false, busy = false }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      className="ds-switch"
+      aria-label={label}
+      aria-checked={checked}
+      aria-busy={busy || undefined}
+      aria-disabled={busy || undefined}
+      data-on={checked || undefined}
+      disabled={disabled}
+      onClick={() => !busy && onChange(!checked)}
+    />
+  );
 }
 
 // "▸ Done (4)", always at the end of the list it belongs to (review P19).

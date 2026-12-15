@@ -5592,3 +5592,33 @@ today was already dropped with the note (#204). These were choices:
 
 Left for later: the chosen note sitting below the fold on a phone, as the
 app is built desktop first.
+
+## Settings' leftovers from the revamp
+
+The fresh reviews of Settings (the revamp, phases 7a and 7b) left small
+findings for later (SHR-387). Some were plain fixes: `?link=` naming a
+member no longer in the household is cleared, closing a link drawer opened
+from a member's drawer hands the keyboard to that member's Link, every
+category archived says so rather than "0 in 0 groups", and a rule filing
+under a category no longer offered names it. These were choices:
+
+- **A link drawer makes a code at once only when asked for in the app.**
+  The address keeps `?link=`, so a reload opened the drawer again and made
+  a new code, which stopped the one already sent to the phone. A Link
+  button, on Telegram or in a member's drawer, still makes one at once; a
+  drawer opened by the address offers Make a new code and says the earlier
+  one still works. Which member was asked for is held in memory only, so a
+  reload never counts.
+- **The drawer watches its code.** It kept showing a code after a Telegram
+  had used it. While a code shows it reads the member's row every 4 seconds:
+  the bot clears the code's expiry when it is used, and a newer code
+  changes it. A used code says the member is linked and reads the household
+  again; a replaced one offers a new code. Nothing is read once the drawer
+  closes.
+- **A switch saving is busy, not disabled.** Disabling it dropped the
+  keyboard to the page. The kit's switch takes `busy`: it says so to a
+  screen reader, ignores a second press, and keeps focus. Every switch can
+  use it.
+- **The empty states carry their own button.** Starter set, + Category or
+  + Rule sits in the empty card as well as in the header or the card's
+  foot, since the empty card is where the eye goes.

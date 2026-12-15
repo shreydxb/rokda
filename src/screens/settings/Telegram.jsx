@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabaseClient';
+import { takeLinkAsked } from '../../lib/linkIntent';
 import { callSummary, usdText } from '../../lib/aiCalls';
 import { readAllPages } from '../../lib/pagedRead';
 import { shortDate } from '../../lib/dividends';
@@ -44,18 +45,53 @@ const QUESTIONS = [
 const SIGNALS = [...MORNING, ...QUESTIONS];
 
 const STATS_WINDOW_DAYS = 30;
+// How often an open link drawer looks for its code being used.
+const LINK_CHECK_MS = 4000;
 
 // The bot's username, for a link that opens it with the code filled in. A
 // build setting, so the public repository names no household's bot; without
 // it the drawer gives the code alone.
 const botName = () => String(import.meta.env.VITE_TELEGRAM_BOT ?? '').trim().replace(/^@/, '');
 
-export default function Telegram({ household, members = [], me, loading }) {
+export default function Telegram({ household, members = [], me, loading, reload }) {
   const [prefs, setPrefs] = useState(DEFAULTS);
   const [prefsLoading, setPrefsLoading] = useState(true);
   const [saving, setSaving] = useState(null); // the key being saved, or null
   const [error, setError] = useState('');
   const [params, setParams] = useSearchParams();
+  // The member whose drawer was opened from this page. Only then does the
+  // drawer make a code at once: one opened by a reload (the address kept
+  // `?link=`) made a fresh code, and the code on the phone stopped working
+  // (SHR-387).
+  const [pressed, setPressed] = useState(takeLinkAsked);
+  // Each member's Link button, to hand the keyboard back to when the drawer
+  // closes and what opened it is gone (it was opened from a member's drawer
+  // on Household, SHR-387).
+  const linkButtons = useRef({});
+  const [returnTo, setReturnTo] = useState(null);
+  const linkId = params.get('link');
+  // A member no longer in the household opens nothing, so their id doesn't
+  // stay in the address either (SHR-387). Only once the roster has loaded.
+  const unknownLink = !loading && !prefsLoading && !!linkId && members.length > 0 && !members.some((m) => m.id === linkId);
+  useEffect(() => {
+    if (!unknownLink) return;
+    setParams(
+      (prev) => {
+        const p = new URLSearchParams(prev);
+        p.delete('link');
+        return p;
+      },
+      { replace: true },
+    );
+  }, [unknownLink, setParams]);
+  // Once the drawer has gone from the address, and so from the page.
+  useEffect(() => {
+    if (!returnTo || linkId) return;
+    const at = document.activeElement;
+    if (!at || at === document.body) linkButtons.current[returnTo]?.focus();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a one-off hand-back, cleared once done
+    setReturnTo(null);
+  }, [returnTo, linkId]);
 
   useEffect(() => {
     if (!household?.id) return undefined;
@@ -102,7 +138,7 @@ export default function Telegram({ household, members = [], me, loading }) {
 
   const iAmOwner = me?.role === 'owner';
   const canLink = (m) => iAmOwner || m.id === me?.id;
-  const linking = members.find((m) => m.id === params.get('link')) ?? null;
+  const linking = members.find((m) => m.id === linkId) ?? null;
   const setLink = (id) =>
     setParams(
       (prev) => {
@@ -120,7 +156,9 @@ export default function Telegram({ household, members = [], me, loading }) {
         <div className="st-row-title">{s.label}</div>
         <div className="st-row-sub">{s.note}</div>
       </div>
-      <Switch label={s.label} checked={Boolean(prefs[s.key])} onChange={() => toggle(s.key)} disabled={saving === s.key} />
+      {/* Busy, not disabled, while it saves: a disabled switch dropped the
+          keyboard to the page (SHR-387). */}
+      <Switch label={s.label} checked={Boolean(prefs[s.key])} onChange={() => toggle(s.key)} busy={saving === s.key} />
     </div>
   );
 
@@ -162,7 +200,18 @@ export default function Telegram({ household, members = [], me, loading }) {
                 </div>
                 {m.telegram_user_id ? <Chip tone="pos">Linked</Chip> : <Chip tone="warn">Not linked</Chip>}
                 {canLink(m) && (
-                  <button type="button" className="ds-btn ds-btn-sm" aria-label={`${m.telegram_user_id ? 'Link again' : 'Link'} ${m.display_name}`} onClick={() => setLink(m.id)}>
+                  <button
+                    ref={(el) => {
+                      linkButtons.current[m.id] = el;
+                    }}
+                    type="button"
+                    className="ds-btn ds-btn-sm"
+                    aria-label={`${m.telegram_user_id ? 'Link again' : 'Link'} ${m.display_name}`}
+                    onClick={() => {
+                      setPressed(m.id);
+                      setLink(m.id);
+                    }}
+                  >
                     {m.telegram_user_id ? 'Link again' : 'Link'}
                   </button>
                 )}
@@ -182,7 +231,20 @@ export default function Telegram({ household, members = [], me, loading }) {
         </section>
       </div>
 
-      {linking && <LinkDrawer key={linking.id} member={linking} allowed={canLink(linking)} onClose={() => setLink(null)} />}
+      {linking && (
+        <LinkDrawer
+          key={linking.id}
+          member={linking}
+          allowed={canLink(linking)}
+          fresh={pressed === linking.id}
+          onLinked={reload}
+          onClose={() => {
+            setPressed(null);
+            setReturnTo(linking.id);
+            setLink(null);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -191,13 +253,18 @@ export default function Telegram({ household, members = [], me, loading }) {
 // the code filled in, the QR code is the same link for a phone, and the code
 // is the fallback. The code is a 122-bit token (QA #8), made when the drawer
 // opens, and works once, for 15 minutes.
-function LinkDrawer({ member, allowed, onClose }) {
+function LinkDrawer({ member, allowed, fresh = true, onLinked, onClose }) {
   const [code, setCode] = useState(null);
   const [error, setError] = useState('');
   // A member already linked gets a code only when asked: a live code moves
   // the link to whichever Telegram sends it, and the old editor made none
-  // for them (the fresh review of 7a).
-  const [attempt, setAttempt] = useState(member.telegram_user_id ? 0 : 1);
+  // for them (the fresh review of 7a). Nor does a drawer this page didn't
+  // open (a reload): a new code would stop the one already made.
+  const [attempt, setAttempt] = useState(member.telegram_user_id || !fresh ? 0 : 1);
+  // What became of the code: 'used' once a Telegram sent it, 'replaced'
+  // once a newer one was made elsewhere. Either way it no longer works, and
+  // the drawer stopped showing it as if it did (SHR-387).
+  const [spent, setSpent] = useState(null);
   const [copied, setCopied] = useState(null); // null, 'yes' or 'no'
   const bot = botName();
 
@@ -211,6 +278,7 @@ function LinkDrawer({ member, allowed, onClose }) {
       else if (!data) setError('No code came back. Try again.');
       else {
         setError('');
+        setSpent(null);
         setCode(data);
       }
     });
@@ -218,6 +286,32 @@ function LinkDrawer({ member, allowed, onClose }) {
       cancelled = true;
     };
   }, [allowed, member.id, attempt]);
+
+  // While a code is shown, the member's row is read every few seconds. The
+  // bot clears the code's expiry when it is used; a newer code changes it.
+  useEffect(() => {
+    if (!code || spent) return undefined;
+    let cancelled = false;
+    let first;
+    const look = async () => {
+      const { data, error: readError } = await supabase.from('household_members').select('telegram_user_id, telegram_link_code_expires_at').eq('id', member.id).maybeSingle();
+      if (cancelled || readError || !data) return;
+      const expires = data.telegram_link_code_expires_at ?? null;
+      if (first === undefined) first = expires;
+      if (expires === null && data.telegram_user_id) {
+        setSpent('used');
+        onLinked?.();
+      } else if (expires !== first) setSpent('replaced');
+    };
+    look();
+    const timer = setInterval(look, LINK_CHECK_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+    // onLinked is the page's reload, read when a code is used.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [code, spent, member.id]);
 
   const link = code && bot ? `https://t.me/${bot}?start=${code}` : null;
   const footer = (
@@ -237,10 +331,20 @@ function LinkDrawer({ member, allowed, onClose }) {
       <div className="st-linkbody">
         {!allowed ? (
           <p className="ds-muted">Only an owner can link another member.</p>
-        ) : attempt === 0 ? (
+        ) : spent === 'used' ? (
+          <p className="st-note" role="status">
+            {`Linked. ${member.display_name}'s Telegram sent the code, so it no longer works.`}
+          </p>
+        ) : attempt === 0 || spent === 'replaced' ? (
           <>
-            <p className="ds-muted st-note">Linked. A new code moves the link to whichever Telegram sends it.</p>
-            <button type="button" className="ds-btn" onClick={() => setAttempt(1)}>
+            <p className="ds-muted st-note">
+              {spent === 'replaced'
+                ? 'A newer code was made elsewhere, so this one no longer works.'
+                : member.telegram_user_id
+                  ? 'Linked. A new code moves the link to whichever Telegram sends it.'
+                  : 'A code made before this page was reloaded still works for 15 minutes. A new one stops it.'}
+            </p>
+            <button type="button" className="ds-btn" onClick={() => setAttempt((n) => n + 1)}>
               Make a new code
             </button>
           </>
