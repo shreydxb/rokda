@@ -12,12 +12,12 @@ import { decideDividends, dividendsNotYet, type DividendsPayload, type Dividends
 import { decideStatement, statementForPrompt } from "./checks/statements.ts";
 import { DIVIDENDS_ANSWERED, DIVIDENDS_NOT_YET_REPLY, dividendsDropSummary, dividendsSavedMessage } from "./dividends.ts";
 import { supabase } from "./env.ts";
-import { edit, inboxKeyboard, RECORD_FAILED, RECORD_UNCHECKED, recordedView, recordEntry, undoKeyboard, viewOf } from "./choices.ts";
-import { cancelledText, inboxReason, inboxText, recordedText } from "./expenseMessages.ts";
+import { edit, inboxKeyboard, ownRecentRecord, RECORD_FAILED, RECORD_UNCHECKED, recordedView, recordEntry, undoKeyboard, viewOf } from "./choices.ts";
+import { answeredBelowText, cancelledText, inboxReason, inboxText, recordedText } from "./expenseMessages.ts";
 import { appliedLine, BUTTON_KINDS, LAPSED_TOAST, notRecordedLine, proposalKeyboard, proposalLine } from "./proposalWords.ts";
 import { proposeTrade } from "./tradeMessages.ts";
 import { type TradeDraft, tradeDropSummary, type TradePayload, tradeRefusal, tradeSavedMessage } from "./trades.ts";
-import { reply, tgCall } from "./transport.ts";
+import { recordAnswerTarget, recordedAnswerTarget, reply, tgCall } from "./transport.ts";
 
 export const PENDING_WINDOW_MS = 20 * 60 * 1000;
 
@@ -173,8 +173,38 @@ export async function confirmPendingIntake(chatId: number, member: { id: string;
     return;
   }
   const sent = await reply(chatId, line, undo);
-  if (sent != null) await supabase.from("intake").update({ confirm_chat_id: chatId, confirm_message_id: sent }).eq("id", row.id).eq("status", "approved");
-  if (promptId) await edit(chatId, promptId, line);
+  if (sent != null) {
+    await supabase.from("intake").update({ confirm_chat_id: chatId, confirm_message_id: sent }).eq("id", row.id).eq("status", "approved");
+    // The question points to the answer below rather than repeating it, so
+    // an Undo there leaves nothing above still saying recorded.
+    if (promptId) await edit(chatId, promptId, answeredBelowText(view));
+  } else if (promptId) {
+    // The answer did not send: the question, still tied to the entry,
+    // shows it recorded with its Undo instead.
+    await edit(chatId, promptId, line, undo);
+  }
+}
+
+// A "yes" Telegram delivered again after the first delivery recorded the
+// entry and then died (its tick line failed to send, say). When the record
+// is the bot's own from the last ten minutes, the tick line with Undo is
+// sent now and the entry tied to it, so the member is not left with a
+// recorded expense and no way to take it back (the review of the bot).
+// Recorded by anyone else, it is only said to be recorded.
+export async function answerRecordedAgain(chatId: number, member: { id: string; household_id: string }, row: PendingIntakeRow & { transaction_id?: string | null }): Promise<void> {
+  const own = await ownRecentRecord(member.household_id, row.id, row.transaction_id);
+  if (!own) {
+    await reply(chatId, "That one is already recorded. Anything else waiting needs its own yes.");
+    return;
+  }
+  const view = await recordedView(row);
+  const earlier = Number(row.confirm_chat_id) === chatId && row.confirm_message_id != null ? Number(row.confirm_message_id) : null;
+  const sent = await reply(chatId, recordedText(view), undoKeyboard(row.id, own));
+  if (sent == null) return;
+  await supabase.from("intake").update({ confirm_chat_id: chatId, confirm_message_id: sent }).eq("id", row.id).eq("status", "approved");
+  // Whatever the entry was tied to before (its question, or a tick line the
+  // first delivery did send) now points here, so only one Undo stands.
+  if (earlier != null && earlier !== sent) await edit(chatId, earlier, answeredBelowText(view));
 }
 
 
@@ -919,6 +949,10 @@ export async function handleProposalTap(callback: Record<string, unknown>, decis
     return new Response("ok");
   }
   if (row.status !== "proposed") {
+    if (await previewTradeAgain(chatId, member, row, updateId)) {
+      await toast("Here it is again.");
+      return new Response("ok");
+    }
     await settleQuestion(chatId, row, answering, settledOutcome(row));
     return new Response("ok");
   }
@@ -964,6 +998,9 @@ export async function tradeDecided(
     const shown = `${cancelledLine(proposal)} · ${outcome === "stale" ? "changed since" : "lapsed"}`;
     if (!undo && payload.draft && again) {
       await settleQuestion(chatId, proposal, answering, { said: `${lead} Here it is again with today's figures:`, shown, toast: "It changed since. Here it is again." });
+      // Kept with the update, so a delivery Telegram sends again (the new
+      // preview failed to send) knows to preview it again (previewTradeAgain).
+      await recordAnswerTarget(again.updateId, { kind: "proposal", id: proposal.id });
       await proposeTrade(chatId, { id: memberId, household_id: again.householdId }, payload.draft, again.updateId);
       return;
     }
@@ -976,6 +1013,23 @@ export async function tradeDecided(
   }
   const said = proposalOutcomeMessage(data);
   await settleQuestion(chatId, proposal, answering, { said, toast: said });
+}
+
+
+// A trade answered yes that came back stale or lapsed is settled, and then
+// previewed again with today's figures (tradeDecided). When that preview
+// fails to send, Telegram delivers the answer again and finds the trade
+// already settled: without this it was only told so, and the member never
+// saw the new preview (the review of the bot). Only an answer this update
+// was already about is previewed again, and sendProposal finds a preview
+// this update already made, so it is never asked twice.
+export async function previewTradeAgain(chatId: number, member: { id: string; household_id: string }, row: ProposalRow, updateId: unknown): Promise<boolean> {
+  const draft = (row.payload as { draft?: TradeDraft } | null)?.draft;
+  if (row.kind !== "trade" || row.status !== "expired" || !draft) return false;
+  const before = await recordedAnswerTarget(updateId);
+  if (before?.kind !== "proposal" || before.id !== row.id) return false;
+  await proposeTrade(chatId, member, draft, updateId);
+  return true;
 }
 
 

@@ -4,7 +4,7 @@
 // done; a typed "yes" or "no" and a thumbs-up still answer it. The fake
 // backend is testing/harness.ts.
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { backend, dubaiToday, freshTest, handler, HOUSEHOLD, lastReply, PARTNER, PARTNER_TELEGRAM, reactionUpdate, replyUpdate, type Row, tapUpdate, textUpdate, tradeFixtures } from "./testing/harness.ts";
+import { backend, dubaiToday, freshTest, handler, HOUSEHOLD, lastReply, PARTNER, PARTNER_TELEGRAM, reactionUpdate, replyUpdate, type Row, sendCount, tapUpdate, textUpdate, tradeFixtures } from "./testing/harness.ts";
 // After the harness, which sets the environment env.ts reads.
 import { proposalOutcomeMessage } from "./index.ts";
 
@@ -211,6 +211,25 @@ freshTest("a Save after the holding changed saves nothing, and the trade comes a
   assert(String(again.text).startsWith("Sell 6 ABC at USD 150 · 27 Oct"), String(again.text));
   assertEquals(buttonsOf(again).map((b) => b.text), ["Save", "Cancel"]);
   assertEquals(backend.tables.bot_proposals.filter((r) => r.kind === "trade").map((r) => r.status), ["expired", "proposed"]);
+});
+
+// The review of the bot: the new preview failed to send, and the tap
+// delivered again found the trade settled and only said so.
+freshTest("a Save after the holding changed whose new preview fails to send previews it on the retry, once", async () => {
+  const prompt = await proposeSale();
+  backend.tradeOutcome = { outcome: "stale" };
+  backend.faults.failFirstSends = sendCount + 1;
+  assertEquals((await handler(tapUpdate(9722, prompt.id, tap(prompt.buttons, "Save")))).status, 500);
+  assertEquals((await handler(tapUpdate(9722, prompt.id, tap(prompt.buttons, "Save")))).status, 200);
+  const again = backend.telegramSent.at(-1)!.body;
+  assert(String(again.text).startsWith("Sell 6 ABC at USD 150 · 27 Oct"), String(again.text));
+  assertEquals(buttonsOf(again).map((b) => b.text), ["Save", "Cancel"]);
+  assertEquals(lastToast(), "Here it is again.");
+  assertEquals(backend.tables.bot_proposals.filter((r) => r.kind === "trade").map((r) => r.status), ["expired", "proposed"]);
+  // A later tap on the old question is only told it is settled.
+  const sentBefore = backend.telegramSent.length;
+  await handler(tapUpdate(9723, prompt.id, tap(prompt.buttons, "Save")));
+  assertEquals(backend.telegramSent.length, sentBefore, "a fresh tap on the settled question previewed it again");
 });
 
 freshTest("undoing a trade is asked with Undo trade and Cancel", async () => {

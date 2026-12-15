@@ -320,7 +320,7 @@ const UNDO_WINDOW_MS = 10 * 60_000;
 // minutes, if that is what it was recorded as: a second tap, or one
 // arriving after the first landed, keeps the first's Undo rather than
 // dropping it (the review of the whole revamp).
-async function ownRecentRecord(householdId: string, intakeId: string, transactionId: string | null | undefined): Promise<string | null> {
+export async function ownRecentRecord(householdId: string, intakeId: string, transactionId: string | null | undefined): Promise<string | null> {
   if (!transactionId) return null;
   const { data } = await supabase
     .from("bot_recordings")
@@ -345,6 +345,23 @@ export async function noteRecording(householdId: string, memberId: string, intak
     .from("bot_recordings")
     .upsert({ household_id: householdId, intake_id: intakeId, member_id: memberId, transaction_id: transactionId, undoable, recorded_at: new Date().toISOString() }, { onConflict: "household_id,intake_id" });
   if (error) logFailure("noteRecording", null, error);
+}
+
+const TAP_UNCHECKED = "Couldn't check that just now. Try again in a minute.";
+
+// Whether this message is a pasted list's (two or more entries tied to it),
+// or "failed" when that could not be read.
+async function tiedToList(householdId: string, memberId: string, chatId: number, messageId: number): Promise<boolean | "failed"> {
+  const { data, error } = await supabase
+    .from("intake")
+    .select("id")
+    .eq("household_id", householdId)
+    .eq("member_id", memberId)
+    .eq("confirm_chat_id", chatId)
+    .eq("confirm_message_id", messageId)
+    .limit(2);
+  if (error) return "failed";
+  return (data ?? []).length >= 2;
 }
 
 export const RECORD_FAILED = "Couldn't record that. Nothing saved — try again in a minute.";
@@ -376,6 +393,17 @@ export async function handleChoiceTap(callback: Record<string, unknown>): Promis
   // Whether this message is the one the entry is tied to: only that one
   // shows it as it is.
   const bound = Number(row.confirm_chat_id) === chatId && Number(row.confirm_message_id) === messageId;
+  // A pasted list ties every entry on it to the one message, and its own
+  // buttons go through batchReview.ts. A single entry's button on a list
+  // can only be crafted, and would record one line behind the list's back,
+  // so it does nothing (the review of the bot).
+  if (bound) {
+    const list = await tiedToList(householdId, member.id, chatId, messageId);
+    if (list !== false) {
+      await answer(list === "failed" ? TAP_UNCHECKED : "Use the buttons on the list, or reply to it.");
+      return new Response("ok");
+    }
+  }
 
   if (choice.kind === "u") {
     await undoTap(answer, chatId, messageId, householdId, member.id, row, bound, choice.optionId!);
@@ -396,7 +424,12 @@ export async function handleChoiceTap(callback: Record<string, unknown>): Promis
     // it. Another (an older question, or one whose tie was never saved) is
     // shown the entry as it is now first, and records on the next tap.
     if (!bound || !isConfirmable(row)) {
-      await answer("It changed since. Check it, then tap Record.");
+      // Only an entry tied to another message, or one that needs more, has
+      // changed since this one was drawn. One whose tie was never saved
+      // (the send landed but the save after it failed) is as it was, so it
+      // says so rather than claiming a change.
+      const untied = row.confirm_message_id == null && isConfirmable(row);
+      await answer(untied ? "Here it is as it stands. Tap Record to record it." : "It changed since. Check it, then tap Record.");
       await showPending(chatId, messageId, householdId, member.id, row);
       return new Response("ok");
     }
@@ -524,9 +557,13 @@ async function undoTap(
   const outcome = !error && data && typeof data === "object" ? String((data as { outcome?: unknown }).outcome ?? "") : "";
   if (outcome === "undone" || outcome === "not_recorded") {
     const { data: fresh } = await supabase.from("intake").select(INTAKE_COLUMNS).eq("id", row.id).maybeSingle();
-    const now = (fresh as (EntryRow & { status: string }) | null) ?? row;
+    const now = fresh as (EntryRow & { status: string }) | null;
     await answer(outcome === "undone" ? "Undone." : "");
-    if (now.status === "pending") await showPending(chatId, messageId, householdId, memberId, now);
+    // Undone, but the entry as it now stands could not be read: the line
+    // must not keep its tick and Undo, so it says Undone and points to the
+    // Inbox, where the entry waits (the review of the bot).
+    if (!now) await edit(chatId, messageId, `${undoneText(await viewOf(row))}\nIt's waiting in the Inbox.`);
+    else if (now.status === "pending") await showPending(chatId, messageId, householdId, memberId, now);
     else if (now.status === "rejected") await edit(chatId, messageId, cancelledText(await viewOf(now)));
     return;
   }

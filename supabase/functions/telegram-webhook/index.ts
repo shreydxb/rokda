@@ -70,7 +70,7 @@ import { missingChoice, plainView, sendChoicePrompt, sendEntryPrompt, viewOf } f
 import { handleTap } from "./taps.ts";
 import { cancelledText, inboxReason, inboxText } from "./expenseMessages.ts";
 import { BATCH_UNADDRESSED_HINT, batchForPrompt, handleBatchReply, hasOpenList, listPrompts, type SavedItem, sendBatchList } from "./batchReview.ts";
-import { CHECKIN_ANSWER_HINT, confirmCandidates, confirmPendingIntake, decideAutopay, discardPendingIntake, decidedProposalMessage, decideProposal, handleReaction, intakeForPrompt, isCheckinProposal, openProposals, PENDING_WINDOW_MS, type PendingIntakeRow, type PromptLookup, PROPOSAL_COLUMNS, proposalForPrompt, type ProposalRow, RECENT_INTAKE_COLUMNS, recentlyDecidedProposal, sendProposal } from "./confirmations.ts";
+import { answerRecordedAgain, CHECKIN_ANSWER_HINT, confirmCandidates, confirmPendingIntake, decideAutopay, discardPendingIntake, decidedProposalMessage, decideProposal, handleReaction, intakeForPrompt, isCheckinProposal, openProposals, PENDING_WINDOW_MS, type PendingIntakeRow, previewTradeAgain, type PromptLookup, PROPOSAL_COLUMNS, proposalForPrompt, type ProposalRow, RECENT_INTAKE_COLUMNS, recentlyDecidedProposal, sendProposal } from "./confirmations.ts";
 import { DIVIDEND_CLASSES, DIVIDEND_GUARD_REPLY, readsAsDividend } from "./dividends.ts";
 import { APP_URL, OPENROUTER_API_KEY, supabase, SUPABASE_URL, TELEGRAM_BOT_TOKEN } from "./env.ts";
 import { alreadyRecordedNote, categoryByName, datedItems, forwardedDay, loadCategoryKnowledge, loadFileableCategories, matchAccountByCardLast4, matchAccountByNameHint, matchCategoryFromMerchantHistory, parseIntakeWithAI, QUESTION_TOOLS, undatedNote } from "./intake.ts";
@@ -604,6 +604,7 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
         return new Response("ok");
       }
       if (target.kind === "decided" && (strictYes || strictNo || target.row.kind === "autopay_payment")) {
+        if (strictYes && await previewTradeAgain(chatId, member, target.row, updateId)) return new Response("ok");
         await reply(chatId, decidedProposalMessage(target.row));
         return new Response("ok");
       }
@@ -650,12 +651,12 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
 
     if (strictYes) {
       if (replay?.kind === "intake") {
-        const { data, error } = await supabase.from("intake").select(RECENT_INTAKE_COLUMNS)
+        const { data, error } = await supabase.from("intake").select(`${RECENT_INTAKE_COLUMNS}, transaction_id`)
           .eq("id", replay.id).eq("member_id", member.id).maybeSingle();
         if (error) throw new Error(`reading the entry an answer was about failed (${error.code ?? "no code"})`);
-        const row = data as PendingIntakeRow | null;
+        const row = data as (PendingIntakeRow & { transaction_id?: string | null }) | null;
         if (row && isConfirmable(row)) await confirmPendingIntake(chatId, member, row);
-        else if (row?.status === "approved") await reply(chatId, "That one is already recorded. Anything else waiting needs its own yes.");
+        else if (row?.status === "approved") await answerRecordedAgain(chatId, member, row);
         else await reply(chatId, "That entry changed after your yes, so nothing was recorded. Check it in the Inbox.");
         return new Response("ok");
       }

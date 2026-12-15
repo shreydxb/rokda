@@ -762,11 +762,14 @@ went: Overview's Plan strip and To do say what it said.
   Groceries` with Undo, which for ten minutes puts it back with its buttons
   (only the sender, and only while nobody has changed it). Category and
   Account list the usual ones and change it before it is recorded; Discard,
-  or a "no", sets it aside. A typed "yes" or a 👍 still records it. An entry
+  or a "no", sets it aside. A typed "yes" or a 👍 still records it; a typed
+  "yes" gets the tick line with Undo as a new message, and the question
+  above it becomes `Answered below · …`. An entry
   missing only its category or card is asked about with buttons (six
   categories, or the cards, and "In the Inbox"); one that needs more says
   `In the Inbox · needs a category` (or why else it waits), with Open Inbox
-  when the `APP_URL` secret is set.
+  when the `APP_URL` secret is set (a plain https address of a named host;
+  anything else leaves the buttons off).
 - A paste of several entries is answered with a numbered list of those read
   in full (up to 20; repeats of records already made, and entries missing
   something, are named and left in the Inbox). Under it, Record all when

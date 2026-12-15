@@ -44,6 +44,14 @@ export function undoneText(v: ExpenseView): string {
   return `Undone · ${facts(head(v), v.category)}`;
 }
 
+// What a question answered by a typed "yes" becomes: its answer (the tick
+// line with Undo) is sent below it, and only that line follows what happens
+// next. Shown as recorded, the question still said so after an Undo below
+// it (the review of the bot).
+export function answeredBelowText(v: ExpenseView): string {
+  return `Answered below · ${facts(head(v), v.category)}`;
+}
+
 export function cancelledText(v: ExpenseView): string {
   return `Cancelled · ${head(v)}`;
 }

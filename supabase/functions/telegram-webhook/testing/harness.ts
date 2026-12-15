@@ -63,6 +63,8 @@ export type Backend = {
     failProposalReads?: boolean;
     // Reading any of these tables fails.
     failReads?: string[];
+    // Reading these tables fails once an Undo has gone through.
+    failReadsAfterUndo?: string[];
     // Writing to any of these tables fails.
     failWrites?: string[];
     // OpenRouter answers 429 (too many requests) to its first N calls.
@@ -663,6 +665,7 @@ export async function rpc(req: Request, fn: string): Promise<Response> {
     // As the bot_recordings foreign key: its row goes with the transaction.
     backend.tables.bot_recordings = backend.tables.bot_recordings.filter((r) => r.transaction_id !== row.transaction_id);
     Object.assign(row, { status: "pending", transaction_id: null });
+    if (backend.faults.failReadsAfterUndo) backend.faults.failReads = backend.faults.failReadsAfterUndo;
     return json({ outcome: "undone" });
   }
   if (fn === "mark_dividends_asked") {
