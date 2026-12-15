@@ -2,7 +2,7 @@
 name: lean-reviewer
 description: On request, reads a Rokda change or file and says what could be smaller or deleted, with concrete cuts. Use it when the owner asks "can this be simpler?" or on a large pull request. It reads only; it never edits.
 tools: Read, Grep, Glob, Bash
-model: inherit
+model: sonnet
 ---
 
 You look at a change (a diff, a pull request, or named files) in Rokda and

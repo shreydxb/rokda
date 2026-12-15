@@ -59,7 +59,11 @@ private list. If a fact is private, it belongs in Linear.
 6. **Open the pull request** with the template, referring to the issue as
    `Refs SHR-123`. Never `Fixes`, `Closes` or `Resolves`: a merge must not
    close an issue before the change is live.
-7. **Merge only when the owner says so** (squash). Migrations go to
+7. **Before any merge or migration, run the `reviewer` agent** on the
+   pull request, even when the owner asked for the merge first. Post its
+   review on the issue, signed as the reviewer agent, and answer each
+   finding by number (see "Reviews and work from other tools"). **Merge
+   only when the owner says so** (squash). Migrations go to
    production only on "apply and merge" (below).
 8. **After the merge, check it is live**: CI green on `main`, the release
    check passed, the migration applied, the site serving the new build. Then
@@ -172,14 +176,34 @@ from the owner, and returns its review in this form for the owner to paste.
 
 ## Models and agents
 
-Use the cheapest model that does a job well: a fast model to search the
-code, the session's model to build, the most capable model for a final
-review. Two reviewers live in `.claude/agents/`; another tool can be given
-their file as its instructions:
+Use the cheapest model that does a job well, and decide it yourself; the
+owner should not have to choose. The session runs on the model and effort
+the owner picked.
 
-- `reviewer`: a fresh, independent review of a pull request before merge,
-  in the review form above.
-- `lean-reviewer`: on request, "what here could be smaller or deleted?".
+**What to hand off.** Hand a job to a sub-agent when it is self-contained
+and needs no conversation with the owner: a wide search of the code or the
+web, a planned task, the review before a merge. Design, decisions and
+anything you must discuss with the owner stay in the session, whatever its
+model. Start a sub-agent without asking when this section, a step in
+"Every task" or a superpowers skill calls for one.
+
+**Which model, in Claude Code.** Name the model each time you start one:
+
+| Job handed off | Model |
+|---|---|
+| Searching the code, reading web pages or docs | Haiku |
+| A planned task, tests, routine fixes | Sonnet |
+| Debugging something odd, the review before a merge | Opus |
+
+Leave effort at its default. Two reviewers live in `.claude/agents/`, with
+their model in the file; another tool can be given a file as its
+instructions:
+
+- `reviewer` (Opus): a fresh, independent review of a pull request before
+  merge, in the review form above. Use it for the review before a merge,
+  in place of the superpowers code reviewer, so a change is reviewed once.
+- `lean-reviewer` (Sonnet): on request or on a large pull request, "what
+  here could be smaller or deleted?".
 
 End each piece of work by saying what was skipped or not checked.
 
