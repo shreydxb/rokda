@@ -47,6 +47,15 @@
           },
           {
             "context": "deployed Edge Functions match this commit"
+          },
+          {
+            "context": "Edge Functions type-check and handler tests"
+          },
+          {
+            "context": "browser checks (Playwright, desktop)"
+          },
+          {
+            "context": "migrations applied to production"
           }
         ]
       }

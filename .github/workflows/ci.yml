@@ -77,7 +77,7 @@ jobs:
   # merge unseen (QA, 15 Oct). Supabase is stubbed at the network layer
   # (e2e/fixtures.js), which only answers the e2e hostname the build is given.
   browser:
-    name: browser checks (Playwright, desktop and phone)
+    name: browser checks (Playwright, desktop)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -234,6 +234,34 @@ jobs:
             echo "deployment parity: not checked (no credentials on this ref)" >> "$GITHUB_STEP_SUMMARY"
           fi
 
+  # A migration goes to production on "apply and merge", before the merge
+  # (AGENTS.md, "Production"): merged first, the live app would ask for what
+  # the database does not have yet. This check is red while the pull request
+  # has a migration the committed ledger does not, and turns green once it
+  # is applied and its ledger entry pushed. It is a check of its own so that
+  # waiting for "apply and merge" leaves every other check green.
+  applied:
+    name: migrations applied to production
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install (locked)
+        run: npm ci
+
+      - name: Every migration in this pull request is applied
+        run: |
+          if ! node scripts/compare-migrations.mjs docs/applied-migrations.json --strict --require-applied; then
+            echo "::error::This pull request adds a migration production does not have yet. It merges after 'apply and merge': apply it, record it in docs/applied-migrations.json, push (AGENTS.md, Production)."
+            exit 1
+          fi
+
   migrations:
     name: fresh database from supabase/migrations
     runs-on: ubuntu-latest
@@ -320,6 +348,10 @@ jobs:
     name: production matches main
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     needs: [verify, edge, migrations]
+    # Read check runs, to see Cloudflare's report on this commit (last step).
+    permissions:
+      contents: read
+      checks: read
     # Pinned, not ubuntu-latest: this job builds the catalog production is
     # compared with, and Postgres prints definitions in its own major's words.
     # 24.04 ships 16; production runs 17, and the two print this schema
@@ -373,3 +405,12 @@ jobs:
       # reading as "passed" is the exact failure this whole job exists to stop.
       - name: Verify production is running this commit
         run: npm run verify:release
+
+      # The database and functions are proven above; this proves the site
+      # (F-01). Cloudflare posts a "Cloudflare Pages" check run on each main
+      # commit it deploys, so wait for it rather than fetch the site, which
+      # sits behind Cloudflare Access. No report within ten minutes fails.
+      - name: Cloudflare is serving this commit
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/wait-for-cloudflare.mjs "$GITHUB_SHA"
