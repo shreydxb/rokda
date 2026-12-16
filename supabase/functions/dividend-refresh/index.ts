@@ -10,6 +10,7 @@
 // fd-accrual and price-refresh. Nothing in the app calls it.
 import "jsr:@supabase/functions-js@2.117.2/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2.117.2";
+import { redactSecrets } from "../_shared/redactSecrets.ts";
 import { presentedSchedulerSecret, schedulerSecretMatches } from "../_shared/requestAuth.ts";
 import {
   alphaVantageUrl,
@@ -20,7 +21,6 @@ import {
   parseYahooChart,
   planAlphaVantageCalls,
   planYahooSymbols,
-  redactSecrets,
   yahooUrl,
 } from "./sources.ts";
 
