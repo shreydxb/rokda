@@ -168,11 +168,11 @@ Code on the web: `get_session`, its `session_context.model`,
 `effort_level` and `usage`). The task's figures are its end figures less
 the start figures posted on the issue. A task over several sessions lists
 each session's end less start, with its link; a session whose start was
-not posted is "not reported". The record counts only finished turns:
-a new session starts at zero (post its start figures as zero), and a
-reading taken during a turn leaves that turn out. Read the end figures in
-a later turn; if the session has ended, read them with `get_session` on
-its id and post them on the issue. The cost is what the tool reports, an
+not posted is "not reported". In Claude Code on the web the record
+counts only finished turns: a session's first turn reads zero (post that
+as its start figures), and a reading taken during a turn leaves that turn
+out. Read the end figures in a later turn; if the session has ended, read
+them with `get_session` on its id and post them on the issue. The cost is what the tool reports, an
 API-price equivalent, not a charge. A sub-agent's figure is the total the
 tool reported when it finished, and its model the one named when it
 started; it is listed for reference and never added to the task's
