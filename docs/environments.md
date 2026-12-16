@@ -495,7 +495,7 @@ at 16:26:05, with `event: workflow_run`.
 
 Recorded in `docs/main-ruleset.json`: a repository ruleset targeting the default
 branch that restricts deletions, blocks force pushes, requires a pull request,
-and requires the six CI checks listed below.
+and requires the five CI checks listed below.
 
 Three choices in it are deliberate rather than defaults:
 

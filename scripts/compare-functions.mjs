@@ -289,9 +289,10 @@ export function compare({
   // Declared in config.toml with neither source nor a deployment: in no row
   // above, so a release passed without naming it (round 2 of the outside
   // review). Blocking everywhere, not only in release mode: no deploy can
-  // supply a function with no source, so a pull request that deletes one's
-  // directory and keeps its declaration fails there, not on main (the fresh
-  // review of PR 4).
+  // supply a function with no source (the fresh review of PR 4). A pull
+  // request is stopped earlier by a credential-free test
+  // (compare-functions.test.mjs, "every function supabase/config.toml
+  // declares has source").
   for (const slug of Object.keys(declared).sort()) {
     if (!repoBySlug.has(slug) && !deployedSlugs.includes(slug)) {
       rows.push({ slug, state: 'declared-only', required: true, configState: 'n/a' });
@@ -349,7 +350,7 @@ export function unreported(row) {
 // by default -- a function committed but not yet released is a deployment
 // decision, the same way a pending migration is -- but it does under
 // `requireDeployed`, which is what makes a release check a release check
-// rather than a second pre-merge check (QA #7). unreadable fails too: an
+// rather than a second run of the daily check (QA #7). unreadable fails too: an
 // unproven parity claim is not a passing one, which is the lesson of the
 // migration snapshot reading "0 drifting" while covering 32 of 38.
 //

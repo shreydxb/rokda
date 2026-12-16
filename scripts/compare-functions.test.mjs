@@ -391,8 +391,7 @@ describe('a declared function with no source and no deployment', () => {
   });
 
   // The fresh review of PR 4: no deploy can supply a function with no
-  // source, so a pull request that deletes one's directory and keeps its
-  // declaration fails there, not on main after it merges.
+  // source, so it blocks on main whether or not this is a release.
   it('blocks outside a release too, and is not a deploy to wait for', () => {
     const rows = compare(base);
     const row = rows.find((r) => r.slug === 'missing');
@@ -503,4 +502,13 @@ describe('onlyAwaitingDeploy: which failures are worth waiting out', () => {
     expect(onlyAwaitingDeploy([{ ...stale, required: true, configState: 'unknown' }])).toBe(false);
     expect(onlyAwaitingDeploy([{ ...stale, required: true }])).toBe(true);
   });
+});
+
+// The production comparison runs only on main (SHR-413), so it no longer
+// stops a pull request that deletes a function's directory and keeps its
+// declaration. This needs no credentials: it reads the repository alone, and
+// runs on every pull request.
+it('every function supabase/config.toml declares has source in the repository', () => {
+  const missing = Object.keys(declaredFunctionConfig()).filter((slug) => !repoFunctionSlugs().includes(slug));
+  expect(missing).toEqual([]);
 });

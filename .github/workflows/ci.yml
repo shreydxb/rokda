@@ -306,20 +306,17 @@ jobs:
     # Its secrets are in the `production` environment, which only main may use.
     environment: production
     env:
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
-      # The ledger is read over a direct connection: the first run of this job
-      # got a 403 from the Management API's database-query endpoint, from the
-      # same token that lists and downloads Edge Functions without trouble.
-      # That grant is account-level and not something this repository controls,
-      # and a direct connection is the better transport anyway -- it returns
-      # the migration SQL in full, so the content fingerprint keeps meaning
-      # something. Same connection string docs/backup-restore.md §3 uses.
-      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-      # Same race as the function check in functions.yml, and this job starts only ~40s later
-      # (SHR-304). It has never lost it, but nothing guarantees the deploy is
+      # The secrets are set only on the step that compares production (below),
+      # not here, so installing packages never runs with them loaded.
+      #
+      # Same race as the function check in functions.yml, and this job starts
+      # only ~40s later (SHR-304). It has never lost it, but nothing guarantees the deploy is
       # faster than the jobs this one waits on.
       AWAIT_DEPLOY_SECONDS: '300'
+      # The commit before this one, which production was deployed from: its
+      # config.toml tells a verify_jwt this commit changes, still awaiting its
+      # deploy, from drift (functions.yml sets the same).
+      PARITY_BASE_REF: HEAD~1
       # A local Postgres, to build this commit's catalog and compare
       # production's with it (F-02). The production connection is
       # SUPABASE_DB_URL; libpq takes host, user and password from that URL
@@ -349,6 +346,17 @@ jobs:
       # verified -- and "not checked" reading as "passed" is the exact failure
       # this whole job exists to stop.
       - name: Verify production is running this commit
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          # The ledger is read over a direct connection: the first run of this job
+          # got a 403 from the Management API's database-query endpoint, from the
+          # same token that lists and downloads Edge Functions without trouble.
+          # That grant is account-level and not something this repository controls,
+          # and a direct connection is the better transport anyway -- it returns
+          # the migration SQL in full, so the content fingerprint keeps meaning
+          # something. Same connection string docs/backup-restore.md §3 uses.
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: npm run verify:release
 
       # The database and functions are proven above; this proves the site
