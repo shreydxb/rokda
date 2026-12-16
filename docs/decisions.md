@@ -20,9 +20,9 @@ Sections are in the order they were decided; this index finds an area's. A later
 
 **Settings:** [Settings: Household and Telegram like the prototype](#settings-household-and-telegram-like-the-prototype) · [Settings: Categories & rules and Backups like the prototype](#settings-categories--rules-and-backups-like-the-prototype) · [Settings' leftovers from the revamp](#settings-leftovers-from-the-revamp)
 
-**Telegram bot:** [A month-end balance check-in over Telegram](#a-month-end-balance-check-in-over-telegram) · [A pasted SMS with no date is not dated today](#a-pasted-sms-with-no-date-is-not-dated-today) · [A guessed date is set or confirmed before it is approved](#a-guessed-date-is-set-or-confirmed-before-it-is-approved) · [The bot asks before it changes a balance or a goal](#the-bot-asks-before-it-changes-a-balance-or-a-goal) · [The bot categorises from the household's own history](#the-bot-categorises-from-the-households-own-history) · [The bot says when an expense is not recorded](#the-bot-says-when-an-expense-is-not-recorded) · [The bot tries again when the assistant is busy](#the-bot-tries-again-when-the-assistant-is-busy) · [The bot reads every row, and says when it cannot](#the-bot-reads-every-row-and-says-when-it-cannot) · [A statement answer belongs to the chat it was asked in](#a-statement-answer-belongs-to-the-chat-it-was-asked-in) · [The bot records transfers](#the-bot-records-transfers) · [The bot records trades](#the-bot-records-trades) · [The bot: one format, short failures, the brief](#the-bot-one-format-short-failures-the-brief) · [The bot: a tap on Record records, with Undo for ten minutes](#the-bot-a-tap-on-record-records-with-undo-for-ten-minutes) · [The bot: buttons on a pasted list, a transfer and a trade](#the-bot-buttons-on-a-pasted-list-a-transfer-and-a-trade) · [The bot: the morning message in short grouped lines](#the-bot-the-morning-message-in-short-grouped-lines) · [The bot: the morning's questions are answered with buttons](#the-bot-the-mornings-questions-are-answered-with-buttons) · [The bot: commands and linking](#the-bot-commands-and-linking) · [The bot checks a broker statement](#the-bot-checks-a-broker-statement) · [The bot's AI calls say what they cost](#the-bots-ai-calls-say-what-they-cost) · [The bot keeps 90 days of what was said](#the-bot-keeps-90-days-of-what-was-said) · [Only the bot writes what the bot trusts](#only-the-bot-writes-what-the-bot-trusts) · [The bot's leftovers from the revamp](#the-bots-leftovers-from-the-revamp)
+**Telegram bot:** [A month-end balance check-in over Telegram](#a-month-end-balance-check-in-over-telegram) · [A pasted SMS with no date is not dated today](#a-pasted-sms-with-no-date-is-not-dated-today) · [A guessed date is set or confirmed before it is approved](#a-guessed-date-is-set-or-confirmed-before-it-is-approved) · [The bot asks before it changes a balance or a goal](#the-bot-asks-before-it-changes-a-balance-or-a-goal) · [The bot categorises from the household's own history](#the-bot-categorises-from-the-households-own-history) · [The bot says when an expense is not recorded](#the-bot-says-when-an-expense-is-not-recorded) · [The bot tries again when the assistant is busy](#the-bot-tries-again-when-the-assistant-is-busy) · [The bot reads every row, and says when it cannot](#the-bot-reads-every-row-and-says-when-it-cannot) · [A statement answer belongs to the chat it was asked in](#a-statement-answer-belongs-to-the-chat-it-was-asked-in) · [The bot records transfers](#the-bot-records-transfers) · [The bot records trades](#the-bot-records-trades) · [The bot: one format, short failures, the brief](#the-bot-one-format-short-failures-the-brief) · [The bot: a tap on Record records, with Undo for ten minutes](#the-bot-a-tap-on-record-records-with-undo-for-ten-minutes) · [The bot: buttons on a pasted list, a transfer and a trade](#the-bot-buttons-on-a-pasted-list-a-transfer-and-a-trade) · [The bot: the morning message in short grouped lines](#the-bot-the-morning-message-in-short-grouped-lines) · [The bot: the morning's questions are answered with buttons](#the-bot-the-mornings-questions-are-answered-with-buttons) · [The bot: commands and linking](#the-bot-commands-and-linking) · [The bot checks a broker statement](#the-bot-checks-a-broker-statement) · [The bot's AI calls say what they cost](#the-bots-ai-calls-say-what-they-cost) · [The bot keeps 90 days of what was said](#the-bot-keeps-90-days-of-what-was-said) · [The bot's leftovers from the revamp](#the-bots-leftovers-from-the-revamp) · [Only the bot writes what the bot trusts](#only-the-bot-writes-what-the-bot-trusts)
 
-**Security, release and operations:** [A household is a boundary the database enforces, not one the app remembers](#a-household-is-a-boundary-the-database-enforces-not-one-the-app-remembers) · [Edge Functions pin their Supabase imports to an exact version](#edge-functions-pin-their-supabase-imports-to-an-exact-version) · [One household per Rokda, and no sign-ups](#one-household-per-rokda-and-no-sign-ups) · [A reset link asks for a new password before anything else](#a-reset-link-asks-for-a-new-password-before-anything-else) · [Membership checks live outside the API schema](#membership-checks-live-outside-the-api-schema) · [The Netlify site: headers, deep links, and builds only when the site changes](#the-netlify-site-headers-deep-links-and-builds-only-when-the-site-changes) · [Who may run an Edge Function](#who-may-run-an-edge-function) · [The nightly jobs carry their own secret](#the-nightly-jobs-carry-their-own-secret) · [What came over from the older finance app](#what-came-over-from-the-older-finance-app) · [updated_at is kept by the database](#updated_at-is-kept-by-the-database) · [The browser checks run in CI](#the-browser-checks-run-in-ci) · [Every foreign key has a covering index](#every-foreign-key-has-a-covering-index) · [The browser checks fail a read and a save](#the-browser-checks-fail-a-read-and-a-save) · [A backup is recorded, and an old one says so](#a-backup-is-recorded-and-an-old-one-says-so) · [Signing in takes a password and a code](#signing-in-takes-a-password-and-a-code) · [A second member signs in as a member](#a-second-member-signs-in-as-a-member) · [Cloudflare Pages as a third host](#cloudflare-pages-as-a-third-host) · [One locked address](#one-locked-address) · [Cloudflare only](#cloudflare-only) · [What the outside review changed](#what-the-outside-review-changed) · [Retired columns and indexes go](#retired-columns-and-indexes-go) · [Large files are split by what they do](#large-files-are-split-by-what-they-do) · [Where each fact lives, and how agents write it down](#where-each-fact-lives-and-how-agents-write-it-down) · [What must pass before a merge, and what proves a release](#what-must-pass-before-a-merge-and-what-proves-a-release) · [Ponytail's rules, folded in; two reviewer agents; which model does what](#ponytails-rules-folded-in-two-reviewer-agents-which-model-does-what) · [Sessions: how they start, how they end, and what each task used](#sessions-how-they-start-how-they-end-and-what-each-task-used) · [Caveman considered; four habits folded in](#caveman-considered-four-habits-folded-in)
+**Security, release and operations:** [A household is a boundary the database enforces, not one the app remembers](#a-household-is-a-boundary-the-database-enforces-not-one-the-app-remembers) · [Edge Functions pin their Supabase imports to an exact version](#edge-functions-pin-their-supabase-imports-to-an-exact-version) · [One household per Rokda, and no sign-ups](#one-household-per-rokda-and-no-sign-ups) · [A reset link asks for a new password before anything else](#a-reset-link-asks-for-a-new-password-before-anything-else) · [Membership checks live outside the API schema](#membership-checks-live-outside-the-api-schema) · [The Netlify site: headers, deep links, and builds only when the site changes](#the-netlify-site-headers-deep-links-and-builds-only-when-the-site-changes) · [Who may run an Edge Function](#who-may-run-an-edge-function) · [The nightly jobs carry their own secret](#the-nightly-jobs-carry-their-own-secret) · [What came over from the older finance app](#what-came-over-from-the-older-finance-app) · [updated_at is kept by the database](#updated_at-is-kept-by-the-database) · [The browser checks run in CI](#the-browser-checks-run-in-ci) · [Every foreign key has a covering index](#every-foreign-key-has-a-covering-index) · [The browser checks fail a read and a save](#the-browser-checks-fail-a-read-and-a-save) · [A backup is recorded, and an old one says so](#a-backup-is-recorded-and-an-old-one-says-so) · [Signing in takes a password and a code](#signing-in-takes-a-password-and-a-code) · [A second member signs in as a member](#a-second-member-signs-in-as-a-member) · [Cloudflare Pages as a third host](#cloudflare-pages-as-a-third-host) · [One locked address](#one-locked-address) · [Cloudflare only](#cloudflare-only) · [What the outside review changed](#what-the-outside-review-changed) · [Retired columns and indexes go](#retired-columns-and-indexes-go) · [Large files are split by what they do](#large-files-are-split-by-what-they-do) · [Where each fact lives, and how agents write it down](#where-each-fact-lives-and-how-agents-write-it-down) · [What must pass before a merge, and what proves a release](#what-must-pass-before-a-merge-and-what-proves-a-release) · [Ponytail's rules, folded in; two reviewer agents; which model does what](#ponytails-rules-folded-in-two-reviewer-agents-which-model-does-what) · [Sessions: how they start, how they end, and what each task used](#sessions-how-they-start-how-they-end-and-what-each-task-used) · [Caveman considered; four habits folded in](#caveman-considered-four-habits-folded-in) · [Only the bot writes what the bot trusts](#only-the-bot-writes-what-the-bot-trusts)
 
 ## Account balances are manual snapshots
 
@@ -5436,32 +5436,6 @@ it under Messages, newest first, a hundred at a time.
   update number, and the same update is not recorded twice.
 
 
-## Only the bot writes what the bot trusts
-
-Two fields the bot acts on could be written from the app (a whole-project
-review, December 2026, SHR-414). The link guard on a member's Telegram fields
-ran only when a row changed, so an owner adding a member could fill in a
-Telegram account, and the bot would take it as that member without a code
-being redeemed. And any member could write the list of chats and messages
-where the bot asked about a statement; when the statement is settled the bot
-edits each of them, so a planted entry could have it overwrite some other
-message.
-
-- **A member is added unlinked.** The link guard now runs when a row is added
-  as well as when one changes: a new row from the app with any Telegram link
-  field set is refused. Redeeming a code stays the only way to link.
-- **Where the bot asked is the bot's alone.** Members still add statements and
-  mark them done from the app, but only the bot changes `asked_prompts`; a
-  statement added from the app starts with none. RLS works on rows, not
-  columns, so both guards are triggers.
-- **The bot edits only its own questions.** When a statement is settled, the
-  bot edits a question only in the chat that is, today, the Telegram account
-  of the member the question names, since it asks each member in their own
-  chat. Anything else is left alone; so is everything if the roster can't be
-  read. The statement is saved either way, and a tap on a question left
-  unedited says it is settled already.
-
-
 ## Month end's leftovers from the revamp
 
 The fresh review of Month end (the revamp, phase 4d) left small findings for
@@ -5903,3 +5877,31 @@ plugin (github.com/JuliusBrussee/caveman) (SHR-410).
 - **Any tool or person can review**, in the same form, attached to the
   issue: the `reviewer` agent, ChatGPT, Codex, or a separate Claude chat.
   The review before a merge is still the `reviewer` agent's.
+
+## Only the bot writes what the bot trusts
+
+Two fields the bot acts on could be written from the app (a whole-project
+review, December 2026, SHR-414). The link guard on a member's Telegram fields
+ran only when a row changed, so an owner adding a member could fill in a
+Telegram account, and the bot would take it as that member without a code
+being redeemed. And any member could write the list of chats and messages
+where the bot asked about a statement; when the statement is settled the bot
+edits each of them, so a planted entry could have it overwrite some other
+message.
+
+- **A member is added unlinked.** The link guard now runs when a row is added
+  as well as when one changes: a new row from the app with any Telegram link
+  field set is refused. Redeeming a code stays the only way to link.
+- **Where the bot asked is the bot's alone.** Members still add statements and
+  mark them done from the app, but only the bot changes `asked_prompts`; a
+  statement added from the app starts with none. RLS works on rows, not
+  columns, so both guards are triggers.
+- **The bot edits questions only in the named member's own chat.** When a
+  statement is settled, the bot edits a question only in the chat that is,
+  today, the Telegram account of the member the question names, since it
+  asks each member in their own chat. It does not check the message number
+  against what it sent; with nothing new able to be planted, the chat check
+  is a second line. Anything else is left alone; so is everything if the roster can't be
+  read. The statement is saved either way, and a tap on a question left
+  unedited says it is settled already.
+

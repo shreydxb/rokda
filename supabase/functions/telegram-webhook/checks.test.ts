@@ -618,6 +618,9 @@ freshTest("a shared card's statement is asked in both chats, and either chat's a
   await handler(partnerUpdate(9224, { text: "done", reply_to_message: { message_id: partners.message_id } }));
   assertEquals(row.status, "confirmed");
   assertEquals(row.closed_by_member_id, PARTNER_MEMBER);
+  // Each member's question, in their own chat, becomes the outcome.
+  const edits = backend.telegramCalls.filter((c) => c.method === "editMessageText").map((c) => [c.body.chat_id, c.body.message_id]);
+  assertEquals(edits.sort(), prompts.map((p) => [p.chat_id, p.message_id]).sort());
 });
 
 // SHR-414: settling a statement edits each question listed on it, but only
@@ -636,6 +639,19 @@ freshTest("settling a statement edits only questions in the named member's own c
   assertEquals(row.status, "confirmed");
   const edits = backend.telegramCalls.filter((c) => c.method === "editMessageText").map((c) => [c.body.chat_id, c.body.message_id]);
   assertEquals(edits, [[TELEGRAM_USER, first]]);
+});
+
+freshTest("if the roster can't be read when a statement is settled, it is still saved and answered, and nothing is edited", async () => {
+  const row = await askedStatement();
+  // The roster fails only after the member was found and the statement read.
+  backend.onRead = (table) => {
+    if (table === "statement_reconciliations") backend.faults.failReads = ["household_members"];
+  };
+  await handler(replyUpdate(9228, "done", firstPrompt(row)));
+  backend.onRead = undefined;
+  assertEquals(row.status, "confirmed");
+  assertEquals(backend.telegramCalls.filter((c) => c.method === "editMessageText").length, 0);
+  assert(/· checked$/.test(lastReply()), lastReply());
 });
 
 freshTest("a refused write is not reported as done", async () => {
