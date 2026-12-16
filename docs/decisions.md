@@ -5830,6 +5830,12 @@ than an agent's word (SHR-408).
   tool's API-price equivalent, not a charge. An agent
   copying figures can still copy them wrongly, so the session link stays
   the evidence: its transcript shows what really ran.
+- **The session record counts only finished turns** (found on SHR-411):
+  a new session shows no usage at its start, which means zero, and a
+  reading taken mid-turn is short. So a new session posts zero as its
+  start figures, and the end figures are read after the last turn has
+  finished, from a later turn or another session, rather than written
+  "not reported".
 - **A whole-project review from another tool** gets an issue of its own,
   the review as its document, and each agreed finding becomes work linked
   to it; a disagreement goes to the owner with reasons.
