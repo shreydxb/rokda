@@ -350,7 +350,7 @@ export function unreported(row) {
 // by default -- a function committed but not yet released is a deployment
 // decision, the same way a pending migration is -- but it does under
 // `requireDeployed`, which is what makes a release check a release check
-// rather than a second run of the daily check (QA #7). unreadable fails too: an
+// rather than a second run of functions.yml's check (QA #7). unreadable fails too: an
 // unproven parity claim is not a passing one, which is the lesson of the
 // migration snapshot reading "0 drifting" while covering 32 of 38.
 //

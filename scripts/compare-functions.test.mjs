@@ -509,6 +509,8 @@ describe('onlyAwaitingDeploy: which failures are worth waiting out', () => {
 // declaration. This needs no credentials: it reads the repository alone, and
 // runs on every pull request.
 it('every function supabase/config.toml declares has source in the repository', () => {
-  const missing = Object.keys(declaredFunctionConfig()).filter((slug) => !repoFunctionSlugs().includes(slug));
-  expect(missing).toEqual([]);
+  const declared = Object.keys(declaredFunctionConfig());
+  // An unreadable config.toml reads as declaring nothing, which would pass.
+  expect(declared.length).toBeGreaterThan(0);
+  expect(declared.filter((slug) => !repoFunctionSlugs().includes(slug))).toEqual([]);
 });

@@ -136,8 +136,8 @@ check_once() {
   done <<< "$slugs"
 
   # --require-deployed turns "in the repository, not deployed" from an
-  # expected state into a failure. It belongs to a release check, not the
-  # daily one: before a deploy, a merged-but-unreleased function is a
+  # expected state into a failure. It belongs to a release check, not
+  # functions.yml's: before a deploy, a merged-but-unreleased function is a
   # deployment decision, and after one it means production is missing
   # something this commit declares (QA #7). scripts/verify-release.sh passes
   # it; functions.yml does not.

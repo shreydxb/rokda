@@ -235,7 +235,9 @@ wrong, and GitHub Pages, which publishes only after CI succeeds, stayed a
 release behind until the job was re-run by hand.
 
 So `compare-functions.mjs` exits **3** when the *only* thing blocking is a
-stale deployment. That means served, with `verify_jwt` as declared, and nothing
+stale deployment, or a `verify_jwt` this commit changes that production still
+has as the previous commit's `config.toml` declared (`PARITY_BASE_REF`, which
+`functions.yml` and the release job both set). That means served, and nothing
 else wrong anywhere. `verify-function-parity.sh` then re-fetches and
 re-compares every 20 seconds, for up to `AWAIT_DEPLOY_SECONDS`, and only if
 this commit changed something under `supabase/functions` or
