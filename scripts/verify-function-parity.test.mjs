@@ -127,6 +127,13 @@ function run({ staleDownloads = 0, awaitSeconds = 0, commitChangesFunctions = fa
   });
 }
 
+// SHR-413: the job runs with the production token in its environment, so it
+// must not run whatever version of the CLI npm serves that morning.
+it('pins the Supabase CLI it runs with the token', () => {
+  const script = readFileSync(join(REPO, 'scripts', 'verify-function-parity.sh'), 'utf8');
+  expect(script).toMatch(/SUPABASE_CLI:-npx --yes supabase@\d+\.\d+\.\d+\}/);
+});
+
 describe('SHR-304: waiting for a deploy that is in flight', () => {
   it('passes when production already matches', async () => {
     listFunctions();

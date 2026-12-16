@@ -25,7 +25,9 @@ if [ -z "${SUPABASE_ACCESS_TOKEN:-}" ] || [ -z "$PROJECT_REF" ]; then
   exit 1
 fi
 
-SUPABASE="${SUPABASE_CLI:-npx --yes supabase}"
+# Pinned: this runs with the production token in its environment, so it runs
+# a version that was chosen, not whatever npm serves that day (SHR-413).
+SUPABASE="${SUPABASE_CLI:-npx --yes supabase@3.6.0}"
 # Overridable only so the retry loop below can be exercised against a local
 # stand-in (scripts/verify-function-parity.test.mjs); production uses the real
 # Management API.
@@ -35,10 +37,10 @@ trap 'rm -rf "$WORKDIR"' EXIT
 
 # How long to keep re-checking when the ONLY failure is deployed source that
 # differs from this commit (compare-functions.mjs exits 3). 0, the default,
-# never waits: that is what a branch, a local run and any ref without an
-# auto-deploy should get, because there nothing is on its way.
+# never waits: that is what the daily run, a local run and any run without a
+# fresh push should get, because there nothing is on its way.
 #
-# CI sets it on main (SHR-304). The Supabase GitHub integration deploys a
+# CI sets it on a push to main (SHR-304). The Supabase GitHub integration deploys a
 # pushed function at about the moment CI starts, so the first comparison
 # could read the previous build: main went red on 24 Sep for PR #38 and again
 # for PR #40, and GitHub Pages -- which publishes only after CI succeeds --
@@ -46,8 +48,8 @@ trap 'rm -rf "$WORKDIR"' EXIT
 # PR #40: stale at 16:07:08, in sync by 16:07:52, so a few minutes is ample.
 AWAIT_SECONDS="${AWAIT_DEPLOY_SECONDS:-0}"
 
-# The commit production is deployed from, as a git ref: main for a branch, the
-# previous commit on main. Its config.toml tells a verify_jwt this commit
+# The commit production is deployed from, as a git ref: the previous commit
+# on main. Its config.toml tells a verify_jwt this commit
 # changes, which production cannot have yet, from drift, which it should not
 # have at all (compare-functions.mjs, 'pending'). Unset, or unreadable, and
 # every verify_jwt difference is drift, as before.
