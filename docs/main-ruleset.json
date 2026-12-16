@@ -46,9 +46,6 @@
             "context": "fresh database from supabase/migrations"
           },
           {
-            "context": "deployed Edge Functions match this commit"
-          },
-          {
             "context": "Edge Functions type-check and handler tests"
           },
           {

@@ -199,30 +199,32 @@ directions:
 | state | meaning | blocks? |
 | --- | --- | --- |
 | `in-sync` | deployed source matches this commit | no |
-| `stale-deployment` | deployed, but the source differs | **yes on `main`**, reported only on a branch |
+| `stale-deployment` | deployed, but the source differs | **yes** |
 | `orphan-deployment` | deployed with no source in this repository | **yes** |
 | `not-deployed` | in this repository, never deployed | no, until `--require-deployed` (see below) |
 | `unreadable` | deployed, but its source could not be downloaded | **yes** |
 
-Two of those depend on which ref is being checked, and the distinction is the
-same pre-merge/release split the migration comparison uses.
+It runs only on `main` (`.github/workflows/functions.yml`): after each push,
+once a day at 04:23 UTC, and by hand (Actions → Edge Functions → Run
+workflow). It reads production with the management token, and no job that
+runs a pull request's code may hold that token (SHR-413): on a pull request
+GitHub runs the workflow files and scripts as the pull request has them. So a
+pull request does not check production at all; drift is found after the next
+merge, the next morning, or by the release check. Until 16 December a
+`--branch` mode ran it on pull requests, with the pull request's own script
+and the token loaded.
 
-- `--branch`, passed by CI on anything that is not `main`: a source difference
-  is this branch's proposed change awaiting a deploy it cannot have yet, so it
-  is reported and does not block. Without this, every PR that touches an Edge
-  Function is permanently red and the check cannot serve as a merge gate. On
-  `main` it blocks again — that is where the 8 September drift showed up.
-- `--require-deployed`, passed by `npm run verify:release` after a deploy: a
-  function `supabase/config.toml` declares must actually be live, and the
-  platform must say how it is served. If its list leaves out a declared
-  function's `verify_jwt` or `status`, the check fails rather than passing on
-  the source alone; the row reads `verify_jwt=? (not reported)` or
-  `status=? (not reported)`, and the summary counts them.
+`npm run verify:release` passes `--require-deployed` after a deploy: a function
+`supabase/config.toml` declares must actually be live, and the platform must
+say how it is served. If its list leaves out a declared function's
+`verify_jwt` or `status`, the check fails rather than passing on the source
+alone; the row reads `verify_jwt=? (not reported)` or `status=? (not
+reported)`, and the summary counts them.
 
-Neither flag softens the rest. An orphan deployment, a function the platform is
+The flag softens nothing else. An orphan deployment, a function the platform is
 not serving, an unreadable one, and `verify_jwt` disagreeing with
 `supabase/config.toml` all block in every mode: they are statements about
-production, and no branch excuses them.
+production.
 
 ### Waiting for a deploy that is in flight (SHR-304)
 
@@ -237,8 +239,8 @@ stale deployment. That means served, with `verify_jwt` as declared, and nothing
 else wrong anywhere. `verify-function-parity.sh` then re-fetches and
 re-compares every 20 seconds, for up to `AWAIT_DEPLOY_SECONDS`, and only if
 this commit changed something under `supabase/functions` or
-`supabase/config.toml`. CI sets that to 300 seconds on `main` and 0 everywhere
-else. The rules that keep this from hiding real problems:
+`supabase/config.toml`. CI sets that to 300 seconds on a push to `main` and 0
+on the daily and manual runs, when nothing is on its way. The rules that keep this from hiding real problems:
 
 - A commit that changed no function gets no wait. With nothing on its way, a
   stale deployment is the 8 September drift, and it fails at once.
@@ -269,10 +271,8 @@ deployment" while the summary said `0 drifting`. Deployed state is one API
 call, so it is always fetched fresh and there is nothing to go stale.
 
 For the same reason, *not checked* never reads as *passed*. Without
-credentials the script exits non-zero rather than skipping, and CI separates
-the two cases: on `main` a missing token fails the job; on other refs it
-emits a warning that says parity was not established. A fork's pull request
-cannot have the token, and that must not look like a clean bill.
+credentials the script exits non-zero rather than skipping, so a run that
+could not read production fails.
 
 ### What it compares
 
@@ -291,7 +291,11 @@ would differ and an identical deployment would read as drift.
 SUPABASE_ACCESS_TOKEN=... SUPABASE_PROJECT_REF=erggbzbbutsvhleqcddq npm run verify:functions
 ```
 
-CI reads both from repository secrets of the same names. The comparison
+CI reads both, and the release job's `SUPABASE_DB_URL`, from the
+`production` environment (Settings → Environments), whose deployment
+branches are `main` only. GitHub refuses that environment to a job on any
+other ref, so a pull request that edits a workflow to ask for it gets
+nothing. There are no repository secrets of these names. The comparison
 itself (`scripts/compare-functions.mjs`) is pure and unit-tested; the fetching
 lives in `scripts/verify-function-parity.sh`, the same split as
 `compare-migrations.mjs` and `verify-migrations.sh`.
@@ -516,9 +520,10 @@ array means nothing is enforced, whatever this file says.
 
 The required contexts must match the CI job names exactly:
 `install / lint / test / build`, `fresh database from supabase/migrations`,
-`deployed Edge Functions match this commit`, `Edge Functions type-check and
-handler tests`, `browser checks (Playwright, desktop)` and `migrations applied
-to production` (the last three since 15 Dec 2026). Check what GitHub enforces
+`Edge Functions type-check and handler tests`, `browser checks (Playwright,
+desktop)` and `migrations applied to production` (the last three since 15 Dec
+2026). `deployed Edge Functions match this commit` left the list on 16 Dec
+2026: it runs only on `main` (SHR-413), so a pull request never reports it. Check what GitHub enforces
 with `gh api repos/shreydxb/rokda/rulesets/23318829`. A context named here but never
 reported blocks every merge; a job renamed in `ci.yml` without being renamed
 here stops gating silently, which is the worse of the two failures.
