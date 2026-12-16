@@ -5901,7 +5901,6 @@ message.
   today, the Telegram account of the member the question names, since it
   asks each member in their own chat. It does not check the message number
   against what it sent; with nothing new able to be planted, the chat check
-  is a second line. Anything else is left alone; so is everything if the roster can't be
-  read. The statement is saved either way, and a tap on a question left
-  unedited says it is settled already.
-
+  is a second line. Anything else is left alone; so is everything if the
+  roster can't be read. The statement is saved either way, and a tap on a
+  question left unedited says it is settled already.
