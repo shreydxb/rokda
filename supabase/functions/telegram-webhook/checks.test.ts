@@ -620,6 +620,24 @@ freshTest("a shared card's statement is asked in both chats, and either chat's a
   assertEquals(row.closed_by_member_id, PARTNER_MEMBER);
 });
 
+// SHR-414: settling a statement edits each question listed on it, but only
+// in the chat of the member it names, so an entry the bot did not send can't
+// have it overwrite some other message.
+freshTest("settling a statement edits only questions in the named member's own chat", async () => {
+  addPartner();
+  const row = await askedStatement();
+  const first = firstPrompt(row);
+  (row.asked_prompts as Row[]).push(
+    { chat_id: 777777, message_id: 5, member_id: MEMBER },
+    { chat_id: PARTNER_TELEGRAM, message_id: 6, member_id: MEMBER },
+    { chat_id: TELEGRAM_USER, message_id: 7, member_id: "22222222-2222-4222-8222-2222222222ff" },
+  );
+  await handler(replyUpdate(9227, "done", first));
+  assertEquals(row.status, "confirmed");
+  const edits = backend.telegramCalls.filter((c) => c.method === "editMessageText").map((c) => [c.body.chat_id, c.body.message_id]);
+  assertEquals(edits, [[TELEGRAM_USER, first]]);
+});
+
 freshTest("a refused write is not reported as done", async () => {
   const row = await askedStatement();
   backend.faults.failWrites = ["statement_reconciliations"];
