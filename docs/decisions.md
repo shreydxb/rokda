@@ -3023,6 +3023,11 @@ other rupee figure uses. A holding its trades sold to zero is not priced at
 all; one without trades is priced whatever its units, so a zero typed by hand
 values it at zero instead of keeping the last value.
 
+A failed lookup's error is saved on the holding and shown beside its value,
+with any API key blanked first (SHR-412): Twelve Data's key travels in the
+request's address, and a network error quotes the address. The dividend feed
+blanks its errors the same way, with the same shared function.
+
 ## Trades in the app
 
 Most trades come in through Telegram; the app is where they are seen, and

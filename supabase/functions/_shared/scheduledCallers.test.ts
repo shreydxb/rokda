@@ -119,6 +119,11 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.hostname === "www.alphavantage.co") {
     return json({ Information: "The demo key is for demo purposes only." });
   }
+  // Unreachable, as Deno reports it: the error quotes the whole address,
+  // query string and key included.
+  if (url.hostname === "api.twelvedata.com") {
+    throw new TypeError(`error sending request for url (${req.url}): client error (Connect): dns error`);
+  }
   if (url.hostname === "query1.finance.yahoo.com") {
     return json({ chart: { result: [{ meta: { regularMarketPrice: 100, regularMarketChangePercent: 1.5, ...yahooMeta } }] } });
   }
@@ -139,6 +144,9 @@ let captured: Handler | undefined;
 
 Deno.env.set("SUPABASE_URL", SUPABASE_URL);
 Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "service-role-test");
+// price-refresh reads the price provider's key once, as it loads.
+const TWELVEDATA_KEY = "td-test-key-0123";
+Deno.env.set("TWELVEDATA_API_KEY", TWELVEDATA_KEY);
 
 function registered(name: string): Handler {
   const handler = captured;
@@ -354,6 +362,21 @@ test("price-refresh leaves priced_at alone when the provider gives no quote time
   assertEquals(write.p_price, 100);
   assertEquals(write.p_quoted_at, null, "a price with no quote time was dated now");
   assert(typeof write.p_fetched_at === "string");
+});
+
+// The provider's key travels in the request's address, and a network error
+// quotes the address; the error is saved on the holding and shown on Wealth,
+// so the key is blanked before it is saved (SHR-412).
+test("price-refresh saves a failed lookup's error without the provider's key", async () => {
+  feedHoldings = [{ id: "h2", currency: "USD", quantity: "5", price_symbol: "AAPL", price_provider: "twelvedata", price_fetch_fail_count: 2 }];
+  const res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET);
+  assertEquals(res.status, 200);
+  await res.body?.cancel();
+  const [patch] = holdingPatches;
+  const saved = String(patch?.price_fetch_error);
+  assert(!saved.includes(TWELVEDATA_KEY), `the key was saved: ${saved}`);
+  assert(saved.includes("apikey=***") && saved.includes("dns error"), `the diagnostic was lost: ${saved}`);
+  assertEquals(patch.price_fetch_fail_count, 3);
 });
 
 // A holding sold to zero is closed and needs no price (SHR-367).

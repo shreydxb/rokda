@@ -12,6 +12,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2.117.2";
 import { householdToday } from "../_shared/applib/day.js";
 import { historyRowsFromEcb } from "../_shared/applib/fxHistory.js";
 import { navQuoteTime, quoteTime } from "../_shared/quoteTime.ts";
+import { redactSecrets } from "../_shared/redactSecrets.ts";
 import { bearerToken, presentedSchedulerSecret, schedulerSecretMatches, sessionPassedSecondStep } from "../_shared/requestAuth.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -297,9 +298,11 @@ async function refreshHoldings() {
     if (!result) continue;
     if ("error" in result) {
       failed++;
+      // Saved and shown on Wealth; a network error quotes the request's
+      // address, which carries Twelve Data's key (SHR-412).
       await supabase
         .from("holdings")
-        .update({ price_fetch_error: result.error, price_fetch_fail_count: h.price_fetch_fail_count + 1 })
+        .update({ price_fetch_error: redactSecrets(result.error), price_fetch_fail_count: h.price_fetch_fail_count + 1 })
         .eq("id", h.id);
       continue;
     }
