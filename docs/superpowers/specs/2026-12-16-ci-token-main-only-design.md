@@ -23,8 +23,6 @@ file from the pull request.
 ## Not goals
 
 - The token's own scope and the repository's protections (SHR-397).
-- `PRIVATE_WORDS` in the privacy step, which has the same shape on a smaller
-  scale: noted on SHR-429.
 
 ## Approaches
 

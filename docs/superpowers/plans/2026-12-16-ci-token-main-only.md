@@ -86,5 +86,5 @@
 - [ ] Run the checks in `AGENTS.md` "Checks before pushing" (eslint, vitest, build, Playwright, privacy), output to the scratchpad.
 - [ ] Push; open the pull request with the template, `Refs SHR-413`.
 - [ ] On SHR-413: replace the third "Done when" with the chosen rule; add the owner checklist (create environment `production`, deployment branches `main` only; add the three secrets; delete the three repository secrets; remove the required check from the live ruleset **before** merging; after merge, run "Edge Functions" by hand and see it green); "Where it stands" line; status In Review.
-- [ ] On SHR-429: a comment noting `PRIVATE_WORDS` reaches the pull request's own `check-private.mjs`.
+- [ ] On SHR-429: a comment on the privacy step's secret (Linear only; the repository is public).
 - [ ] Run the `reviewer` agent (Opus) on the pull request; post its review on SHR-413; answer each finding.

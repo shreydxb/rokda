@@ -5911,5 +5911,3 @@ drift already in production (SHR-413; design:
   token, so it runs a version that was chosen.
 - **The branch mode is gone** from `compare-functions.mjs`: a source or
   `verify_jwt` difference now always blocks.
-- **Still open:** the privacy check runs a pull request's own
-  `check-private.mjs` with the private word list loaded (SHR-429).
