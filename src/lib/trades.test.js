@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatUnits, hasBuysOrSales, refusalMessage, salesProfit, tradeArgs, tradeRow, tradesOfHolding, warningLines, TRADE_KIND_LABELS } from './trades';
+import { formatUnits, hasBuysOrSales, movedTradedAt, refusalMessage, salesProfit, tradeArgs, tradeRow, tradesOfHolding, warningLines, TRADE_KIND_LABELS } from './trades';
 import { householdToday } from './day';
 
 const ME = 'm-me';
@@ -143,11 +143,38 @@ describe('refusalMessage', () => {
     expect(refusalMessage({ error: 'whole_units_only' }, ctx)).toBe('Indian shares trade in whole units. Nothing was saved.');
     expect(refusalMessage({ error: 'fund_required' }, ctx)).toBe('There is no USD Broker funds account for this trade. Add one in Accounts. Nothing was saved.');
     expect(refusalMessage({ error: 'stale' }, ctx)).toBe('ABC changed since you checked this trade. Check it again. Nothing was saved.');
+    expect(refusalMessage({ error: 'fund_confirmed_since' }, ctx)).toBe('The fund\'s balance was confirmed since you checked this trade. Check it again. Nothing was saved.');
     for (const error of ['currency_mismatch', 'not_broker_funds', 'fund_archived', 'trade_not_found', 'no_opening', 'not_member', 'bad_input', 'something_new']) {
       const message = refusalMessage({ error }, ctx);
       expect(message).toMatch(/\. Nothing was saved\.$/);
       expect(message).not.toContain(error);
     }
+  });
+
+  // SHR-418: a save sent again after its answer was lost found the first.
+  it('says a trade already saved was saved, not that nothing was', () => {
+    const message = refusalMessage({ error: 'already_recorded' }, ctx);
+    expect(message).toBe('This trade was saved already: the answer to the first save was lost on the way back. Go back to trades to see it.');
+  });
+});
+
+// SHR-418: a fix that moves a timed trade to another day moves its time with
+// it, so its place against a fund's confirmation is the new day's.
+describe('movedTradedAt', () => {
+  it('moves the time by the days the date moved, keeping the time of day', () => {
+    expect(movedTradedAt('2026-10-07T06:00:00.000Z', '2026-10-07', '2026-10-09')).toBe('2026-10-09T06:00:00.000Z');
+    expect(movedTradedAt('2026-10-07T06:00:00+00:00', '2026-10-07', '2026-10-01')).toBe('2026-10-01T06:00:00.000Z');
+  });
+
+  it('keeps a New York trade after midnight in Dubai a day after its date', () => {
+    // Dated 9 Oct in New York, at 1:30 on 10 Oct in Dubai.
+    expect(movedTradedAt('2026-10-09T21:30:00Z', '2026-10-09', '2026-10-12')).toBe('2026-10-12T21:30:00.000Z');
+  });
+
+  it('leaves an untimed trade untimed, and the time alone when the date is the same or not a date', () => {
+    expect(movedTradedAt(null, '2026-10-07', '2026-10-09')).toBeNull();
+    expect(movedTradedAt('2026-10-07T06:00:00Z', '2026-10-07', '2026-10-07')).toBe('2026-10-07T06:00:00Z');
+    expect(movedTradedAt('2026-10-07T06:00:00Z', '2026-10-07', '')).toBe('2026-10-07T06:00:00Z');
   });
 });
 

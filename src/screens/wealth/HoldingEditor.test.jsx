@@ -359,7 +359,7 @@ describe('a holding\'s trades', () => {
   const ACCOUNTS = [{ id: 'f-usd', name: 'Dollar broker funds', type: 'broker_funds', currency: 'USD', balance: 1000, balance_as_of: '2026-10-01T00:00:00Z', archived_at: null }];
   const open = (holding = abc, list = trades, onTradesChanged = async () => {}) =>
     renderScreen(<HoldingEditor holding={holding} trades={list} accounts={ACCOUNTS} householdId="hh" members={[]} onClose={() => {}} onSaved={async () => {}} onTradesChanged={onTradesChanged} />);
-  const DELETE_SELL = { ok: true, trade_id: 't-sell', trades_version: 4, units_before: 9, avg_before: 110, holding_units_after: 15, holding_avg_after: 110, funds_account_id: 'f-usd', funds_delta: -899 };
+  const DELETE_SELL = { ok: true, trade_id: 't-sell', trades_version: 4, units_before: 9, avg_before: 110, holding_units_after: 15, holding_avg_after: 110, funds_account_id: 'f-usd', funds_delta: -899, confirmations: { 'f-usd': '2026-10-01 00:00:00+00' } };
   const press = async (name) => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name }));
@@ -504,7 +504,7 @@ describe('a holding\'s trades', () => {
     cleanup();
   });
 
-  it('deletes a trade on the version shown and reloads', async () => {
+  it('deletes a trade on the version and fund confirmation shown, and reloads', async () => {
     rpcAnswers.preview_delete_trade = DELETE_SELL;
     rpcAnswers.delete_trade = { ok: true, trade_id: 't-sell', trades_version: 4 };
     const onTradesChanged = vi.fn().mockResolvedValue(undefined);
@@ -512,7 +512,7 @@ describe('a holding\'s trades', () => {
     await tab('Trades');
     await press('Delete Sell 6 at USD 150.00');
     await press('Delete trade');
-    expect(rpcCalls[1]).toEqual({ name: 'delete_trade', args: { p_trade_id: 't-sell', p_expected_version: 3 } });
+    expect(rpcCalls[1]).toEqual({ name: 'delete_trade', args: { p_trade_id: 't-sell', p_expected_version: 3, p_expected_confirmations: { 'f-usd': '2026-10-01 00:00:00+00' } } });
     expect(onTradesChanged).toHaveBeenCalledTimes(1);
     cleanup();
   });

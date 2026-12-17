@@ -3557,6 +3557,161 @@ begin
   raise notice 'B2-35 ok: sold out is worth 0, buying again reopens it, and the opening entry stays';
 end $$;
 
+-- SHR-418: a trade saves exactly what was checked. A dollar holding of 10 at
+-- 100 whose trades go through two funds of its own, so nothing above moves
+-- them.
+insert into accounts (id, household_id, name, type, currency, balance, is_shared) values
+  ('b4180000-0000-0000-0000-0000000000f1', '11111111-1111-1111-1111-111111111111', 'Trade check fund A', 'broker_funds', 'USD', 1000, false),
+  ('b4180000-0000-0000-0000-0000000000f2', '11111111-1111-1111-1111-111111111111', 'Trade check fund B', 'broker_funds', 'USD', 1000, false);
+insert into holdings (id, household_id, owner_member_id, is_shared, name, asset_class, currency, quantity, avg_price, current_price, value_aed, funds_account_id)
+values ('b4180000-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222', false, 'MNO', 'us_equity', 'USD', 10, 100, 100, 3672.5, 'b4180000-0000-0000-0000-0000000000f1');
+insert into holding_trades (household_id, holding_id, member_id, kind, trade_date, units, price, source, units_after, avg_after)
+values ('11111111-1111-1111-1111-111111111111', 'b4180000-0000-0000-0000-000000000001', '22222222-2222-2222-2222-222222222222', 'opening', '2026-10-01', 10, 100, 'opening', 10, 100);
+select set_config('rokda.trade_replay', 'on', true);
+update holdings set trades_version = 1 where id = 'b4180000-0000-0000-0000-000000000001';
+select set_config('rokda.trade_replay', '', true);
+
+-- SHR-418-1: an app trade sent again after its answer was lost records
+-- nothing more; checking it again says it was saved.
+do $$
+declare
+  h constant uuid := 'b4180000-0000-0000-0000-000000000001';
+  op constant uuid := 'b4180000-0000-0000-0000-0000000000a1';
+  m constant uuid := '22222222-2222-2222-2222-222222222222';
+  p jsonb; r jsonb;
+begin
+  p := preview_trade(h, 'buy', '2026-10-02', 1, 100, 0, p_member_id => m, p_new_trade_id => op);
+  r := record_trade(h, 'buy', '2026-10-02', 1, 100, 0, p_member_id => m, p_expected_version => (p ->> 'trades_version')::integer,
+    p_expected_confirmations => p -> 'confirmations', p_new_trade_id => op);
+  if ((r ->> 'ok')::boolean is not true or (r ->> 'trade_id')::uuid <> op) is not false then raise exception 'SHR-418-1 FAILED: the first save gave %', r; end if;
+  -- The answer is lost; checked again, the database says it was saved.
+  p := preview_trade(h, 'buy', '2026-10-02', 1, 100, 0, p_member_id => m, p_new_trade_id => op);
+  if (p ->> 'error' is distinct from 'already_recorded') is not false then raise exception 'SHR-418-1 FAILED: the recheck gave %', p; end if;
+  -- Saved again on a fresh version, it is still the one trade.
+  r := record_trade(h, 'buy', '2026-10-02', 1, 100, 0, p_member_id => m, p_expected_version => 2, p_new_trade_id => op);
+  if (r ->> 'error' is distinct from 'already_recorded'
+     or (select count(*) from holding_trades where holding_id = h and kind = 'buy') <> 1
+     or (select quantity from holdings where id = h) <> 11
+     or (select balance from accounts where id = 'b4180000-0000-0000-0000-0000000000f1') <> 900) is not false then
+    raise exception 'SHR-418-1 FAILED: the second save gave %, % buys, fund %', r,
+      (select count(*) from holding_trades where holding_id = h and kind = 'buy'), (select balance from accounts where id = 'b4180000-0000-0000-0000-0000000000f1');
+  end if;
+  raise notice 'SHR-418-1 ok: a trade sent twice is recorded once, and its recheck says so';
+end $$;
+
+-- SHR-418-2: a balance confirmed between the check and the save refuses a
+-- new trade, and nothing moves; checked again, it saves.
+do $$
+declare
+  h constant uuid := 'b4180000-0000-0000-0000-000000000001';
+  m constant uuid := '22222222-2222-2222-2222-222222222222';
+  p jsonb; r jsonb;
+begin
+  p := preview_trade(h, 'buy', '2026-10-03', 1, 100, 0, p_member_id => m);
+  if ((p -> 'confirmations') <> '{"b4180000-0000-0000-0000-0000000000f1": null}'::jsonb) is not false then
+    raise exception 'SHR-418-2 FAILED: the check gave confirmations %', p -> 'confirmations';
+  end if;
+  update accounts set balance_as_of = '2026-10-04 09:00+04' where id = 'b4180000-0000-0000-0000-0000000000f1';
+  r := record_trade(h, 'buy', '2026-10-03', 1, 100, 0, p_member_id => m, p_expected_version => (p ->> 'trades_version')::integer,
+    p_expected_confirmations => p -> 'confirmations');
+  if (r ->> 'error' is distinct from 'fund_confirmed_since' or (select quantity from holdings where id = h) <> 11
+     or (select balance from accounts where id = 'b4180000-0000-0000-0000-0000000000f1') <> 900) is not false then
+    raise exception 'SHR-418-2 FAILED: the save gave %', r;
+  end if;
+  p := preview_trade(h, 'buy', '2026-10-03', 1, 100, 0, p_member_id => m);
+  r := record_trade(h, 'buy', '2026-10-03', 1, 100, 0, p_member_id => m, p_expected_version => (p ->> 'trades_version')::integer,
+    p_expected_confirmations => p -> 'confirmations');
+  -- Dated before the new confirmation, it does not move the fund.
+  if ((r ->> 'ok')::boolean is not true or (r ->> 'funds_moves')::boolean
+     or (select balance from accounts where id = 'b4180000-0000-0000-0000-0000000000f1') <> 900) is not false then
+    raise exception 'SHR-418-2 FAILED: checked again, the save gave %', r;
+  end if;
+  raise notice 'SHR-418-2 ok: a confirmation after the check refuses the trade; checked again it saves as shown';
+end $$;
+
+-- SHR-418-3: a fix that moves a trade to the other fund is checked against
+-- both funds' confirmations: the fund it leaves as well as the one it joins.
+do $$
+declare
+  h constant uuid := 'b4180000-0000-0000-0000-000000000001';
+  m constant uuid := '22222222-2222-2222-2222-222222222222';
+  buy constant uuid := 'b4180000-0000-0000-0000-0000000000a1';
+  p jsonb; r jsonb;
+begin
+  p := preview_trade(h, 'buy', '2026-10-02', 1, 100, 0, p_funds_account_id => 'b4180000-0000-0000-0000-0000000000f2', p_replace_trade_id => buy, p_member_id => m);
+  if (not (p -> 'confirmations') ? 'b4180000-0000-0000-0000-0000000000f1' or not (p -> 'confirmations') ? 'b4180000-0000-0000-0000-0000000000f2') is not false then
+    raise exception 'SHR-418-3 FAILED: the check gave confirmations %', p -> 'confirmations';
+  end if;
+  update accounts set balance_as_of = '2026-10-05 09:00+04' where id = 'b4180000-0000-0000-0000-0000000000f1';
+  r := fix_trade(buy, '2026-10-02', 1, 100, 0, 0, null, 'b4180000-0000-0000-0000-0000000000f2', false, null,
+    (p ->> 'trades_version')::integer, m, p -> 'confirmations');
+  if (r ->> 'error' is distinct from 'fund_confirmed_since'
+     or (select funds_account_id from holding_trades where id = buy) <> 'b4180000-0000-0000-0000-0000000000f1') is not false then
+    raise exception 'SHR-418-3 FAILED: a confirmation of the fund left gave %', r;
+  end if;
+  p := preview_trade(h, 'buy', '2026-10-02', 1, 100, 0, p_funds_account_id => 'b4180000-0000-0000-0000-0000000000f2', p_replace_trade_id => buy, p_member_id => m);
+  update accounts set balance_as_of = '2026-10-05 10:00+04' where id = 'b4180000-0000-0000-0000-0000000000f2';
+  r := fix_trade(buy, '2026-10-02', 1, 100, 0, 0, null, 'b4180000-0000-0000-0000-0000000000f2', false, null,
+    (p ->> 'trades_version')::integer, m, p -> 'confirmations');
+  if (r ->> 'error' is distinct from 'fund_confirmed_since') is not false then
+    raise exception 'SHR-418-3 FAILED: a confirmation of the fund joined gave %', r;
+  end if;
+  p := preview_trade(h, 'buy', '2026-10-02', 1, 100, 0, p_funds_account_id => 'b4180000-0000-0000-0000-0000000000f2', p_replace_trade_id => buy, p_member_id => m);
+  r := fix_trade(buy, '2026-10-02', 1, 100, 0, 0, null, 'b4180000-0000-0000-0000-0000000000f2', false, null,
+    (p ->> 'trades_version')::integer, m, p -> 'confirmations');
+  if ((r ->> 'ok')::boolean is not true or (select funds_account_id from holding_trades where id = buy) <> 'b4180000-0000-0000-0000-0000000000f2') is not false then
+    raise exception 'SHR-418-3 FAILED: checked again, the fix gave %', r;
+  end if;
+  raise notice 'SHR-418-3 ok: a fix is refused when either fund was confirmed since its check';
+end $$;
+
+-- SHR-418-4: a delete is checked against its fund's confirmation the same way.
+do $$
+declare
+  m constant uuid := '22222222-2222-2222-2222-222222222222';
+  buy constant uuid := 'b4180000-0000-0000-0000-0000000000a1';
+  p jsonb; r jsonb;
+begin
+  p := preview_delete_trade(buy, m);
+  if (not (p -> 'confirmations') ? 'b4180000-0000-0000-0000-0000000000f2') is not false then
+    raise exception 'SHR-418-4 FAILED: the check gave %', p;
+  end if;
+  update accounts set balance_as_of = '2026-10-06 09:00+04' where id = 'b4180000-0000-0000-0000-0000000000f2';
+  r := delete_trade(buy, (p ->> 'trades_version')::integer - 1, m, p -> 'confirmations');
+  if (r ->> 'error' is distinct from 'fund_confirmed_since' or not exists (select 1 from holding_trades where id = buy)) is not false then
+    raise exception 'SHR-418-4 FAILED: the delete gave %', r;
+  end if;
+  p := preview_delete_trade(buy, m);
+  r := delete_trade(buy, (p ->> 'trades_version')::integer - 1, m, p -> 'confirmations');
+  if ((r ->> 'ok')::boolean is not true or exists (select 1 from holding_trades where id = buy)) is not false then
+    raise exception 'SHR-418-4 FAILED: checked again, the delete gave %', r;
+  end if;
+  raise notice 'SHR-418-4 ok: a delete is refused when its fund was confirmed since its check';
+end $$;
+
+-- SHR-418-5: a timed trade fixed onto a later day, its time moved with it (as
+-- the app sends it), is placed by the new instant: after the fund's
+-- confirmation, so the fix now moves the fund.
+do $$
+declare
+  h constant uuid := 'b4180000-0000-0000-0000-000000000001';
+  m constant uuid := '22222222-2222-2222-2222-222222222222';
+  f constant uuid := 'b4180000-0000-0000-0000-0000000000f1';
+  r jsonb; buy uuid; before numeric;
+begin
+  update accounts set balance_as_of = '2026-10-08 12:00+04' where id = f;
+  r := record_trade(h, 'buy', '2026-10-07', 1, 100, 0, p_traded_at => '2026-10-07 10:00+04', p_funds_account_id => f, p_member_id => m);
+  buy := (r ->> 'trade_id')::uuid;
+  before := (select balance from accounts where id = f);
+  if ((r ->> 'funds_moves')::boolean) is not false then raise exception 'SHR-418-5 FAILED: a trade before the confirmation moved the fund: %', r; end if;
+  r := fix_trade(buy, '2026-10-09', 1, 100, 0, 0, '2026-10-09 10:00+04', f, false, null, null, m);
+  if ((r ->> 'ok')::boolean is not true or (select balance from accounts where id = f) <> before - 100
+     or (select traded_at from holding_trades where id = buy) <> '2026-10-09 10:00+04') is not false then
+    raise exception 'SHR-418-5 FAILED: the fix gave %, fund % (was %)', r, (select balance from accounts where id = f), before;
+  end if;
+  raise notice 'SHR-418-5 ok: a timed trade moved past a confirmation moves the fund';
+end $$;
+
 -- B2-40 to B2-42: the fresh start for one member. A second member with a
 -- dollar fund, two rupee funds and three holdings (one without an average);
 -- the first member's holding must be left alone.

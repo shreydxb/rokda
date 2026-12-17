@@ -69,10 +69,19 @@ export default function HoldingTrades({ holding, trades, failed = false, account
     // Saved on the version the question was worked out on: the database gives
     // the version the delete would leave, one above it. The editor's copy of
     // the holding may be older (a trade from Telegram since it opened), and
-    // sending that would refuse every delete as stale.
-    const { data, error } = await supabase.rpc('delete_trade', { p_trade_id: t.id, p_expected_version: Number(effect.trades_version) - 1 });
+    // sending that would refuse every delete as stale. The fund's confirmation
+    // is the one the question read too: one since can change whether the
+    // delete gives the trade's money back (SHR-418).
+    const { data, error } = await supabase.rpc('delete_trade', {
+      p_trade_id: t.id,
+      p_expected_version: Number(effect.trades_version) - 1,
+      p_expected_confirmations: effect.confirmations ?? {},
+    });
     if (error || !data?.ok) {
-      const message = error ? `Couldn't delete this trade: ${error.message}. Nothing was saved.` : refusalMessage(data, { holdingName: holding.name, currency: holding.currency, trades: list });
+      // No answer is not "nothing saved": the delete may have gone through.
+      const message = error
+        ? `Couldn't tell whether this trade was deleted (${error.message}). Close the holding and open it again to see.`
+        : refusalMessage(data, { holdingName: holding.name, currency: holding.currency, trades: list });
       setDeleting({ trade: t, effect: null, message, busy: false });
       return;
     }
