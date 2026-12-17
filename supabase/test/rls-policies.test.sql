@@ -646,6 +646,26 @@ begin
     when insufficient_privilege then null;
   end;
 
+  -- SHR-414: where the bot asked about a statement is the bot's alone to
+  -- write. When a statement is settled, the bot edits each message listed,
+  -- so a planted entry would have it overwrite some other message.
+  begin
+    insert into statement_reconciliations (household_id, account_id, statement_date, period_start, asked_prompts)
+    values ('d1000000-0000-0000-0000-000000000001', 'f4000000-0000-0000-0000-000000000001', '2026-10-28', '2026-09-29',
+            '[{"chat_id": 1, "message_id": 1, "member_id": "e1000000-0000-0000-0000-00000000000b"}]');
+    raise exception 'statements FAILED: a member recorded a statement with questions already asked';
+  exception
+    when insufficient_privilege then null;
+  end;
+  begin
+    update statement_reconciliations
+      set asked_prompts = '[{"chat_id": 1, "message_id": 1, "member_id": "e1000000-0000-0000-0000-00000000000b"}]'
+      where id = 'f6000000-0000-0000-0000-000000000001';
+    raise exception 'statements FAILED: a member changed where the bot asked about a statement';
+  exception
+    when insufficient_privilege then null;
+  end;
+
   delete from statement_reconciliations;
   get diagnostics n = row_count;
   if (n <> 0) is not false then raise exception 'statements FAILED: a member deleted % statements', n; end if;
@@ -994,6 +1014,35 @@ begin
     when insufficient_privilege then null;
   end;
   raise notice 'QA-P1 ok: an owner adds members to their own household only';
+end $$;
+
+-- SHR-414: a member added from the app comes in unlinked. A Telegram account
+-- is tied to a member only by redeeming a code, so an owner cannot add a row
+-- with any link field already filled in.
+do $$
+begin
+  begin
+    insert into household_members (household_id, display_name, role, telegram_user_id)
+    values ('d1000000-0000-0000-0000-000000000001', 'Pre-linked', 'member', 777001);
+    raise exception 'SHR-414 FAILED: an owner added a member with a Telegram account already linked';
+  exception
+    when insufficient_privilege then null;
+  end;
+  begin
+    insert into household_members (household_id, display_name, role, telegram_link_code, telegram_link_code_expires_at)
+    values ('d1000000-0000-0000-0000-000000000001', 'Pre-coded', 'member', 'planted-code', now() + interval '1 hour');
+    raise exception 'SHR-414 FAILED: an owner added a member with a link code already set';
+  exception
+    when insufficient_privilege then null;
+  end;
+  begin
+    insert into household_members (household_id, display_name, role, telegram_link_code_expires_at)
+    values ('d1000000-0000-0000-0000-000000000001', 'Pre-dated', 'member', now() + interval '1 hour');
+    raise exception 'SHR-414 FAILED: an owner added a member with a link code expiry already set';
+  exception
+    when insufficient_privilege then null;
+  end;
+  raise notice 'SHR-414 ok: a member added from the app comes in unlinked';
 end $$;
 
 do $$
