@@ -486,6 +486,15 @@ freshTest("a reply mixing a real change with worked-out accounts saves the chang
   assertEquals(items.map((i) => i.account_id), [MY_BANK.id]);
 });
 
+freshTest("a linked partner's account is not matched, never taken for their FD of the same name", async () => {
+  seedCheckinHousehold();
+  backend.tables.household_members.find((m) => m.id === PARTNER)!.telegram_user_id = 4242;
+  backend.tables.accounts.push(acct("a0000000-0000-4000-8000-00000000000d", "Savings", { owner_member_id: PARTNER }), acct("a0000000-0000-4000-8000-00000000000e", "Savings FD", { type: "fd", owner_member_id: PARTNER }));
+  backend.route = { tool: "update_account_balances", args: { balances: [{ account: "Bank", balance: 5 }, { account: "Savings", balance: 1 }, { account: "Sam savings", balance: 2 }] } };
+  await handler(textUpdate(7243, "Bank 5 · Savings 1 · Sam savings 2"));
+  assertEquals(lastReply().split("\n"), ["Set this balance?", "Bank · AED 0 → AED 5", 'Not matched: "Savings", "Sam savings". Name it as the app does.']);
+});
+
 // The revamp review: a 👍 on the check-in is "seen", and "no" to "what did
 // each close at?" means nothing changed. Neither may settle it, and "no"
 // cancelled All unchanged and wiped the list.
