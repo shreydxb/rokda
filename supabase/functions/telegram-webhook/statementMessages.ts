@@ -5,8 +5,9 @@
 // a summary and then one confirmation per difference, each the ordinary trade
 // confirmation (proposeTrade) recorded with source "statement". The broker's
 // cash, when shown, is offered last as the fund's balance on the statement's
-// day. What has moved since that day (a holding traded, a fund that took
-// money) is listed, never compared (SHR-419). Nothing is saved here: every
+// day, when the statement leaves no trade to record. What has moved since
+// that day (a holding traded, a fund that took money) is listed, never
+// compared (SHR-419). Nothing is saved here: every
 // change waits for the sender's yes.
 import { day } from "../_shared/applib/botFormat.js";
 import { householdToday } from "../_shared/applib/day.js";
@@ -179,10 +180,15 @@ export async function handleStatementMessage(chatId: number, member: Member, mes
   compared.notOnStatement = fundId ? compared.notOnStatement.filter((h) => h.funds_account_id === fundId) : [];
   const fund = fundId ? funds.find((f) => f.id === fundId) ?? null : null;
   const cash = read.cash && fund && read.cash.currency === fund.currency ? read.cash : null;
-  let cashMoved = false;
-  if (cash && fund) {
+  // The cash is the balance with every trade the statement explains already
+  // in it. Offered beside those trades, whichever was confirmed first would
+  // throw the other out (the trade moving the fund, or the cash landing
+  // before it), so it waits for them and is set in the app.
+  let cashHeld: "trades" | "moved" | null = null;
+  if (cash && fund && compared.differences.length > 0) cashHeld = "trades";
+  else if (cash && fund) {
     try {
-      cashMoved = await fundMovedSince(fund, tradeDate, since, member.household_id);
+      if (await fundMovedSince(fund, tradeDate, since, member.household_id)) cashHeld = "moved";
     } catch (err) {
       if (!(err instanceof ReadFailed)) throw err;
       await reply(chatId, TRADE_READ_FAILED);
@@ -192,7 +198,7 @@ export async function handleStatementMessage(chatId: number, member: Member, mes
 
   await reply(
     chatId,
-    statementSummary(compared, { asOf: day(tradeDate, today), shown: STATEMENT_PROPOSALS, cash, cashMoved, partial: kind.kind === "screenshot" }),
+    statementSummary(compared, { asOf: day(tradeDate, today), shown: STATEMENT_PROPOSALS, cash, cashHeld, partial: kind.kind === "screenshot" }),
   );
 
   const ref = typeof updateId === "number" ? String(updateId) : null;
@@ -203,21 +209,21 @@ export async function handleStatementMessage(chatId: number, member: Member, mes
       proposalRef: ref ? `${ref}:s${i}` : undefined,
     });
   }
-  if (cash && fund && !cashMoved) {
+  if (cash && fund && !cashHeld) {
     const old = fund.balance === null ? null : Number(fund.balance);
     await sendProposal(
       chatId,
       member.household_id,
       member.id,
       "account_balances",
-      // as_of: confirmed as the balance at the end of the statement's day (or
-      // now, if that is still ahead), as apply_bot_proposal stamps it.
+      // as_of: confirmed as the balance at the last second of the
+      // statement's day (or now, if that is still ahead), as
+      // apply_bot_proposal stamps it.
       { items: [{ account_id: fund.id, name: fund.name, type: fund.type, currency: fund.currency, old_balance: old, new_balance: cash.amount, as_of: tradeDate }] },
       [
         "Set this balance from the statement?",
         `${fund.name} · ${old === null ? "no balance" : `${fund.currency} ${old.toLocaleString("en-US")}`} → ${fund.currency} ${cash.amount.toLocaleString("en-US")}`,
-        shown.length > 0 ? "Confirm the trades above first: each moves this account." : "",
-      ].filter(Boolean).join("\n"),
+      ].join("\n"),
       ref ? `${ref}:cash` : null,
     );
   }

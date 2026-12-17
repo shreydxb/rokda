@@ -257,6 +257,12 @@ const UNEXPLAINED_WORDS: Record<Unexplained["reason"], string> = {
   traded_since: "traded on or after the statement's day",
 };
 
+const CASH_WORDS = {
+  offered: "below to confirm.",
+  trades: "not offered while trades are left to record. Record them, then confirm the balance in the app.",
+  moved: "not offered: the fund has moved since the statement's day. Confirm its balance in the app.",
+};
+
 function differenceLine(d: Difference): string {
   const name = d.kind === "new" ? labelOf(d.line) : d.holding.name;
   if (d.kind === "split") return `${name}: split ${d.ratio} for 1`;
@@ -274,18 +280,21 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  * The bot's reply before the proposals: what matched, what differs (each to
  * be confirmed or skipped below), what it could not explain, and what is in
  * the app but not on the statement. `shown` is how many differences get a
- * proposal; any more are listed to fix in the app. `cashMoved`: the fund has
- * moved since the statement's day, so its cash is shown and not offered.
+ * proposal; any more are listed to fix in the app. `cashHeld` says why the
+ * cash is shown and not offered: the statement leaves trades to record, or
+ * the fund has moved since the statement's day.
  */
 export function statementSummary(
   c: StatementComparison,
-  opts: { asOf: string; shown: number; cash?: { amount: number; currency: string } | null; cashMoved?: boolean; partial?: boolean },
+  opts: {
+    asOf: string;
+    shown: number;
+    cash?: { amount: number; currency: string } | null;
+    cashHeld?: "trades" | "moved" | null;
+    partial?: boolean;
+  },
 ): string {
-  const cashLine = opts.cash
-    ? `Cash on the statement: ${money(opts.cash.amount, opts.cash.currency)}, ${
-      opts.cashMoved ? "not offered: the fund has moved since the statement's day. Confirm its balance in the app." : "below to confirm."
-    }`
-    : null;
+  const cashLine = opts.cash ? `Cash on the statement: ${money(opts.cash.amount, opts.cash.currency)}, ${CASH_WORDS[opts.cashHeld ?? "offered"]}` : null;
   const checked = c.matches + c.differences.length + c.unexplained.length;
   const lines = [`Checked ${plural(checked, "holding", "holdings")} against the statement of ${opts.asOf}.`];
   if (c.differences.length === 0 && c.unexplained.length === 0 && c.notOnStatement.length === 0) {

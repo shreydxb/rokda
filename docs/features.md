@@ -749,9 +749,9 @@ went: Overview's Plan strip and To do say what it said.
   explain (unreadable, another currency, one stock in two currencies, an
   average that doesn't add up) are listed for the app, as is a holding traded
   on or after the statement's day. The broker's cash on a screenshot is
-  offered last as the fund's balance on the statement's day, unless the fund
-  has moved since (a trade, a dividend, a confirmed balance); then it is only
-  shown. Trades are dated the statement's day, or today when it shows none,
+  offered last as the fund's balance on the statement's day, unless the
+  statement leaves trades to record or the fund has moved since (a trade, a
+  dividend, a confirmed balance); then it is only shown. Trades are dated the statement's day, or today when it shows none,
   and recorded with source "statement".
 - Records transfers between the household's own accounts ("paid the card
   3000 from the current account"): `Transfer AED 3,000 · Current account →

@@ -5,6 +5,7 @@
 // recorded as from a statement; nothing is saved without a yes.
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { ABC, backend, capturedIntake, documentUpdate, dubaiDaysAgo, freshTest, handler, HOUSEHOLD, photoUpdate, tradeFixtures, USD_FUND } from "./testing/harness.ts";
+import { TRADE_READ_FAILED } from "./tradeMessages.ts";
 
 const csv = (text: string) => new Uint8Array(new TextEncoder().encode(text));
 const sent = () => backend.telegramSent.map((m) => String((m.body as { text?: string }).text ?? ""));
@@ -122,3 +123,24 @@ freshTest("an older statement with nothing since offers its cash as of the state
   const item = ((cash.payload as Record<string, unknown>).items as Array<Record<string, unknown>>)[0];
   assertEquals([item.account_id, item.new_balance, item.as_of], [USD_FUND, 1500, STATEMENT_DAY]);
 });
+
+freshTest("a statement that leaves a buy to record shows its cash and waits for the trade", async () => {
+  // 15 in the app, 20 on the statement: a buy to confirm, and cash that
+  // already holds its cost.
+  olderStatement();
+  await handler(photoUpdate(7710, "holdings"));
+  assert(sent()[0].includes("· ABC: 5 more units on the statement"), sent()[0]);
+  assert(sent()[0].includes("not offered while trades are left to record"), sent()[0]);
+  assertEquals(backend.tables.bot_proposals.map((r) => r.kind), ["trade"]);
+});
+
+for (const table of ["holding_trades", "holding_dividends"]) {
+  freshTest(`a failed read of ${table} says so and offers nothing`, async () => {
+    olderStatement();
+    backend.tables.holdings[0].quantity = 20;
+    backend.faults.failReads = [table];
+    await handler(photoUpdate(7711, "holdings"));
+    assertEquals(sent(), [TRADE_READ_FAILED]);
+    assertEquals(backend.tables.bot_proposals, []);
+  });
+}

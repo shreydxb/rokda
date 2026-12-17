@@ -8,14 +8,19 @@
 -- the fund, and one recorded later and dated before now would never move it.
 --
 -- * A balance item may carry as_of, the statement's day. Its balance is then
---   confirmed as at the end of that day in Dubai, or now if that is still
---   ahead (a statement of today). Without as_of, as before: now.
--- * A balance confirmed after that moment is newer than the statement, and
---   the item is skipped as changed, with the balance it holds.
+--   confirmed as at the last second of that day in Dubai, or now if that is
+--   still ahead (a statement of today). Without as_of, as before: now. The
+--   last second, not midnight, so every reader of balance_as_of sees the
+--   statement's day, and a trade dated that day with no time, recorded later,
+--   still moves the fund: the statement's own day counts as after it, as for
+--   the holdings.
+-- * A statement item is skipped as changed, with the balance it holds, when
+--   the balance was confirmed after that moment: the statement is older.
 --
--- The bot offers such cash only when the fund has not moved on or after the
--- statement's day; a movement between the offer and the yes changes the
--- balance, and the item is skipped by the old_balance check as before.
+-- The bot offers such cash only when the statement leaves no trade to
+-- record and the fund has not moved on or after the statement's day; a
+-- movement between the offer and the yes changes the balance, and the item is
+-- skipped by the old_balance check as before.
 -- apply_bot_proposal is as in 20261217132543_ppf_fixes but for the balance
 -- step.
 
@@ -143,9 +148,9 @@ begin
   if v_proposal.kind = 'account_balances' then
     for v_item in select value from jsonb_array_elements(coalesce(v_proposal.payload -> 'items', '[]'::jsonb)) loop
       v_new := (v_item ->> 'new_balance')::numeric;
-      -- A statement's cash is the balance at the end of its day, never later
-      -- than now (SHR-419).
-      v_as_of := least(v_now, coalesce(((v_item ->> 'as_of')::date + 1)::timestamp at time zone 'Asia/Dubai', v_now));
+      -- A statement's cash is the balance at the last second of its day,
+      -- never later than now (SHR-419).
+      v_as_of := least(v_now, coalesce(((v_item ->> 'as_of')::date + 1)::timestamp at time zone 'Asia/Dubai' - interval '1 second', v_now));
       select * into v_account
       from public.accounts a
       where a.id = (v_item ->> 'account_id')::uuid
@@ -160,7 +165,8 @@ begin
         continue;
       end if;
       -- A balance confirmed after the statement's day is newer than it.
-      if v_account.balance is distinct from (v_item ->> 'old_balance')::numeric or v_account.balance_as_of > v_as_of then
+      if v_account.balance is distinct from (v_item ->> 'old_balance')::numeric
+         or (v_item ? 'as_of' and v_account.balance_as_of > v_as_of) then
         v_skipped := v_skipped || jsonb_build_object(
           'account_id', v_account.id, 'name', v_account.name, 'type', v_account.type, 'currency', v_account.currency,
           'reason', 'changed', 'balance', v_account.balance);

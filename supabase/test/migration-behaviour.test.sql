@@ -6875,12 +6875,15 @@ begin
 end $$;
 
 -- SHR-419: a broker statement's cash is confirmed as the fund's balance at
--- the end of the statement's day (or now, for today's), and not over a
--- balance confirmed after it.
+-- the last second of the statement's day (or now, for today's), and not over
+-- a balance confirmed after it. A check-in item, with no day, is not held to
+-- that.
 insert into accounts (id, household_id, name, type, currency, balance, balance_as_of, is_shared) values
   ('b4190000-0000-0000-0000-0000000000f1', '11111111-1111-1111-1111-111111111111', 'Statement fund A', 'broker_funds', 'USD', 1000, now() - interval '30 days', false),
   ('b4190000-0000-0000-0000-0000000000f2', '11111111-1111-1111-1111-111111111111', 'Statement fund B', 'broker_funds', 'USD', 1000, now() - interval '30 days', false),
-  ('b4190000-0000-0000-0000-0000000000f3', '11111111-1111-1111-1111-111111111111', 'Statement fund C', 'broker_funds', 'USD', 1000, now() - interval '5 days', false);
+  ('b4190000-0000-0000-0000-0000000000f3', '11111111-1111-1111-1111-111111111111', 'Statement fund C', 'broker_funds', 'USD', 1000, now() - interval '5 days', false),
+  -- Stamped a few hours ahead, as the app's editor can stamp today's balance.
+  ('b4190000-0000-0000-0000-0000000000f4', '11111111-1111-1111-1111-111111111111', 'Check-in fund D', 'broker_funds', 'USD', 1000, now() + interval '3 hours', false);
 do $$
 declare
   hh constant uuid := '11111111-1111-1111-1111-111111111111';
@@ -6894,15 +6897,17 @@ begin
     jsonb_build_object('account_id', 'b4190000-0000-0000-0000-0000000000f1', 'name', 'Statement fund A', 'old_balance', 1000, 'new_balance', 1500, 'as_of', statement_day),
     jsonb_build_object('account_id', 'b4190000-0000-0000-0000-0000000000f2', 'name', 'Statement fund B', 'old_balance', 1000, 'new_balance', 1200, 'as_of', household_today()),
     -- Confirmed five days ago, after the statement's day: newer than it.
-    jsonb_build_object('account_id', 'b4190000-0000-0000-0000-0000000000f3', 'name', 'Statement fund C', 'old_balance', 1000, 'new_balance', 900, 'as_of', statement_day)
+    jsonb_build_object('account_id', 'b4190000-0000-0000-0000-0000000000f3', 'name', 'Statement fund C', 'old_balance', 1000, 'new_balance', 900, 'as_of', statement_day),
+    jsonb_build_object('account_id', 'b4190000-0000-0000-0000-0000000000f4', 'name', 'Check-in fund D', 'old_balance', 1000, 'new_balance', 1000)
   )), 1001) returning id into v_id;
   r := apply_bot_proposal(v_id, me);
-  if (jsonb_array_length(r -> 'applied') <> 2 or jsonb_array_length(r -> 'skipped') <> 1
+  if (jsonb_array_length(r -> 'applied') <> 3 or jsonb_array_length(r -> 'skipped') <> 1
       or r -> 'skipped' -> 0 ->> 'reason' <> 'changed' or (r -> 'skipped' -> 0 ->> 'balance')::numeric <> 1000) is not false then
     raise exception 'statement cash FAILED: applying gave %', r;
   end if;
   select balance, balance_as_of into a from accounts where id = 'b4190000-0000-0000-0000-0000000000f1';
-  if (a.balance <> 1500 or a.balance_as_of <> ((statement_day + 1)::timestamp at time zone 'Asia/Dubai')) is not false then
+  if (a.balance <> 1500 or a.balance_as_of <> ((statement_day + 1)::timestamp at time zone 'Asia/Dubai' - interval '1 second')
+      or (a.balance_as_of at time zone 'Asia/Dubai')::date <> statement_day) is not false then
     raise exception 'statement cash FAILED: an older statement''s cash was stamped % (balance %)', a.balance_as_of, a.balance;
   end if;
   select balance, balance_as_of into a from accounts where id = 'b4190000-0000-0000-0000-0000000000f2';
@@ -6912,6 +6917,10 @@ begin
   select balance into a from accounts where id = 'b4190000-0000-0000-0000-0000000000f3';
   if (a.balance <> 1000) is not false then
     raise exception 'statement cash FAILED: an older statement overwrote a newer confirmed balance (%)', a.balance;
+  end if;
+  select balance_as_of into a from accounts where id = 'b4190000-0000-0000-0000-0000000000f4';
+  if (a.balance_as_of <> now()) is not false then
+    raise exception 'statement cash FAILED: a check-in item was held to a statement''s day (%)', r;
   end if;
   raise notice 'statement cash ok: dated the statement''s day, never over a newer balance';
 end $$;

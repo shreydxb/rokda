@@ -5426,12 +5426,22 @@ which row came first (SHR-419; review pass 2, findings 3 and 9 in SHR-411).
   offered when, on or after the statement's day, a trade went through the
   fund, a dividend was paid into it, or its balance was confirmed. Setting
   the balance then would lose that money.
-- **Cash keeps its statement's day.** Confirmed, it is the balance at the end
-  of the statement's day in Dubai, or now for a statement of today, so the
-  trades and dividends after it move the fund as usual ("Never counted
-  twice", in "A broker's cash is an account"). `apply_bot_proposal` takes the
-  day from the proposal (`as_of`) and skips it, as changed, if the balance
-  was confirmed after that moment.
+- **Cash waits for the statement's trades.** The cash already holds every
+  trade the statement explains (a buy to confirm, a sale to send). Offered
+  beside them, whichever was confirmed first would throw the other out: the
+  trade would move the fund under the cash, or the cash would fail its check
+  for having moved. So while a statement leaves trades to record, its cash is
+  shown and the balance is set in the app once they are in.
+- **Cash keeps its statement's day.** Confirmed, it is the balance at the
+  last second of the statement's day in Dubai, or now for a statement of
+  today. Every reader of the date (the month-end check-in, the dividend
+  question, the app) then sees the statement's day, and the trades and
+  dividends after it move the fund as usual ("Never counted twice", in "A
+  broker's cash is an account"). A trade dated the statement's day with no
+  time, recorded later, moves the fund too: the statement's own day counts as
+  after it, for the cash as for the holdings. `apply_bot_proposal` takes the
+  day from the proposal (`as_of`) and skips a statement's cash, as changed,
+  if the balance was confirmed after that moment.
 - **One stock, one currency.** Rows for a stock are added up only when their
   currencies agree; a row without one does not agree with a row that has
   one. Otherwise the stock is listed ("listed in more than one currency"),

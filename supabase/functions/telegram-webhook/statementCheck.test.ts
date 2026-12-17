@@ -190,10 +190,13 @@ Deno.test("rows in the same currency, however written, still combine", () => {
   assertEquals(c.matches, 1);
 });
 
-Deno.test("cash from a statement the fund has moved since is shown, not offered", () => {
+Deno.test("cash held back is shown with the reason, not offered", () => {
   const c = compareStatement([line({})], [holding({})], ME);
-  const text = statementSummary(c, { asOf: "13 Dec", shown: 10, cash: { amount: 5000, currency: "INR" }, cashMoved: true });
-  assert(text.includes("Cash on the statement: "), text);
-  assert(text.includes("not offered: the fund has moved since the statement's day. Confirm its balance in the app."), text);
-  assert(!text.includes("below to confirm"), text);
+  const cash = { amount: 5000, currency: "INR" };
+  const moved = statementSummary(c, { asOf: "13 Dec", shown: 10, cash, cashHeld: "moved" });
+  assert(moved.includes("Cash on the statement: "), moved);
+  assert(moved.includes("not offered: the fund has moved since the statement's day. Confirm its balance in the app."), moved);
+  assert(!moved.includes("below to confirm"), moved);
+  const trades = statementSummary(compareStatement([line({ units: 4 })], [holding({})], ME), { asOf: "13 Dec", shown: 10, cash, cashHeld: "trades" });
+  assert(trades.includes("not offered while trades are left to record. Record them, then confirm the balance in the app."), trades);
 });
