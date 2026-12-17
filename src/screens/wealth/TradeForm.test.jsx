@@ -228,9 +228,6 @@ describe('TradeForm: recording a trade', () => {
     expect(calls.filter((c) => c.name === 'record_trade')).toHaveLength(1);
   });
 
-  // The first save can land only after the second check, whose figures may
-  // differ: the trade kept is the first one, so the form says so rather than
-  // closing as if what is on screen were saved.
   // Leaving a form whose save got no answer reloads the trades, so a trade
   // that was saved shows, and is not recorded again from a fresh form.
   it('reloads the trades when Back leaves a save that got no answer', async () => {
@@ -247,6 +244,9 @@ describe('TradeForm: recording a trade', () => {
     expect(onCancel).not.toHaveBeenCalled();
   });
 
+  // The first save can land only after the second check, whose figures may
+  // differ: the trade kept is the first one, so the form says so rather than
+  // closing as if what is on screen were saved.
   it('says so when a save sent again finds the trade already saved, and Back reloads', async () => {
     answers.preview_trade = SALE_EFFECT;
     answers.record_trade = (args, n) => (n === 1 ? new Error('Failed to fetch') : { ok: false, error: 'already_recorded', trade_id: args.p_new_trade_id });
@@ -262,6 +262,9 @@ describe('TradeForm: recording a trade', () => {
     expect(screen.getByText('This trade was saved already: the answer to the first save was lost on the way back. Go back to trades to see it.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save trade' }).disabled).toBe(true);
     expect(screen.getByRole('button', { name: 'Check' }).disabled).toBe(true);
+    // An edit leaves the reason Check and Save are off on screen.
+    type('Units traded', '7');
+    expect(screen.getByText('This trade was saved already: the answer to the first save was lost on the way back. Go back to trades to see it.')).toBeTruthy();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Back to trades' }));
     });
