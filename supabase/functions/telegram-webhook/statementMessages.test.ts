@@ -163,14 +163,6 @@ freshTest("a different average alone leaves the cash offered", async () => {
   assertEquals(backend.tables.bot_proposals.map((r) => r.kind), ["account_balances"]);
 });
 
-freshTest("a split recorded since moves no money: the fund's cash is still offered", async () => {
-  olderStatement();
-  backend.tables.holdings[0].quantity = 20;
-  backend.tables.holding_trades = [{ ...fundSold(), id: "t-split", holding_id: "h-other", kind: "split" }];
-  await handler(photoUpdate(7715, "holdings"));
-  assertEquals(backend.tables.bot_proposals.map((r) => r.kind), ["account_balances"]);
-});
-
 for (const table of ["holding_trades", "holding_dividends"]) {
   freshTest(`a failed read of ${table} says so and offers nothing`, async () => {
     olderStatement();

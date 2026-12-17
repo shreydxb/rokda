@@ -5,9 +5,9 @@
 // a summary and then one confirmation per difference, each the ordinary trade
 // confirmation (proposeTrade) recorded with source "statement". The broker's
 // cash, when shown, is offered last as the fund's balance on the statement's
-// day, when the statement leaves no trade to record. What has moved since
-// that day (a holding traded, a fund that took money) is listed, never
-// compared (SHR-419). Nothing is saved here: every
+// day, when it leaves nothing to record or fix and the fund has not moved
+// since. What has moved since that day (a holding traded, a fund that took
+// money) is listed, never compared (SHR-419). Nothing is saved here: every
 // change waits for the sender's yes.
 import { day } from "../_shared/applib/botFormat.js";
 import { householdToday } from "../_shared/applib/day.js";
@@ -103,7 +103,8 @@ async function fundMovedSince(
 ): Promise<boolean> {
   // The household's days are Dubai's, four hours ahead of UTC all year.
   if (fund.balance_as_of && new Date(fund.balance_as_of) >= new Date(`${statementDay}T00:00:00+04:00`)) return true;
-  // An opening entry or a split moves no money.
+  // Only a buy or a sale moves money, and only they carry a fund
+  // (holding_trades_fund_by_kind).
   if (since.some((t) => (t.kind === "buy" || t.kind === "sell") && t.funds_account_id === fund.id)) return true;
   const paidIn = await allRowsOf("holding_dividends", () =>
     supabase.from("holding_dividends").select("id").eq("household_id", householdId).eq("paid_into_account_id", fund.id).gte("credited_on", statementDay)

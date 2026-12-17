@@ -5445,9 +5445,10 @@ which row came first (SHR-419; review pass 2, findings 3 and 9 in SHR-411).
   broker's cash is an account"). A trade dated the statement's day with no
   time, recorded later, moves the fund too: the statement's own day counts as
   after it, for the cash as for the holdings. One given a time on that day
-  counts as in the cash, since its moment is before the stamp. `apply_bot_proposal` takes the
-  day from the proposal (`as_of`) and skips a statement's cash, as changed,
-  if the balance was confirmed after that moment.
+  counts as in the cash, since its moment is before the stamp.
+  `apply_bot_proposal` takes the day from the proposal (`as_of`) and skips a
+  statement's cash, as changed, if the balance was confirmed after that
+  moment.
 - **One stock, one currency.** Rows for a stock are added up only when their
   currencies agree; a row without one does not agree with a row that has
   one. Otherwise the stock is listed ("listed in more than one currency"),
