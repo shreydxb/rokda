@@ -141,7 +141,7 @@ describe('reading the ledger over a direct connection', () => {
   it('asks psql for control-character delimiters and stops on error', () => {
     let seen = null;
     fetchLedgerViaPsql({
-      dbUrl: 'postgresql://example',
+      dbUrl: 'postgresql://postgres:pw@example/postgres',
       exec: (bin, args) => {
         seen = { bin, args };
         return `1${FS}a${FS}select 1;${RS}`;
@@ -151,11 +151,11 @@ describe('reading the ledger over a direct connection', () => {
     expect(seen.args).toContain('-At');
     expect(seen.args).toContain('ON_ERROR_STOP=1');
     expect(seen.args).toContain(LEDGER_QUERY);
-    expect(seen.args[0]).toBe('postgresql://example');
+    expect(seen.args[0]).toBe('postgresql://postgres@example/postgres');
   });
 
   it('refuses an empty ledger, same as the API transport', () => {
-    expect(() => fetchLedgerViaPsql({ dbUrl: 'postgresql://example', exec: () => '' })).toThrow(/empty/i);
+    expect(() => fetchLedgerViaPsql({ dbUrl: 'postgresql://postgres:pw@example/postgres', exec: () => '' })).toThrow(/empty/i);
   });
 });
 
@@ -213,11 +213,15 @@ describe('the database password stays out of argv and out of errors', () => {
     expect(seenEnv.PGPASSWORD).toBe(SECRET);
   });
 
-  it('keeps the password out of a failure, message and stack alike', () => {
-    // The real execFileSync failure repeats argv, stdout and stderr. This
-    // stands in for one that quotes the connection string back.
+  // SHR-445: execFileSync's message repeats argv, so a connection string
+  // split wrongly reached the public log through it. The failure is told
+  // from psql's own output and exit status, with the password redacted.
+  it('reports a failure from what psql printed, never from argv', () => {
     const boom = () => {
-      throw new Error(`Command failed: psql ${URL_WITH_SECRET} -c '...'`);
+      throw Object.assign(new Error(`Command failed: psql postgresql://postgres@db.aaaaaaaaaaaaaaaa.supabase.co:5432/postgres -At ${SECRET}`), {
+        status: 2,
+        stderr: `psql: error: password authentication failed (${SECRET})\n`,
+      });
     };
     let thrown;
     try {
@@ -225,10 +229,33 @@ describe('the database password stays out of argv and out of errors', () => {
     } catch (err) {
       thrown = err;
     }
-    expect(thrown).toBeDefined();
-    expect(thrown.message).not.toContain(SECRET);
-    expect(thrown.message).toContain('***');
-    expect(String(thrown.stack)).not.toContain(SECRET);
+    expect(thrown?.message).toContain('password authentication failed (***)');
+    expect(thrown.message).toContain('exit 2');
+    for (const text of [thrown.message, String(thrown.stack)]) {
+      expect(text).not.toContain(SECRET);
+      expect(text).not.toContain('Command failed');
+      expect(text).not.toContain('postgresql://');
+    }
+  });
+
+  it('names a psql that could not start by its error code alone', () => {
+    const boom = () => {
+      throw Object.assign(new Error(`spawnSync psql ENOENT ${URL_WITH_SECRET}`), { code: 'ENOENT' });
+    };
+    expect(() => fetchLedgerViaPsql({ dbUrl: URL_WITH_SECRET, env: {}, exec: boom })).toThrow(/ENOENT/);
+    try {
+      fetchLedgerViaPsql({ dbUrl: URL_WITH_SECRET, env: {}, exec: boom });
+    } catch (err) {
+      expect(err.message).not.toContain('postgresql://');
+    }
+  });
+
+  // By default execFileSync lets the child's stderr through to the log
+  // unredacted; it is captured, and only the redacted copy is printed.
+  it("captures psql's stderr rather than letting it through to the log", () => {
+    let seenOpts = null;
+    fetchLedgerViaPsql({ dbUrl: URL_WITH_SECRET, env: {}, exec: (_c, _a, opts) => { seenOpts = opts; return `1\u001fa\u001fselect 1;\u001e`; } });
+    expect(seenOpts.stdio).toEqual(['ignore', 'pipe', 'pipe']);
   });
 });
 
@@ -267,7 +294,7 @@ describe('a connection string it cannot take the password out of is refused', ()
   });
 
   it('decodes an encoded password, and takes one given as a query parameter out of the URL', () => {
-    expect(splitDbUrl('postgresql://postgres:p%40ss@db.example:5432/postgres')).toEqual({ safeUrl: 'postgresql://postgres@db.example:5432/postgres', password: 'p@ss' });
+    expect(splitDbUrl('postgresql://postgres:p%40ss%2Fw%3Ard@db.example:5432/postgres')).toEqual({ safeUrl: 'postgresql://postgres@db.example:5432/postgres', password: 'p@ss/w:rd' });
     const query = splitDbUrl('postgresql://postgres@db.example:5432/postgres?sslmode=require&password=synthetic-secret');
     expect(query.password).toBe('synthetic-secret');
     expect(query.safeUrl).not.toContain('synthetic-secret');
@@ -298,5 +325,48 @@ describe('a connection string it cannot take the password out of is refused', ()
     const split = splitDbUrl('postgresql://postgres@db.example:5432/postgres?options=-c%20statement_timeout%3D5s&password=synth+pass%21&sslmode=require');
     expect(split.password).toBe('synth+pass!');
     expect(split.safeUrl).toBe('postgresql://postgres@db.example:5432/postgres?options=-c%20statement_timeout%3D5s&sslmode=require');
+  });
+});
+
+// SHR-445: on 17 Dec a saved connection string with an unencoded @ and then
+// a / in its password parsed as a short password, a host made of the
+// password's middle and a path holding its tail. Only the short part was
+// taken out, so the rest went to psql and was printed in its error. A
+// string is now split only when it has one @, a user, a password and a host,
+// and rebuilds to exactly itself, so nothing in it needed encoding.
+describe("a connection string that doesn't split cleanly is refused", () => {
+  const HOST = 'db.aaaaaaaaaaaaaaaa.supabase.co:5432/postgres';
+  const cases = {
+    'an @ then a / in the password (17 Dec)': `postgresql://postgres:Synth@Tail/Part@${HOST}`,
+    'an unencoded @ in the password': `postgresql://postgres:Synth@Tail@${HOST}`,
+    'a doubled @': `postgresql://postgres:SynthTail@@${HOST}`,
+    'an unencoded : in the password': `postgresql://postgres:Synth:Tail@${HOST}`,
+    'a space in the password': `postgresql://postgres:Synth Tail@${HOST}`,
+    'a missing password': `postgresql://postgres@${HOST}`,
+    'an empty password': `postgresql://postgres:@${HOST}`,
+    'a missing user': `postgresql://:SynthTail@${HOST}`,
+    'a missing host': 'postgresql://postgres:SynthTail@/postgres',
+    'a line break after it': `postgresql://postgres:SynthTail@${HOST}\n`,
+    'a URL that is not a URL': 'SynthTail is not a url',
+  };
+
+  for (const [label, bad] of Object.entries(cases)) {
+    it(`refuses ${label}, quoting none of it, before psql runs`, () => {
+      let thrown;
+      try {
+        splitDbUrl(bad);
+      } catch (err) {
+        thrown = err;
+      }
+      expect(thrown?.message, bad).toMatch(/SUPABASE_DB_URL/);
+      for (const piece of ['Synth', 'Tail', 'Part', 'aaaaaaaaaaaaaaaa']) expect(thrown.message).not.toContain(piece);
+      let called = false;
+      expect(() => fetchLedgerViaPsql({ dbUrl: bad, env: {}, exec: () => { called = true; return ''; } })).toThrow(/SUPABASE_DB_URL/);
+      expect(called).toBe(false);
+    });
+  }
+
+  it('says what form the password must take', () => {
+    expect(() => splitDbUrl(cases['an unencoded @ in the password'])).toThrow(/%40/);
   });
 });

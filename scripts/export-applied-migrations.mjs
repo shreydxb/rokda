@@ -189,7 +189,16 @@ export function assertSameProject({ dbUrl, projectRef }) {
 // argv and in psql's own parse error, which CI prints and nothing redacted.
 // The refusal names no part of it. A password given as a query parameter is
 // taken out too (round 2 of the outside review).
-const MALFORMED = 'SUPABASE_DB_URL is not a postgres:// connection URL this can read; check its form (a % in the password must be written %25).';
+//
+// Parsing alone is not enough (SHR-445). On 17 Dec a password with an @ and
+// then a / in it parsed as a short password, a host and a path: only the
+// short part was taken out, and the rest reached the public log through
+// psql's error. So a string is split only when it has one @, a user, a
+// password and a host, and rebuilds to exactly itself, which it does only
+// when nothing in it needed encoding.
+const MALFORMED =
+  'SUPABASE_DB_URL is not a connection URL this can read safely. It must be postgresql://user:password@host:port/database, ' +
+  'with nothing around it, and a password of letters and digits or percent-encoded (an @ is %40, a / is %2F, a : is %3A, a % is %25).';
 
 export function splitDbUrl(dbUrl) {
   const raw = String(dbUrl ?? '');
@@ -202,11 +211,9 @@ export function splitDbUrl(dbUrl) {
     throw new Error(MALFORMED);
   }
   if (url.protocol !== 'postgres:' && url.protocol !== 'postgresql:') throw new Error(MALFORMED);
-  // A password starting with an unescaped /, ? or # (or digits then one of
-  // those) ends the user and password early: the URL reads as a host and a
-  // path, with no password to take out, and went to psql whole (the fresh
-  // review of PR 4). An @ with no user found, or any #, is that.
-  if (raw.includes('#') || (raw.includes('@') && !url.username)) throw new Error(MALFORMED);
+  // A # ends the user and password early, like a /, which the one-@ and
+  // round-trip checks catch; a # is refused outright, as before.
+  if (raw.includes('#') || raw.split('@').length !== 2 || !url.username || !url.hostname || url.href !== raw) throw new Error(MALFORMED);
   url.password = '';
   // The query is taken apart by hand: URLSearchParams would read a + as a
   // space, where libpq reads a plus, and write the rest of the query back
@@ -225,12 +232,15 @@ export function splitDbUrl(dbUrl) {
     }
     if (!password) password = value;
   }
+  // No password is refused too: psql would otherwise use whatever
+  // PGPASSWORD the shell had, or none.
+  if (!password) throw new Error(MALFORMED);
   url.search = kept.length ? `?${kept.join('&')}` : '';
-  return { safeUrl: url.toString(), password: password || null };
+  return { safeUrl: url.toString(), password };
 }
 
-const redact = (text, secret) =>
-  secret ? String(text ?? '').split(secret).join('***') : String(text ?? '');
+export const redact = (text, ...secrets) =>
+  secrets.filter(Boolean).reduce((out, secret) => out.split(secret).join('***'), String(text ?? ''));
 
 export function fetchLedgerViaPsql({ dbUrl, exec = execFileSync, env = process.env }) {
   const { safeUrl, password } = splitDbUrl(dbUrl);
@@ -242,13 +252,17 @@ export function fetchLedgerViaPsql({ dbUrl, exec = execFileSync, env = process.e
       {
         encoding: 'utf8',
         maxBuffer: 64 * 1024 * 1024,
-        env: password ? { ...env, PGPASSWORD: password } : env,
+        env: { ...env, PGPASSWORD: password },
+        // stderr is captured, not let through to the log unredacted.
+        stdio: ['ignore', 'pipe', 'pipe'],
       },
     );
   } catch (cause) {
-    // Rethrown rather than passed through: the original carries argv, stdout
-    // and stderr, any of which may quote the connection string back.
-    throw new Error(`psql failed while reading the migration ledger: ${redact(cause?.message, password)}`);
+    // Told from psql's own output and exit status, never from the error's
+    // message or stack: those repeat argv, and the connection string with it
+    // (SHR-445).
+    const said = String(cause?.stderr ?? '').trim() || cause?.code || 'no output';
+    throw new Error(`psql failed while reading the migration ledger (exit ${cause?.status ?? 'none'}): ${redact(said, password, safeUrl)}`);
   }
   const rows = parsePsqlLedger(out);
   if (rows.length === 0) {

@@ -372,10 +372,17 @@ was. So `npm run verify:release` does two more things after the functions.
 Both read production over `SUPABASE_DB_URL` through
 `scripts/production-psql.mjs`, which passes the password to psql in
 `PGPASSWORD`, redacts it from anything printed, and refuses a connection to
-another project than `SUPABASE_PROJECT_REF`. A connection string it cannot
-take the password out of (an unescaped `%` in it, a keyword string, anything
-but a `postgres://` URL) is refused with a message that repeats none of it;
-write a `%` in the password as `%25`. The release job installs a local
+another project than `SUPABASE_PROJECT_REF`. **A connection string's
+password must be letters and digits, or percent-encoded** (`@` as `%40`, `/`
+as `%2F`, `:` as `%3A`, `%` as `%25`). A string that doesn't split cleanly
+into a user, a password and a host, and rebuild to exactly itself, is
+refused with a message that repeats none of it: an unencoded `@`, `/`, `:`
+or space in the password, a missing password, a keyword string, anything
+but a `postgres://` URL, or a line break around it. A psql failure is
+reported from psql's own output, never from the command line, which holds
+the URL. Before any other step, the release job also masks the password on
+its own in the log (`scripts/mask-db-password.mjs`), since GitHub hides only
+the whole saved string. The release job installs a local
 Postgres with the pg_cron/pg_net stand-ins for the fresh build
 (`scripts/ci-postgres.sh`, shared with the migrations job), and the script
 fails if it has none rather than skipping the comparison.

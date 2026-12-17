@@ -32,17 +32,32 @@ describe('runProductionPsql', () => {
   });
 
   // The release job sets PGHOST, PGUSER and PGPASSWORD for its local build.
-  // The URL's own host, user and password must win, and a URL with no
-  // password must not send the local one, or wait at a prompt for one.
+  // The URL's own host, user and password must win; a URL with no password
+  // is refused (SHR-445), so the local one can never be sent instead.
   it("never sends the release job's local password to production", () => {
     const local = { PGHOST: 'localhost', PGUSER: 'postgres', PGPASSWORD: 'postgres' };
     const withPassword = fakePsql();
     runProductionPsql({ dbUrl: DB_URL, projectRef: 'abcdefghijklmnopqrst', args: [], spawn: withPassword.spawn, env: local });
     expect(withPassword.calls[0].env.PGPASSWORD).toBe(PASSWORD);
     const without = fakePsql();
-    runProductionPsql({ dbUrl: 'postgresql://postgres.abcdefghijklmnopqrst@aws-0-region.pooler.supabase.com:5432/postgres', projectRef: 'abcdefghijklmnopqrst', args: [], spawn: without.spawn, env: local });
-    expect(without.calls[0].env).not.toHaveProperty('PGPASSWORD');
-    expect(without.calls[0].args).toContain('-w');
+    expect(() => runProductionPsql({ dbUrl: 'postgresql://postgres.abcdefghijklmnopqrst@aws-0-region.pooler.supabase.com:5432/postgres', projectRef: 'abcdefghijklmnopqrst', args: [], spawn: without.spawn, env: local })).toThrow(/SUPABASE_DB_URL/);
+    expect(without.calls).toHaveLength(0);
+  });
+
+  // SHR-445: the 17 Dec connection string, with an unencoded @ and then a /
+  // in its password, is refused before psql runs.
+  it('refuses a connection string it cannot split cleanly, quoting none of it', () => {
+    const { spawn, calls } = fakePsql();
+    const bad = 'postgresql://postgres.abcdefghijklmnopqrst:Synth@Tail/Part@aws-0-region.pooler.supabase.com:5432/postgres';
+    let thrown;
+    try {
+      runProductionPsql({ dbUrl: bad, projectRef: 'abcdefghijklmnopqrst', args: [], spawn, env: {} });
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown?.message).toMatch(/SUPABASE_DB_URL/);
+    for (const piece of ['Synth', 'Tail', 'Part']) expect(thrown.message).not.toContain(piece);
+    expect(calls).toHaveLength(0);
   });
 
   it('redacts the password from anything psql prints, and keeps its exit status', () => {
@@ -66,11 +81,12 @@ describe('runProductionPsql', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('reports psql that could not start as a failure', () => {
-    const spawn = () => ({ status: null, error: new Error(`spawn psql ENOENT ${PASSWORD}`) });
+  it('reports psql that could not start as a failure, by its error code alone', () => {
+    const spawn = (_c, args) => ({ status: null, error: Object.assign(new Error(`spawnSync psql ENOENT ${args.join(' ')} ${PASSWORD}`), { code: 'ENOENT' }) });
     const result = runProductionPsql({ dbUrl: DB_URL, projectRef: 'abcdefghijklmnopqrst', args: [], spawn, env: {} });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('ENOENT');
     expect(result.stderr).not.toContain(PASSWORD);
+    expect(result.stderr).not.toContain('postgresql://');
   });
 });

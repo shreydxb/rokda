@@ -336,6 +336,14 @@ jobs:
           node-version: 22
           cache: npm
 
+      # Before anything can print it: GitHub hides only the whole saved
+      # connection string, not the password inside it (SHR-445). Plain node,
+      # nothing installed, so the secret meets no package code here.
+      - name: Mask the database password in this job's log
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: node scripts/mask-db-password.mjs
+
       - name: Install (locked)
         run: npm ci
 
