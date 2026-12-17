@@ -466,6 +466,26 @@ freshTest("the check-in and a typed balance leave a PPF account alone, deposits 
   assertEquals(backend.tables.bot_proposals.filter((p) => p.kind === "account_balances").length, 1);
 });
 
+freshTest("a reply mixing a real change with worked-out accounts saves the change and says why the rest are not set", async () => {
+  seedCheckinHousehold();
+  backend.tables.accounts.push({ ...PPF }, { ...FD }, acct("a0000000-0000-4000-8000-00000000000a", "ENBD"), acct("a0000000-0000-4000-8000-00000000000b", "ENBD Card", { type: "credit_card" }), acct("a0000000-0000-4000-8000-00000000000c", "ENBD FD", { type: "fd" }));
+  backend.route = {
+    tool: "update_account_balances",
+    args: { balances: [{ account: "Bank", balance: 777 }, { account: "PPF", balance: 1 }, { account: "Term deposit", balance: 2 }, { account: "Mystery", balance: 3 }, { account: "ENBD", balance: 4 }] },
+  };
+  await handler(textUpdate(7242, "Bank 777 · PPF 1 · Term deposit 2 · Mystery 3 · ENBD 4"));
+  // "ENBD" names two of the member's own accounts, so it is not matched,
+  // never taken for the ENBD FD that shares the name.
+  assertEquals(lastReply().split("\n"), [
+    "Set this balance?",
+    "Bank · AED 0 → AED 777",
+    'Not matched: "Mystery", "ENBD". Name it as the app does.',
+    "Not set: PPF, Term deposit are worked out, not entered. A new passbook or deposit goes in the app.",
+  ]);
+  const items = (backend.tables.bot_proposals[0].payload as { items: Array<{ account_id: string }> }).items;
+  assertEquals(items.map((i) => i.account_id), [MY_BANK.id]);
+});
+
 // The revamp review: a 👍 on the check-in is "seen", and "no" to "what did
 // each close at?" means nothing changed. Neither may settle it, and "no"
 // cancelled All unchanged and wiped the list.

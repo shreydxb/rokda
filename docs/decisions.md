@@ -5185,7 +5185,8 @@ and the deposit was a bill recorded as spending, which it is not.
   end of a financial year, on 31 March, and March earns its interest before
   the last year's is added.
 - **The bot never sets a PPF account's balance**, as it never sets an FD's.
-  The check-in leaves it out, a typed balance does not match it, and
+  The check-in leaves it out, a balance typed for one is refused with the
+  reason (it is worked out; a new passbook goes in the app), and
   `apply_bot_proposal` skips it: confirming one would set its passbook day
   to today with the old passbook balance, so the deposits since would fall
   out of it.

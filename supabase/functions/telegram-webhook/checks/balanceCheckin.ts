@@ -252,8 +252,10 @@ export async function proposeAccountBalances(
     if (!name || !Number.isFinite(value)) continue;
     const account = pickCheckinAccount(mine, roster, memberId, name);
     if (!account) {
-      const derived = pickCheckinAccount(workedOut, roster, memberId, name);
-      if (derived) notSet.add(derived.name);
+      // Searched with the member's own, so a name that is ambiguous among
+      // them stays "not matched" rather than landing on an FD that shares it.
+      const any = pickCheckinAccount([...mine, ...workedOut], roster, memberId, name);
+      if (any && workedOut.includes(any)) notSet.add(any.name);
       else missed.push(name);
       continue;
     }
