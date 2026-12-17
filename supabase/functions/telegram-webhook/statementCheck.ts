@@ -31,7 +31,7 @@ export type Difference =
 // member to fix in the app, never guessed.
 export type Unexplained = {
   label: string;
-  reason: "unreadable" | "currency" | "no_currency" | "average" | "average_only" | "two_holdings";
+  reason: "unreadable" | "currency" | "currencies" | "no_currency" | "average" | "average_only" | "two_holdings" | "traded_since";
 };
 
 export type StatementComparison = {
@@ -66,14 +66,21 @@ function keyOf(line: StatementLine): string {
 }
 
 // A statement can list one stock twice (two exchanges, two lots). They are
-// one holding: units added, the average weighted by units.
-function combine(lines: StatementLine[]): StatementLine[] {
-  const byKey = new Map<string, StatementLine>();
+// one holding: units added, the average weighted by units. Rows in different
+// currencies (or one without) are not added up: the stock is marked mixed,
+// whichever row came first (SHR-419).
+function combine(lines: StatementLine[]): Array<StatementLine & { mixed?: true }> {
+  const byKey = new Map<string, StatementLine & { mixed?: true }>();
   for (const line of lines) {
     const key = keyOf(line);
     const seen = byKey.get(key);
     if (!seen) {
       byKey.set(key, { ...line });
+      continue;
+    }
+    if (seen.mixed) continue;
+    if ((seen.currency ?? "").toUpperCase() !== (line.currency ?? "").toUpperCase()) {
+      byKey.set(key, { ...seen, mixed: true });
       continue;
     }
     if (!positive(seen.units) || !positive(line.units) || !positive(seen.avgPrice) || !positive(line.avgPrice)) {
@@ -110,15 +117,27 @@ function splitRatio(before: number, after: number): number | null {
  * Compare a statement's lines with one member's holdings at the broker.
  * `holdings` should already be the member's own at that broker (the caller
  * knows which fund the statement is for); closed holdings may be included, so
- * a stock bought back goes into its old holding.
+ * a stock bought back goes into its old holding. `tradedSince` holds the
+ * holdings with a trade dated on or after the statement's day: today's units
+ * are not what the statement saw, so those are listed, never compared.
  */
-export function compareStatement(lines: StatementLine[], holdings: StatementHolding[], ownerMemberId: string): StatementComparison {
+export function compareStatement(
+  lines: StatementLine[],
+  holdings: StatementHolding[],
+  ownerMemberId: string,
+  tradedSince: Set<string> = new Set(),
+): StatementComparison {
   const own = holdings.filter((h) => h.owner_member_id === ownerMemberId);
   const result: StatementComparison = { matches: 0, differences: [], unexplained: [], notOnStatement: [], matched: [] };
   const seen = new Set<string>();
 
   for (const line of combine(lines)) {
     const label = labelOf(line);
+    if (line.mixed) {
+      for (const h of holdingsFor(line, own)) seen.add(h.id);
+      result.unexplained.push({ label, reason: "currencies" });
+      continue;
+    }
     if (!positive(line.units) || !positive(line.avgPrice) || (!line.symbol && !line.name)) {
       result.unexplained.push({ label, reason: "unreadable" });
       continue;
@@ -139,6 +158,10 @@ export function compareStatement(lines: StatementLine[], holdings: StatementHold
       continue;
     }
     seen.add(holding.id);
+    if (tradedSince.has(holding.id)) {
+      result.unexplained.push({ label, reason: "traded_since" });
+      continue;
+    }
     if (line.currency && line.currency.toUpperCase() !== holding.currency.toUpperCase()) {
       result.unexplained.push({ label, reason: "currency" });
       continue;
@@ -179,7 +202,8 @@ export function compareStatement(lines: StatementLine[], holdings: StatementHold
     result.differences.push({ kind: "sell", holding, line, units: roundUnits(held - units) });
   }
 
-  result.notOnStatement = own.filter((h) => !seen.has(h.id) && (Number(h.quantity) || 0) > 0);
+  // One traded since may have been bought after the statement's day.
+  result.notOnStatement = own.filter((h) => !seen.has(h.id) && !tradedSince.has(h.id) && (Number(h.quantity) || 0) > 0);
   result.matched = own.filter((h) => seen.has(h.id));
   return result;
 }
@@ -225,10 +249,12 @@ export function draftFor(diff: Difference, ownerMemberId: string, tradeDate: str
 const UNEXPLAINED_WORDS: Record<Unexplained["reason"], string> = {
   unreadable: "couldn't read its units or average",
   currency: "a different currency from the app",
+  currencies: "listed in more than one currency",
   no_currency: "not in the app, and the statement doesn't say its currency",
   average: "the average doesn't add up to a trade",
   average_only: "same units, a different average",
   two_holdings: "matches two of your holdings",
+  traded_since: "traded on or after the statement's day",
 };
 
 function differenceLine(d: Difference): string {
@@ -248,17 +274,23 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  * The bot's reply before the proposals: what matched, what differs (each to
  * be confirmed or skipped below), what it could not explain, and what is in
  * the app but not on the statement. `shown` is how many differences get a
- * proposal; any more are listed to fix in the app.
+ * proposal; any more are listed to fix in the app. `cashMoved`: the fund has
+ * moved since the statement's day, so its cash is shown and not offered.
  */
 export function statementSummary(
   c: StatementComparison,
-  opts: { asOf: string; shown: number; cash?: { amount: number; currency: string } | null; partial?: boolean },
+  opts: { asOf: string; shown: number; cash?: { amount: number; currency: string } | null; cashMoved?: boolean; partial?: boolean },
 ): string {
+  const cashLine = opts.cash
+    ? `Cash on the statement: ${money(opts.cash.amount, opts.cash.currency)}, ${
+      opts.cashMoved ? "not offered: the fund has moved since the statement's day. Confirm its balance in the app." : "below to confirm."
+    }`
+    : null;
   const checked = c.matches + c.differences.length + c.unexplained.length;
   const lines = [`Checked ${plural(checked, "holding", "holdings")} against the statement of ${opts.asOf}.`];
   if (c.differences.length === 0 && c.unexplained.length === 0 && c.notOnStatement.length === 0) {
     lines.push("Everything matches. Nothing to change.");
-    if (opts.cash) lines.push(`Cash on the statement: ${money(opts.cash.amount, opts.cash.currency)}, below to confirm.`);
+    if (cashLine) lines.push(cashLine);
     return lines.join("\n");
   }
   if (c.matches > 0) lines.push(`${c.matches} match.`);
@@ -287,6 +319,6 @@ export function statementSummary(
   } else if (c.notOnStatement.length > 0) {
     lines.push(`In the app but not on the statement (left as they are): ${c.notOnStatement.map((h) => h.name).join(", ")}.`);
   }
-  if (opts.cash) lines.push(`Cash on the statement: ${money(opts.cash.amount, opts.cash.currency)}, below to confirm.`);
+  if (cashLine) lines.push(cashLine);
   return lines.join("\n");
 }

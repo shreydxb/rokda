@@ -151,3 +151,49 @@ Deno.test("screenshots are partial: what they don't show is not listed as missin
   assert(!text.includes("Other Inc"));
   assert(text.includes("Only what the screenshots show was checked"));
 });
+
+Deno.test("a holding traded on or after the statement's day is not compared, nor listed as missing", () => {
+  // Accurate on the statement's day (15), then 5 sold: the app's 10 is right.
+  const c = compareStatement(
+    [line({ units: 15 })],
+    [holding({}), holding({ id: "h-new", name: "Bought Since", price_symbol: "BGHT.NS" })],
+    ME,
+    new Set(["h-abc", "h-new"]),
+  );
+  assertEquals(c.differences, []);
+  assertEquals(c.unexplained, [{ label: "Example Co", reason: "traded_since" }]);
+  assertEquals(c.notOnStatement, []);
+  assertEquals(c.matched.map((h) => h.id), ["h-abc"]);
+  const text = statementSummary(c, { asOf: "13 Dec", shown: 10 });
+  assert(text.includes("· Example Co: traded on or after the statement's day"), text);
+});
+
+Deno.test("a stock listed in two currencies is sent to the app, whichever row comes first", () => {
+  const inr = line({});
+  const usd = line({ units: 5, avgPrice: 2, currency: "USD" });
+  const unknown = line({ units: 5, currency: null });
+  for (const rows of [[inr, usd], [usd, inr], [inr, unknown], [unknown, inr]]) {
+    const c = compareStatement(rows, [holding({})], ME);
+    assertEquals(c.differences, [], JSON.stringify(rows));
+    assertEquals(c.unexplained, [{ label: "Example Co", reason: "currencies" }]);
+    assertEquals(c.matched.map((h) => h.id), ["h-abc"]);
+    // One not yet in the app is not proposed either.
+    const fresh = compareStatement(rows, [], ME);
+    assertEquals([fresh.differences, fresh.unexplained.map((u) => u.reason)], [[], ["currencies"]]);
+  }
+  const text = statementSummary(compareStatement([inr, usd], [holding({})], ME), { asOf: "13 Dec", shown: 10 });
+  assert(text.includes("· Example Co: listed in more than one currency"), text);
+});
+
+Deno.test("rows in the same currency, however written, still combine", () => {
+  const c = compareStatement([line({ units: 6, avgPrice: 90, currency: "inr" }), line({ units: 4, avgPrice: 115 })], [holding({})], ME);
+  assertEquals(c.matches, 1);
+});
+
+Deno.test("cash from a statement the fund has moved since is shown, not offered", () => {
+  const c = compareStatement([line({})], [holding({})], ME);
+  const text = statementSummary(c, { asOf: "13 Dec", shown: 10, cash: { amount: 5000, currency: "INR" }, cashMoved: true });
+  assert(text.includes("Cash on the statement: "), text);
+  assert(text.includes("not offered: the fund has moved since the statement's day. Confirm its balance in the app."), text);
+  assert(!text.includes("below to confirm"), text);
+});

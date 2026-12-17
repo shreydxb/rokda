@@ -148,6 +148,7 @@ export function reset(): void {
       category_rules: [],
       telegram_notification_prefs: [],
       holding_dividends: [],
+      holding_trades: [],
       bot_recordings: [],
       telegram_events: [],
     },

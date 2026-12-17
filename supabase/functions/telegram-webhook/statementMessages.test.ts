@@ -4,7 +4,7 @@
 // answered with a summary and the trades that explain the differences, each
 // recorded as from a statement; nothing is saved without a yes.
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { ABC, backend, capturedIntake, documentUpdate, freshTest, handler, photoUpdate, tradeFixtures, USD_FUND } from "./testing/harness.ts";
+import { ABC, backend, capturedIntake, documentUpdate, dubaiDaysAgo, freshTest, handler, HOUSEHOLD, photoUpdate, tradeFixtures, USD_FUND } from "./testing/harness.ts";
 
 const csv = (text: string) => new Uint8Array(new TextEncoder().encode(text));
 const sent = () => backend.telegramSent.map((m) => String((m.body as { text?: string }).text ?? ""));
@@ -66,4 +66,59 @@ freshTest("a screenshot the AI service can't read says so and saves nothing", as
   assert(sent()[0].startsWith("Couldn't read the holdings on that"), sent()[0]);
   assertEquals(backend.tables.bot_proposals.length, 0);
   assertEquals(capturedIntake().length, 0);
+});
+
+// A screenshot of ten days ago: ABC at 20 units and 1500 dollars of cash,
+// both right on that day.
+const STATEMENT_DAY = dubaiDaysAgo(10);
+function olderStatement(): void {
+  holdingsAt(100);
+  backend.screenshot = { holdings: [{ symbol: "ABC", name: "ABC Inc", units: 20, avg_price: 100, currency: "USD" }], cash: 1500, cash_currency: "USD", as_of: STATEMENT_DAY };
+}
+const fundSold = () => ({ id: "t-sold", household_id: HOUSEHOLD, holding_id: ABC, kind: "sell", trade_date: dubaiDaysAgo(8), funds_account_id: USD_FUND });
+const dividendIn = () => ({ id: "d-in", household_id: HOUSEHOLD, holding_id: ABC, status: "received", credited_on: dubaiDaysAgo(7), paid_into_account_id: USD_FUND });
+
+freshTest("an accurate older statement, then a sale and a dividend: nothing proposed, the cash not offered", async () => {
+  olderStatement();
+  // 5 sold since: the app's 15 is right, and the fund holds the sale and the dividend.
+  backend.tables.holding_trades = [fundSold()];
+  backend.tables.holding_dividends = [dividendIn()];
+  await handler(photoUpdate(7706, "holdings"));
+  assert(sent()[0].includes("· ABC Inc: traded on or after the statement's day"), sent()[0]);
+  assert(sent()[0].includes("not offered: the fund has moved since the statement's day"), sent()[0]);
+  assertEquals(backend.rpcCalls.filter((c) => c.fn === "preview_trade"), []);
+  assertEquals(backend.tables.bot_proposals, []);
+});
+
+freshTest("a dividend paid into the fund since the statement's day holds its cash back", async () => {
+  olderStatement();
+  backend.tables.holdings[0].quantity = 20;
+  backend.tables.holding_dividends = [dividendIn()];
+  await handler(photoUpdate(7707, "holdings"));
+  assert(sent()[0].includes("Everything matches"), sent()[0]);
+  assert(sent()[0].includes("not offered"), sent()[0]);
+  assertEquals(backend.tables.bot_proposals, []);
+});
+
+freshTest("a fund balance confirmed on or after the statement's day holds its cash back", async () => {
+  olderStatement();
+  backend.tables.holdings[0].quantity = 20;
+  backend.tables.accounts.find((a) => a.id === USD_FUND)!.balance_as_of = `${STATEMENT_DAY}T12:00:00+04:00`;
+  await handler(photoUpdate(7708, "holdings"));
+  assert(sent()[0].includes("not offered"), sent()[0]);
+  assertEquals(backend.tables.bot_proposals, []);
+});
+
+freshTest("an older statement with nothing since offers its cash as of the statement's day", async () => {
+  olderStatement();
+  backend.tables.holdings[0].quantity = 20;
+  backend.tables.accounts.find((a) => a.id === USD_FUND)!.balance_as_of = `${dubaiDaysAgo(30)}T12:00:00+04:00`;
+  // A trade through another fund, and one before the statement, move nothing here.
+  backend.tables.holding_trades = [{ ...fundSold(), id: "t-old", trade_date: dubaiDaysAgo(12) }, { ...fundSold(), id: "t-other", holding_id: "h-other", funds_account_id: "f-other" }];
+  await handler(photoUpdate(7709, "holdings"));
+  assert(sent()[0].includes("Everything matches"), sent()[0]);
+  const cash = backend.tables.bot_proposals.find((r) => r.kind === "account_balances");
+  assert(cash, "the cash was not offered");
+  const item = ((cash.payload as Record<string, unknown>).items as Array<Record<string, unknown>>)[0];
+  assertEquals([item.account_id, item.new_balance, item.as_of], [USD_FUND, 1500, STATEMENT_DAY]);
 });
