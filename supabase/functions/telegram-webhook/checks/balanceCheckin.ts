@@ -253,8 +253,8 @@ export async function proposeAccountBalances(
     const account = pickCheckinAccount(mine, roster, memberId, name);
     if (!account) {
       // Searched among every account, so a name that is ambiguous, or is a
-      // linked partner's to report, stays "not matched" rather than landing
-      // on an FD that shares it.
+      // linked partner's to report, stays "not matched" unless the FD or PPF
+      // it lands on is the sender's own (pickCheckinAccount prefers those).
       const any = pickCheckinAccount((accounts ?? []) as BalanceAccount[], roster, memberId, name);
       if (any && workedOut.includes(any)) notSet.add(any.name);
       else missed.push(name);
