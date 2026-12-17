@@ -1957,7 +1957,9 @@ begin
   end;
   update statement_reconciliations set status = 'confirmed', closed_at = now(), closed_by_member_id = m1 where account_id = card;
   -- A question is found by its chat and message together, never by the
-  -- message id alone: each chat numbers its own messages.
+  -- message id alone: each chat numbers its own messages. Only the bot
+  -- writes where it asked (SHR-414), so these writes are made as the bot.
+  perform set_config('request.jwt.claim.role', 'service_role', true);
   update statement_reconciliations set asked_prompts = '[{"chat_id": 501, "message_id": 42, "member_id": "x"}]' where account_id = card;
   if (not exists (select 1 from statement_reconciliations where account_id = card and asked_prompts @> '[{"chat_id": 501, "message_id": 42}]')) is not false then
     raise exception 'statements FAILED: a question is not found by its chat and message';
@@ -1970,6 +1972,7 @@ begin
     raise exception 'statements FAILED: asked_prompts accepted something other than a list';
   exception when check_violation then null;
   end;
+  perform set_config('request.jwt.claim.role', '', true);
   begin
     insert into statement_reconciliations (household_id, account_id, statement_date, period_start)
     values ('33333333-3333-3333-3333-333333333333', card, '2026-07-28', '2026-06-29');
@@ -6624,6 +6627,20 @@ begin
   delete from telegram_events;
   update household_members set telegram_user_id = null where id = me;
   raise notice 'telegram events ok';
+end $$;
+
+-- SHR-414: the link fields are now guarded when a member is added
+-- (rls-policies.test.sql), but the bot, which links members, is not held back.
+do $$
+declare
+  hh constant uuid := '11111111-1111-1111-1111-111111111111';
+begin
+  insert into household_members (household_id, display_name, telegram_user_id) values (hh, 'Linked by the bot', 555002);
+  if (not exists (select 1 from household_members where telegram_user_id = 555002)) is not false then
+    raise exception 'link guard FAILED: the bot could not add a linked member';
+  end if;
+  delete from household_members where telegram_user_id = 555002;
+  raise notice 'link guard ok: the bot still adds a linked member';
 end $$;
 
 do $$

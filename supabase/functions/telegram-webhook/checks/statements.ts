@@ -198,9 +198,18 @@ export async function decideStatement(chatId: number, memberId: string, row: Sta
   // gets it as a reply; a 👍 or a tap does not need one.
   // The tap is answered first, so Telegram stops the button's spinner before
   // the edits in each chat.
+  // Only a question in the chat of the member it names is edited: the bot
+  // asks each member in their own chat, so any other entry is not one it
+  // sent (SHR-414). If the roster can't be read, nothing is edited.
   const settled = async (text: string, toast: string) => {
     if (answering.via === "tap") await answering.toast(toast);
-    for (const p of row.asked_prompts ?? []) await edit(Number(p.chat_id), Number(p.message_id), text);
+    const { data: members } = await supabase.from("household_members").select("id, telegram_user_id").eq("household_id", row.household_id);
+    const chatOf = new Map(((members ?? []) as Array<{ id: string; telegram_user_id: number | null }>).map((m) => [m.id, m.telegram_user_id]));
+    for (const p of row.asked_prompts ?? []) {
+      const chat = chatOf.get(p.member_id);
+      if (chat == null || Number(chat) !== Number(p.chat_id)) continue;
+      await edit(Number(p.chat_id), Number(p.message_id), text);
+    }
     if (answering.via === "text") await reply(chatId, text);
   };
   if (decision === "not_yet") {
