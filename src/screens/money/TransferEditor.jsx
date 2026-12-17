@@ -348,6 +348,7 @@ export default function TransferEditor({ transfer, household = null, householdId
   );
 }
 
+// Both sides: "Make these one transfer" can join an AED record to a rupee one.
 function recordedInRupees(transfer) {
-  return transfer.in.currency === 'INR' && transfer.in.native_amount != null;
+  return [transfer.out, transfer.in].every((t) => t.currency === 'INR' && t.native_amount != null);
 }

@@ -171,4 +171,20 @@ describe('TransferEditor in rupees', () => {
     expect(rpcs[0].args).not.toHaveProperty('p_native_amount');
     expect(inserts).toHaveLength(0);
   });
+
+  // "Make these one transfer" can join an AED record to a rupee one; rupees
+  // can't be written on the AED side, so the pair is edited in AED.
+  it('edits a transfer with one side in AED in AED', async () => {
+    const mixed = {
+      link: { id: 'link-4' },
+      out: { id: 'o4', account_id: 'current', amount: -2000, currency: 'AED', native_amount: null, occurred_at: '2026-10-01', note: null, is_shared: true },
+      in: { id: 'i4', account_id: 'bank', amount: 2000, currency: 'INR', native_amount: 50000, occurred_at: '2026-10-01', note: null, is_shared: true },
+    };
+    renderScreen(<TransferEditor transfer={mixed} household={HOUSEHOLD} householdId="hh" accounts={[...ACCOUNTS, ...RUPEE_ACCOUNTS]} members={[]} onClose={() => {}} onSaved={() => {}} />);
+    expect(screen.getByLabelText('Amount').value).toBe('2000');
+    fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'Sent home' } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
+    expect(rpcs[0].args).toMatchObject({ p_link_id: 'link-4', p_amount: 2000, p_note: 'Sent home' });
+    expect(rpcs[0].args).not.toHaveProperty('p_native_amount');
+  });
 });
