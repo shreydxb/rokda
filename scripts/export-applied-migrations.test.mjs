@@ -343,6 +343,7 @@ describe("a connection string that doesn't split cleanly is refused", () => {
     'a password in the query': 'postgresql://postgres@db.example:5432/postgres?sslmode=require&password=SynthTail',
     'a password in the query with an & in it': 'postgresql://postgres@db.example:5432/postgres?password=Synth&Tail',
     'a password in the query with its key encoded': 'postgresql://postgres:Synth@db.example:5432/postgres?%70assword=Tail',
+    'a NUL in the password': 'postgresql://postgres:Synth%00Tail@db.example:5432/postgres',
     'a password in both places': 'postgresql://postgres:Synth@db.example:5432/postgres?password=Tail',
   };
 

@@ -219,8 +219,9 @@ export function splitDbUrl(dbUrl) {
   // No password is refused too: psql would otherwise use whatever
   // PGPASSWORD the shell had, or none. One in the query is refused: an & in
   // it cut it short, and psql quoted the rest (SHR-445 review). The password
-  // goes in the user part only.
-  if (!password || /[?&]password=/.test(query)) throw new Error(MALFORMED);
+  // goes in the user part only. A NUL (%00) is refused: Node won't put it in
+  // psql's environment, and its error quotes the value (second review).
+  if (!password || password.includes('\0') || /[?&]password=/.test(query)) throw new Error(MALFORMED);
   url.password = '';
   return { safeUrl: url.toString(), password };
 }

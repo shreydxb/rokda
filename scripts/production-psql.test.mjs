@@ -89,4 +89,22 @@ describe('runProductionPsql', () => {
     expect(result.stderr).not.toContain(PASSWORD);
     expect(result.stderr).not.toContain('postgresql://');
   });
+
+  // Second review: a %00 decoded to a NUL, which Node refuses to put in
+  // psql's environment with an error quoting the password.
+  it('refuses a NUL in the password before spawning psql', () => {
+    const { spawn, calls } = fakePsql();
+    const bad = 'postgresql://postgres.abcdefghijklmnopqrst:Synth%00Tail@aws-0-region.pooler.supabase.com:5432/postgres';
+    expect(() => runProductionPsql({ dbUrl: bad, projectRef: 'abcdefghijklmnopqrst', args: [], spawn, env: {} })).toThrow(/SUPABASE_DB_URL/);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('reports a spawn that throws by its error code alone', () => {
+    const spawn = () => {
+      throw Object.assign(new Error(`Received '${PASSWORD}'`), { code: 'ERR_INVALID_ARG_VALUE' });
+    };
+    const result = runProductionPsql({ dbUrl: DB_URL, projectRef: 'abcdefghijklmnopqrst', args: [], spawn, env: {} });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe('psql could not run: ERR_INVALID_ARG_VALUE\n');
+  });
 });

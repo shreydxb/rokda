@@ -22,12 +22,18 @@ export function runProductionPsql({ dbUrl, projectRef, args, spawn = spawnSync, 
   // The release job exports PGPASSWORD for its local build. The URL always
   // has its own (splitDbUrl refuses one without), which replaces it; -w
   // stops psql waiting at a prompt all the same.
-  const result = spawn('psql', [safeUrl, '-w', '-v', 'ON_ERROR_STOP=1', ...args], {
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-    env: { ...env, PGPASSWORD: password },
-  });
-  // The code alone: the error's message can repeat argv (SHR-445).
+  // The code alone, whether spawn fails or throws: its message can repeat
+  // argv or the environment, the password with them (SHR-445).
+  let result;
+  try {
+    result = spawn('psql', [safeUrl, '-w', '-v', 'ON_ERROR_STOP=1', ...args], {
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+      env: { ...env, PGPASSWORD: password },
+    });
+  } catch (error) {
+    result = { error };
+  }
   if (result.error) {
     return { status: 1, stdout: '', stderr: `psql could not run: ${result.error.code ?? 'unknown error'}\n` };
   }
