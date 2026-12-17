@@ -11,9 +11,7 @@
 //   node scripts/production-psql.mjs <psql arguments...>
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { assertSameProject, splitDbUrl } from './export-applied-migrations.mjs';
-
-const redact = (text, secret) => (secret ? String(text ?? '').split(secret).join('***') : String(text ?? ''));
+import { assertSameProject, redact, splitDbUrl } from './export-applied-migrations.mjs';
 
 export function runProductionPsql({ dbUrl, projectRef, args, spawn = spawnSync, env = process.env }) {
   if (!dbUrl) {
@@ -21,22 +19,28 @@ export function runProductionPsql({ dbUrl, projectRef, args, spawn = spawnSync, 
   }
   assertSameProject({ dbUrl, projectRef });
   const { safeUrl, password } = splitDbUrl(dbUrl);
-  // The release job exports PGPASSWORD for its local build. A URL without a
-  // password must not send that one to production instead; -w stops psql
-  // waiting at a prompt for one.
-  const { PGPASSWORD: _local, ...rest } = env;
-  const result = spawn('psql', [safeUrl, '-w', '-v', 'ON_ERROR_STOP=1', ...args], {
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-    env: password ? { ...rest, PGPASSWORD: password } : rest,
-  });
+  // The release job exports PGPASSWORD for its local build. The URL always
+  // has its own (splitDbUrl refuses one without), which replaces it; -w
+  // stops psql waiting at a prompt all the same.
+  // The code alone, whether spawn fails or throws: its message can repeat
+  // argv or the environment, the password with them (SHR-445).
+  let result;
+  try {
+    result = spawn('psql', [safeUrl, '-w', '-v', 'ON_ERROR_STOP=1', ...args], {
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+      env: { ...env, PGPASSWORD: password },
+    });
+  } catch (error) {
+    result = { error };
+  }
   if (result.error) {
-    return { status: 1, stdout: '', stderr: `psql could not run: ${redact(result.error.message, password)}\n` };
+    return { status: 1, stdout: '', stderr: `psql could not run: ${result.error.code ?? 'unknown error'}\n` };
   }
   return {
     status: result.status ?? 1,
-    stdout: redact(result.stdout, password),
-    stderr: redact(result.stderr, password),
+    stdout: redact(result.stdout, password, safeUrl),
+    stderr: redact(result.stderr, password, safeUrl),
   };
 }
 
