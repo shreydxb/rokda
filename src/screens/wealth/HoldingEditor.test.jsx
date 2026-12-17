@@ -19,7 +19,10 @@ vi.mock('../../lib/supabaseClient', () => ({
     rpc: async (name, args) => {
       rpcCalls.push({ name, args });
       const answer = rpcAnswers[name];
-      return { data: (typeof answer === 'function' ? answer(args) : answer) ?? null, error: null };
+      const data = typeof answer === 'function' ? answer(args) : answer;
+      // An Error stands for a call whose answer never came back.
+      if (data instanceof Error) return { data: null, error: { message: data.message } };
+      return { data: data ?? null, error: null };
     },
     from: (table) => ({
       // An update applies only to rows matching every .eq() filter, as
@@ -527,6 +530,19 @@ describe('a holding\'s trades', () => {
     await press('Delete Sell 6 at USD 150.00');
     await press('Delete trade');
     expect(rpcCalls[1].args.p_expected_version).toBe(4);
+    cleanup();
+  });
+
+  // SHR-418: no answer may still be a delete that went through.
+  it('says when it cannot tell whether a delete went through', async () => {
+    rpcAnswers.preview_delete_trade = DELETE_SELL;
+    rpcAnswers.delete_trade = new Error('Failed to fetch');
+    open();
+    await tab('Trades');
+    await press('Delete Sell 6 at USD 150.00');
+    await press('Delete trade');
+    expect(screen.getByText('Couldn\'t tell whether this trade was deleted (Failed to fetch). Refresh the page to see.')).toBeTruthy();
+    expect(screen.queryByText(/Nothing was saved/)).toBeNull();
     cleanup();
   });
 

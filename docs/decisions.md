@@ -6013,7 +6013,7 @@ save could still differ from the check (SHR-418).
 - **No answer is not "nothing saved".** When a save gets no answer, the
   form says it can't tell whether it was saved and asks for a check before
   saving again. For a fix, saving the same figures twice changes nothing
-  more. For a delete, the holding reopened shows whether it went.
+  more. For a delete, refreshing the page shows whether it went.
 - **A trade is saved against the fund confirmations it was checked
   against,** like a dividend: the new fund's, and on a fix the fund it
   leaves, or on a delete the trade's own fund. A balance confirmed in

@@ -80,7 +80,7 @@ export default function HoldingTrades({ holding, trades, failed = false, account
     if (error || !data?.ok) {
       // No answer is not "nothing saved": the delete may have gone through.
       const message = error
-        ? `Couldn't tell whether this trade was deleted (${error.message}). Close the holding and open it again to see.`
+        ? `Couldn't tell whether this trade was deleted (${error.message}). Refresh the page to see.`
         : refusalMessage(data, { holdingName: holding.name, currency: holding.currency, trades: list });
       setDeleting({ trade: t, effect: null, message, busy: false });
       return;

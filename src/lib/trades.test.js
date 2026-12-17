@@ -143,6 +143,7 @@ describe('refusalMessage', () => {
     expect(refusalMessage({ error: 'whole_units_only' }, ctx)).toBe('Indian shares trade in whole units. Nothing was saved.');
     expect(refusalMessage({ error: 'fund_required' }, ctx)).toBe('There is no USD Broker funds account for this trade. Add one in Accounts. Nothing was saved.');
     expect(refusalMessage({ error: 'stale' }, ctx)).toBe('ABC changed since you checked this trade. Check it again. Nothing was saved.');
+    expect(refusalMessage({ error: 'trade_not_found' }, ctx)).toBe('That trade was changed or deleted elsewhere. Refresh the page to see it. Nothing was saved.');
     expect(refusalMessage({ error: 'fund_confirmed_since' }, ctx)).toBe('The fund\'s balance was confirmed since you checked this trade. Check it again. Nothing was saved.');
     for (const error of ['currency_mismatch', 'not_broker_funds', 'fund_archived', 'trade_not_found', 'no_opening', 'not_member', 'bad_input', 'something_new']) {
       const message = refusalMessage({ error }, ctx);

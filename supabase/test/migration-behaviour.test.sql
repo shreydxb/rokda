@@ -3587,7 +3587,10 @@ begin
   -- The answer is lost; checked again, the database says it was saved.
   p := preview_trade(h, 'buy', '2026-10-02', 1, 100, 0, p_member_id => m, p_new_trade_id => op);
   if (p ->> 'error' is distinct from 'already_recorded') is not false then raise exception 'SHR-418-1 FAILED: the recheck gave %', p; end if;
-  -- Saved again on a fresh version, it is still the one trade.
+  -- Sent again as the app sends it, on the version it was checked against
+  -- (now stale), it is found, not refused as stale; on a fresh version too.
+  r := record_trade(h, 'buy', '2026-10-02', 1, 100, 0, p_member_id => m, p_expected_version => 1, p_new_trade_id => op);
+  if (r ->> 'error' is distinct from 'already_recorded') is not false then raise exception 'SHR-418-1 FAILED: the resend on the checked version gave %', r; end if;
   r := record_trade(h, 'buy', '2026-10-02', 1, 100, 0, p_member_id => m, p_expected_version => 2, p_new_trade_id => op);
   if (r ->> 'error' is distinct from 'already_recorded'
      or (select count(*) from holding_trades where holding_id = h and kind = 'buy') <> 1

@@ -172,11 +172,6 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
         : `Couldn't tell whether this trade was saved (${error.message}). Check it again before saving: if it was saved, the check says so.`);
       return;
     }
-    // Sent again after a lost answer, and the first went through.
-    if (data?.error === 'already_recorded') {
-      await onSaved();
-      return;
-    }
     if (!data?.ok) {
       setBusy(false);
       // Stale included: the form keeps what was typed, and checking again
@@ -184,6 +179,10 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
       // version it now has. Reloading here would reopen the editor and lose
       // the form.
       setChecked(null);
+      // Sent again after a lost answer, and the first went through: the
+      // trade kept is the first save's, which may not be the figures on
+      // screen, so the form says so and Back reloads.
+      if (data?.error === 'already_recorded') setAlreadySaved(true);
       setMessage(refusalMessage(data, refusalContext));
       return;
     }

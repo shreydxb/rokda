@@ -20,7 +20,8 @@
 -- preview_delete_trade) pass their arguments in order and are unchanged.
 
 -- Whether a save's fund confirmations are the ones its check saw. Every fund
--- the save touches is compared; none sent means none checked.
+-- the save touches is compared as JSON, so a fund the check never saw is not
+-- taken for one never confirmed (null); none sent means none checked.
 create or replace function private.confirmations_unchanged(p_now jsonb, p_expected jsonb)
 returns boolean
 language sql
@@ -29,7 +30,7 @@ set search_path = ''
 as $$
   select p_expected is null or not exists (
     select 1 from jsonb_object_keys(coalesce(p_now, '{}'::jsonb)) k
-    where (p_now ->> k) is distinct from (p_expected ->> k));
+    where (p_now -> k) is distinct from (p_expected -> k));
 $$;
 revoke execute on function private.confirmations_unchanged(jsonb, jsonb) from public, anon, authenticated;
 
@@ -172,8 +173,7 @@ begin
     v_confirmations := v_confirmations || jsonb_build_object(v_fund_id::text, v_fund.balance_as_of::text);
   end if;
   if v_old.funds_account_id is not null then
-    v_confirmations := v_confirmations || jsonb_build_object(v_old.funds_account_id::text,
-      (select a.balance_as_of::text from public.accounts a where a.id = v_old.funds_account_id));
+    v_confirmations := v_confirmations || jsonb_build_object(v_old.funds_account_id::text, v_old_fund.balance_as_of::text);
   end if;
 
   return jsonb_build_object(

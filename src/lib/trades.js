@@ -145,7 +145,7 @@ export function refusalMessage(result, { holdingName, currency, trades = [], for
     case 'fund_archived':
       return say('That Broker funds account is closed.');
     case 'trade_not_found':
-      return say('That trade was changed or deleted elsewhere. Close the holding and open it again.');
+      return say('That trade was changed or deleted elsewhere. Refresh the page to see it.');
     case 'no_opening':
       return say(`${name} has no trade history yet.`);
     case 'opening_has_trades':

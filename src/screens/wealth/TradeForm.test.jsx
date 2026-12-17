@@ -223,10 +223,13 @@ describe('TradeForm: recording a trade', () => {
     expect(calls.filter((c) => c.name === 'record_trade')).toHaveLength(1);
   });
 
-  it('closes as saved when a save sent again finds the trade already saved', async () => {
+  // The first save can land only after the second check, whose figures may
+  // differ: the trade kept is the first one, so the form says so rather than
+  // closing as if what is on screen were saved.
+  it('says so when a save sent again finds the trade already saved, and Back reloads', async () => {
     answers.preview_trade = SALE_EFFECT;
     answers.record_trade = (args, n) => (n === 1 ? new Error('Failed to fetch') : { ok: false, error: 'already_recorded', trade_id: args.p_new_trade_id });
-    const { onSaved } = open();
+    const { onSaved, onCancel } = open();
     fillSale();
     await check();
     await save();
@@ -234,7 +237,15 @@ describe('TradeForm: recording a trade', () => {
     await save();
     const records = calls.filter((c) => c.name === 'record_trade');
     expect(records[1].args.p_new_trade_id).toBe(records[0].args.p_new_trade_id);
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(screen.getByText('This trade was saved already: the answer to the first save was lost on the way back. Go back to trades to see it.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save trade' }).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Check' }).disabled).toBe(true);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Back to trades' }));
+    });
     expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(onCancel).not.toHaveBeenCalled();
   });
 
   it('marks a rupee sale with no tax as to confirm', async () => {
@@ -364,6 +375,19 @@ describe('TradeForm: fixing a trade', () => {
     expect(calls.find((c) => c.name === 'fix_trade').args).not.toHaveProperty('p_new_trade_id');
     expect(calls.some((c) => c.name === 'record_trade')).toBe(false);
     expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it('says when it cannot tell whether a fix went through', async () => {
+    answers.preview_trade = { ...SALE_EFFECT, realised: null, funds_delta: -5 };
+    answers.fix_trade = new Error('Failed to fetch');
+    const { onSaved } = fix(BUY);
+    type('Price (USD)', '131');
+    await check();
+    await save();
+    expect(screen.getByText('Couldn\'t tell whether this fix was saved (Failed to fetch). Check it again before saving: saving the same figures twice changes nothing more.')).toBeTruthy();
+    expect(screen.queryByText(/Nothing was saved/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save trade' }).disabled).toBe(true);
+    expect(onSaved).not.toHaveBeenCalled();
   });
 
   // SHR-418: kept at its old instant, a trade moved past a fund's
