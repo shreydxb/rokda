@@ -61,6 +61,13 @@ function fieldsFor(action, dividend) {
   };
 }
 
+// Whether two checks read the same fund confirmations: every fund, to the
+// instant, since a fund can be confirmed twice on one day.
+function sameConfirmations(a, b) {
+  const keys = new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})]);
+  return [...keys].every((k) => (a?.[k] ?? null) === (b?.[k] ?? null));
+}
+
 const NUMBER_FIELDS = ['units', 'per_share', 'tax_pct', 'received_gross', 'received_tax', 'received_fees'];
 
 // The change to send, from what differs from how the dividend was opened (or,
@@ -133,6 +140,11 @@ export default function DividendForm({ holding, dividend = null, action, account
   // member's answer: saving waits for one.
   const [asked, setAsked] = useState(null);
   const [answer, setAnswer] = useState(null);
+  // The fund confirmations the question was asked about. The answer is
+  // checked again before it can be saved, and that check must have read the
+  // same ones: otherwise the answer would be saved against a confirmation the
+  // question never named (SHR-418).
+  const askedConfirmationsRef = useRef(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const shown = fieldsFor(action, dividend);
@@ -158,7 +170,7 @@ export default function DividendForm({ holding, dividend = null, action, account
     setMessage('');
   }
 
-  async function check(given = null) {
+  async function check(given = null, note = '') {
     if (busy) return;
     const { errors: found, change } = buildChange(action, form, initial, shown, holding, addId);
     setErrors(found);
@@ -189,8 +201,16 @@ export default function DividendForm({ holding, dividend = null, action, account
       return;
     }
     if (given === null) {
-      setAsked(data.asks === 'already_included' ? (data.asks_confirmed_on ?? '') : null);
+      const asks = data.asks === 'already_included';
+      setAsked(asks ? (data.asks_confirmed_on ?? '') : null);
       setAnswer(null);
+      askedConfirmationsRef.current = asks ? data.confirmations : null;
+      if (asks && note) setMessage(note);
+    } else if (!sameConfirmations(askedConfirmationsRef.current, data.confirmations)) {
+      // Confirmed again since the question: ask it afresh, about the
+      // confirmation as it now is.
+      await check(null, 'The fund\'s balance was confirmed again since you were asked. Answer again for that confirmation.');
+      return;
     }
     setChecked({ change: sent, data });
   }

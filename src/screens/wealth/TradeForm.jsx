@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabaseClient';
 import { formatMoney } from '../../lib/money';
 import { householdToday } from '../../lib/day';
-import { TRADE_KIND_LABELS, formatUnits, refusalMessage, tradeArgs, tradeRow, warningLines } from '../../lib/trades';
+import { TRADE_KIND_LABELS, formatUnits, movedTradedAt, refusalMessage, tradeArgs, tradeRow, warningLines } from '../../lib/trades';
 
 const KINDS = ['buy', 'sell', 'split'];
 const money2 = (n) => formatMoney(n, { decimals: 2 });
@@ -48,6 +48,15 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
   const [checked, setChecked] = useState(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  // A new trade is named once, when the form opens, and keeps the name through
+  // every check: a save sent again after its answer was lost then finds the
+  // first instead of booking it twice (SHR-418). Once the database says it
+  // was saved, or a save got no answer, going back reloads the screen so the
+  // list shows what is there: a fresh form would have a new name, and could
+  // record the same trade again.
+  const [newTradeId] = useState(() => (trade ? null : crypto.randomUUID()));
+  const [alreadySaved, setAlreadySaved] = useState(false);
+  const [unsure, setUnsure] = useState(false);
   // Opening the form moves focus into it: the button that opened it is gone.
   // Recording starts at the kind of trade; a fix at its first editable field.
   const rootRef = useRef(null);
@@ -65,6 +74,10 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
   const moneyMoves = kind === 'buy' || kind === 'sell';
   const noFund = moneyMoves && funds.length === 0;
   const refusalContext = { holdingName: holding.name, currency, trades, formDate: form.trade_date };
+  // A fix keeps the trade's time of day; moved to another day, the time moves
+  // with it, so the trade is placed against a fund's confirmation by the day
+  // it now has (SHR-418).
+  const tradedAt = trade ? movedTradedAt(trade.traded_at ?? null, trade.trade_date, form.trade_date) : null;
 
   // Counts the form's changes and checks: a check that comes back after the
   // figures changed is about figures no longer on screen, so it is dropped.
@@ -76,11 +89,12 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
     setForm((f) => ({ ...f, [key]: value }));
     setErrors((e) => ({ ...e, [key]: undefined }));
     setChecked(null);
-    setMessage('');
+    // The trade is saved already: the form says so whatever is typed.
+    if (!alreadySaved) setMessage('');
   }
 
   async function handleCheck() {
-    if (busy || noFund) return;
+    if (busy || noFund || alreadySaved) return;
     const { errors: found, args } = tradeArgs(form, holding);
     setErrors(found);
     setMessage('');
@@ -93,8 +107,9 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
     const { data, error } = await supabase.rpc('preview_trade', {
       p_holding_id: holding.id,
       ...previewArgs,
-      p_traded_at: trade?.traded_at ?? null,
+      p_traded_at: tradedAt,
       p_replace_trade_id: trade?.id ?? null,
+      ...(newTradeId ? { p_new_trade_id: newTradeId } : {}),
     });
     setBusy(false);
     if (mine !== checkSeqRef.current) return;
@@ -103,6 +118,7 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
       return;
     }
     if (!data?.ok) {
+      if (data?.error === 'already_recorded') setAlreadySaved(true);
       setMessage(refusalMessage(data, refusalContext));
       return;
     }
@@ -117,7 +133,9 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
     // with a message that reads as if nothing was saved.
     setBusy(true);
     // A fix keeps what the form does not show: the trade's time of day and
-    // its note. Its kind never changes (the database refuses that).
+    // its note. Its kind never changes (the database refuses that). Both
+    // saves are refused if a fund the check read was confirmed since, which
+    // can change whether the trade moves it.
     const { data, error } = trade
       ? await supabase.rpc('fix_trade', {
           p_trade_id: trade.id,
@@ -126,11 +144,12 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
           p_price: args.p_price,
           p_fees: args.p_fees,
           p_tax_withheld: args.p_tax_withheld,
-          p_traded_at: trade.traded_at ?? null,
+          p_traded_at: tradedAt,
           p_funds_account_id: args.p_funds_account_id,
           p_tax_to_confirm: args.p_tax_to_confirm,
           p_note: trade.note ?? null,
           p_expected_version: effect.trades_version,
+          p_expected_confirmations: effect.confirmations ?? {},
         })
       : await supabase.rpc('record_trade', {
           p_holding_id: holding.id,
@@ -143,11 +162,19 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
           p_traded_at: null,
           p_funds_account_id: args.p_funds_account_id,
           p_expected_version: effect.trades_version,
+          p_expected_confirmations: effect.confirmations ?? {},
           p_tax_to_confirm: args.p_tax_to_confirm,
+          p_new_trade_id: newTradeId,
         });
     if (error) {
+      // No answer is not "nothing saved": the save may have gone through and
+      // only its answer been lost. Checking again finds out.
       setBusy(false);
-      setMessage(`Couldn't save this trade: ${error.message}. Nothing was saved.`);
+      setChecked(null);
+      setUnsure(true);
+      setMessage(trade
+        ? `Couldn't tell whether this fix was saved (${error.message}). Check it again before saving: saving the same figures twice changes nothing more.`
+        : `Couldn't tell whether this trade was saved (${error.message}). Check it again before saving: if it was saved, the check says so.`);
       return;
     }
     if (!data?.ok) {
@@ -157,6 +184,10 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
       // version it now has. Reloading here would reopen the editor and lose
       // the form.
       setChecked(null);
+      // Sent again after a lost answer, and the first went through: the
+      // trade kept is the first save's, which may not be the figures on
+      // screen, so the form says so and Back reloads.
+      if (data?.error === 'already_recorded') setAlreadySaved(true);
       setMessage(refusalMessage(data, refusalContext));
       return;
     }
@@ -284,10 +315,10 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
 
       <div className="ht-form-actions">
         {/* Not "Cancel": the holding editor around this form has its own. */}
-        <button type="button" className="om-btn" onClick={onCancel} disabled={busy}>
+        <button type="button" className="om-btn" onClick={alreadySaved || unsure ? onSaved : onCancel} disabled={busy}>
           Back to trades
         </button>
-        <button type="button" className="om-btn" onClick={handleCheck} disabled={busy || noFund}>
+        <button type="button" className="om-btn" onClick={handleCheck} disabled={busy || noFund || alreadySaved}>
           Check
         </button>
         <button type="button" className="om-btn ov-btn-primary" onClick={handleSave} disabled={busy || !checked}>

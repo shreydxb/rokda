@@ -132,6 +132,12 @@ export function refusalMessage(result, { holdingName, currency, trades = [], for
       return say(`There is no ${currency} Broker funds account for this trade. Add one in Accounts.`);
     case 'stale':
       return say(`${name} changed since you checked this trade. Check it again.`);
+    case 'fund_confirmed_since':
+      return say('The fund\'s balance was confirmed since you checked this trade. Check it again.');
+    // Not a refusal: a save sent again after its answer was lost found the
+    // first one (SHR-418).
+    case 'already_recorded':
+      return 'This trade was saved already: the answer to the first save was lost on the way back. Go back to trades to see it.';
     case 'currency_mismatch':
       return say(`That Broker funds account is in another currency from ${name}.`);
     case 'not_broker_funds':
@@ -139,7 +145,7 @@ export function refusalMessage(result, { holdingName, currency, trades = [], for
     case 'fund_archived':
       return say('That Broker funds account is closed.');
     case 'trade_not_found':
-      return say('That trade was changed or deleted elsewhere. Close the holding and open it again.');
+      return say('That trade was changed or deleted elsewhere. Refresh the page to see it.');
     case 'no_opening':
       return say(`${name} has no trade history yet.`);
     case 'opening_has_trades':
@@ -151,6 +157,17 @@ export function refusalMessage(result, { holdingName, currency, trades = [], for
     default:
       return say('Something went wrong with this trade.');
   }
+}
+
+// A fix that moves a timed trade to another day moves its time by as many
+// days, keeping its time of day, so it is placed against a fund's
+// confirmation on the new day, not the old one (SHR-418). Whole days in UTC
+// keep a New York trade's date and its Dubai time apart as they were.
+export function movedTradedAt(tradedAt, fromDate, toDate) {
+  if (!tradedAt) return null;
+  const days = (Date.parse(toDate) - Date.parse(fromDate)) / 86400000;
+  if (!Number.isFinite(days) || days === 0) return tradedAt;
+  return new Date(Date.parse(tradedAt) + days * 86400000).toISOString();
 }
 
 // What the preview warns about, one line each, in the order the bot gives them.

@@ -130,6 +130,40 @@ describe('DividendForm: recording one that arrived', () => {
     expect(calls.at(-1).args.p_change).toEqual({ action: 'record', already_included: true });
   });
 
+  // SHR-418: the answer is about the confirmation the question named. The
+  // fund confirmed again since (twice on one day, so the date alone does not
+  // tell them apart), the answer is asked again rather than saved against the
+  // newer confirmation.
+  it('asks again when the fund was confirmed again after the question, even on the same day', async () => {
+    const FIRST = { 'f-usd': '2026-10-21 05:00:00+00' };
+    const SECOND = { 'f-usd': '2026-10-21 09:00:00+00' };
+    let stamps = FIRST;
+    answers.preview_dividend = (args) =>
+      args.p_change.already_included === undefined
+        ? preview({ asks: 'already_included', asks_confirmed_on: '2026-10-21', confirmations: stamps })
+        : preview({ movements: [], confirmations: stamps });
+    answers.save_dividend = { ok: true };
+    const { onSaved } = open();
+    await press('Check');
+    // A member confirms the fund again before this one answers.
+    stamps = SECOND;
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText(`Already in the balance confirmed on ${shortDate('2026-10-21')}`));
+    });
+    expect(screen.getByText('The fund\'s balance was confirmed again since you were asked. Answer again for that confirmation.')).toBeTruthy();
+    expect(screen.getByLabelText(`Already in the balance confirmed on ${shortDate('2026-10-21')}`).checked).toBe(false);
+    expect(saveButton().disabled).toBe(true);
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('Arrived after it'));
+    });
+    expect(saveButton().disabled).toBe(false);
+    await press('Save dividend');
+    const saved = calls.find((c) => c.name === 'save_dividend');
+    expect(saved.args.p_change).toEqual({ action: 'record', already_included: false });
+    expect(saved.args.p_expected_confirmations).toEqual(SECOND);
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
   it('clears the check when a field changes', async () => {
     answers.preview_dividend = preview();
     open();

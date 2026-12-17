@@ -14,6 +14,8 @@ vi.mock('../../lib/supabaseClient', () => ({
       calls.push({ name, args });
       const answer = answers[name];
       const data = await (typeof answer === 'function' ? answer(args, calls.filter((c) => c.name === name).length) : answer);
+      // An Error stands for a call whose answer never came back.
+      if (data instanceof Error) return { data: null, error: { message: data.message } };
       return { data: data ?? null, error: null };
     },
   },
@@ -35,7 +37,7 @@ const ACCOUNTS = [
 const SALE_EFFECT = {
   ok: true, units: 6, price: 150, fees: 1, tax_withheld: 0, trades_version: 3, units_before: 15, avg_before: 110,
   holding_units_after: 9, holding_avg_after: 110, realised: 239, funds_account_id: 'f-usd', funds_delta: 899,
-  funds_balance_after: 1899, warnings: [],
+  funds_balance_after: 1899, confirmations: { 'f-usd': '2026-10-01 00:00:00+00' }, warnings: [],
 };
 
 beforeEach(() => {
@@ -96,7 +98,7 @@ describe('TradeForm: recording a trade', () => {
     await check();
     expect(calls).toEqual([{
       name: 'preview_trade',
-      args: { p_holding_id: 'h-abc', p_kind: 'sell', p_trade_date: TODAY, p_units: 6, p_price: 150, p_fees: 1, p_tax_withheld: 0, p_traded_at: null, p_funds_account_id: 'f-usd', p_replace_trade_id: null },
+      args: { p_holding_id: 'h-abc', p_kind: 'sell', p_trade_date: TODAY, p_units: 6, p_price: 150, p_fees: 1, p_tax_withheld: 0, p_traded_at: null, p_funds_account_id: 'f-usd', p_replace_trade_id: null, p_new_trade_id: expect.any(String) },
     }]);
     expect(screen.getByText('ABC: 15 → 9 shares, average USD 110.00')).toBeTruthy();
     expect(screen.getByText('Profit USD 239.00')).toBeTruthy();
@@ -114,7 +116,7 @@ describe('TradeForm: recording a trade', () => {
     expect(screen.queryByText(/^Profit/)).toBeNull();
   });
 
-  it('saves exactly the checked trade, on the version it was checked against', async () => {
+  it('saves exactly the checked trade, on the version and fund confirmation it was checked against', async () => {
     answers.preview_trade = SALE_EFFECT;
     answers.record_trade = { ...SALE_EFFECT, trade_id: 't-new', trades_version: 4 };
     const { onSaved } = open();
@@ -122,7 +124,10 @@ describe('TradeForm: recording a trade', () => {
     await check();
     await save();
     const record = calls.find((c) => c.name === 'record_trade');
-    expect(record.args).toEqual({ p_holding_id: 'h-abc', p_kind: 'sell', p_trade_date: TODAY, p_units: 6, p_price: 150, p_fees: 1, p_tax_withheld: 0, p_traded_at: null, p_funds_account_id: 'f-usd', p_expected_version: 3, p_tax_to_confirm: false });
+    expect(record.args).toEqual({
+      p_holding_id: 'h-abc', p_kind: 'sell', p_trade_date: TODAY, p_units: 6, p_price: 150, p_fees: 1, p_tax_withheld: 0, p_traded_at: null, p_funds_account_id: 'f-usd',
+      p_expected_version: 3, p_expected_confirmations: { 'f-usd': '2026-10-01 00:00:00+00' }, p_tax_to_confirm: false, p_new_trade_id: calls[0].args.p_new_trade_id,
+    });
     // A member's trade is the app's: only the bot passes either of these.
     expect(record.args).not.toHaveProperty('p_source');
     expect(record.args).not.toHaveProperty('p_proposal_id');
@@ -177,6 +182,94 @@ describe('TradeForm: recording a trade', () => {
     await save();
     expect(calls.filter((c) => c.name === 'record_trade').map((c) => c.args.p_expected_version)).toEqual([3, 4]);
     expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a save a fund confirmation came between, and asks to check again', async () => {
+    answers.preview_trade = SALE_EFFECT;
+    answers.record_trade = { ok: false, error: 'fund_confirmed_since' };
+    const { onSaved } = open();
+    fillSale();
+    await check();
+    await save();
+    expect(screen.getByText('The fund\'s balance was confirmed since you checked this trade. Check it again. Nothing was saved.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save trade' }).disabled).toBe(true);
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  // SHR-418: the save went through but its answer was lost. The form cannot
+  // say nothing was saved; the trade keeps the id it was given when the form
+  // opened, so checking again finds it, and nothing is booked twice.
+  it('says when it cannot tell whether a save went through, and finds the trade when checked again', async () => {
+    answers.preview_trade = (args, n) => (n === 1 ? SALE_EFFECT : { ok: false, error: 'already_recorded', trade_id: args.p_new_trade_id });
+    answers.record_trade = new Error('Failed to fetch');
+    const { onSaved, onCancel } = open();
+    fillSale();
+    await check();
+    await save();
+    expect(screen.getByText('Couldn\'t tell whether this trade was saved (Failed to fetch). Check it again before saving: if it was saved, the check says so.')).toBeTruthy();
+    expect(screen.queryByText(/Nothing was saved/)).toBeNull();
+    expect(onSaved).not.toHaveBeenCalled();
+    await check();
+    // Enter in a field checks no more once the trade is known to be saved.
+    await act(async () => {
+      fireEvent.keyDown(screen.getByLabelText('Units traded'), { key: 'Enter' });
+    });
+    expect(calls.filter((c) => c.name === 'preview_trade')).toHaveLength(2);
+    const previews = calls.filter((c) => c.name === 'preview_trade');
+    expect(previews[1].args.p_new_trade_id).toBe(previews[0].args.p_new_trade_id);
+    expect(screen.getByText('This trade was saved already: the answer to the first save was lost on the way back. Go back to trades to see it.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save trade' }).disabled).toBe(true);
+    // Back reloads the screen, so the trades show the one that was saved.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Back to trades' }));
+    });
+    expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(calls.filter((c) => c.name === 'record_trade')).toHaveLength(1);
+  });
+
+  // Leaving a form whose save got no answer reloads the trades, so a trade
+  // that was saved shows, and is not recorded again from a fresh form.
+  it('reloads the trades when Back leaves a save that got no answer', async () => {
+    answers.preview_trade = SALE_EFFECT;
+    answers.record_trade = new Error('Failed to fetch');
+    const { onSaved, onCancel } = open();
+    fillSale();
+    await check();
+    await save();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Back to trades' }));
+    });
+    expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
+  // The first save can land only after the second check, whose figures may
+  // differ: the trade kept is the first one, so the form says so rather than
+  // closing as if what is on screen were saved.
+  it('says so when a save sent again finds the trade already saved, and Back reloads', async () => {
+    answers.preview_trade = SALE_EFFECT;
+    answers.record_trade = (args, n) => (n === 1 ? new Error('Failed to fetch') : { ok: false, error: 'already_recorded', trade_id: args.p_new_trade_id });
+    const { onSaved, onCancel } = open();
+    fillSale();
+    await check();
+    await save();
+    await check();
+    await save();
+    const records = calls.filter((c) => c.name === 'record_trade');
+    expect(records[1].args.p_new_trade_id).toBe(records[0].args.p_new_trade_id);
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(screen.getByText('This trade was saved already: the answer to the first save was lost on the way back. Go back to trades to see it.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save trade' }).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Check' }).disabled).toBe(true);
+    // An edit leaves the reason Check and Save are off on screen.
+    type('Units traded', '7');
+    expect(screen.getByText('This trade was saved already: the answer to the first save was lost on the way back. Go back to trades to see it.')).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Back to trades' }));
+    });
+    expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(onCancel).not.toHaveBeenCalled();
   });
 
   it('marks a rupee sale with no tax as to confirm', async () => {
@@ -301,9 +394,37 @@ describe('TradeForm: fixing a trade', () => {
     expect(calls.find((c) => c.name === 'fix_trade').args).toEqual({
       p_trade_id: 't-buy', p_trade_date: '2026-10-28', p_units: 5, p_price: 131, p_fees: 2, p_tax_withheld: 0,
       p_traded_at: '2026-10-28T09:30:00Z', p_funds_account_id: 'f-usd', p_tax_to_confirm: false, p_note: 'typed in the app', p_expected_version: 3,
+      p_expected_confirmations: { 'f-usd': '2026-10-01 00:00:00+00' },
     });
+    expect(calls.find((c) => c.name === 'fix_trade').args).not.toHaveProperty('p_new_trade_id');
     expect(calls.some((c) => c.name === 'record_trade')).toBe(false);
     expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it('says when it cannot tell whether a fix went through', async () => {
+    answers.preview_trade = { ...SALE_EFFECT, realised: null, funds_delta: -5 };
+    answers.fix_trade = new Error('Failed to fetch');
+    const { onSaved } = fix(BUY);
+    type('Price (USD)', '131');
+    await check();
+    await save();
+    expect(screen.getByText('Couldn\'t tell whether this fix was saved (Failed to fetch). Check it again before saving: saving the same figures twice changes nothing more.')).toBeTruthy();
+    expect(screen.queryByText(/Nothing was saved/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save trade' }).disabled).toBe(true);
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  // SHR-418: kept at its old instant, a trade moved past a fund's
+  // confirmation would still count as before it.
+  it('moves a timed trade\'s time with its date, keeping the time of day', async () => {
+    answers.preview_trade = { ...SALE_EFFECT, realised: null, funds_delta: -652 };
+    answers.fix_trade = { ok: true, trade_id: 't-buy', trades_version: 4 };
+    fix(BUY);
+    type('Date', '2026-10-30');
+    await check();
+    expect(calls[0].args.p_traded_at).toBe('2026-10-30T09:30:00.000Z');
+    await save();
+    expect(calls.find((c) => c.name === 'fix_trade').args.p_traded_at).toBe('2026-10-30T09:30:00.000Z');
   });
 
   it('lets an opening entry change its units and price, not its date', async () => {

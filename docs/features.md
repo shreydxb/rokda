@@ -470,7 +470,11 @@ Net worth, which holds the accounts.
   traded holding's trades, newest first, with brokerage, tax, what each
   sale made and "from a statement" on one the bot read off a broker's
   statement; "Record a trade" (buy, sell or split), "Fix" and "Delete" are
-  checked by the database first, and saved exactly as shown.
+  checked by the database first, and saved exactly as shown: a save is
+  refused if the holding changed or its fund's balance was confirmed since
+  the check, and a trade saved again after its answer was lost is found,
+  not booked twice. A fix that moves a timed trade to another day keeps its
+  time of day on the new day.
   A US-listed or Indian share has a withholding rate on dividends (30% and
   20.8% by default) and a fee per share in its editor, and a broker fund
   says where its holdings' dividends are paid. Each night the dividend feed
@@ -482,7 +486,8 @@ Net worth, which holds the accounts.
   from and where it goes, with the reason when the feed has flagged it.
   "Record", "Fix", "Skip" and "Restore" are checked by the database first,
   showing the net and what each fund gains or loses, and asking whether a
-  receipt was already in a balance confirmed on its day; "Add a dividend"
+  receipt was already in a balance confirmed on its day (asked again if the
+  fund is confirmed again before the answer); "Add a dividend"
   adds one the feed missed. A flagged one can be kept as it is or linked to
   the feed's dividend, and a feed dividend's one-off part given.
 - **Dividends**: dividends as passive income, in dirhams and in the scope
