@@ -157,8 +157,9 @@ plan holds.
   Editing or deleting a transfer changes both sides; Unlink makes them an
   expense and an income again. Between two rupee accounts the amount is
   entered in rupees: both sides keep the rupees and the AED figure is at
-  today's rate. Into a PPF account, a transfer that would take the financial
-  year (April to March) past ₹1,50,000 is warned of.
+  today's rate; an older one recorded in AED is edited in AED. Into a PPF
+  account, a transfer that would take the financial year (April to March)
+  past ₹1,50,000 is warned of.
 - **Refunds** are linked to the purchase they return: a refund's editor
   offers earlier purchases from the same shop or on the same account (within
   four months, with enough not yet refunded), and saving links the chosen one.

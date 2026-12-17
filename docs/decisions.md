@@ -5164,6 +5164,10 @@ and the deposit was a bill recorded as spending, which it is not.
   recorded in rupees on both sides (`record_transfer` and `update_transfer`
   take a currency and the rupee amount), the AED figure at the day's rate.
   An edit that leaves the rupees alone keeps the AED it was recorded at.
+  A transfer keeps the currency it was recorded in: one recorded in AED
+  between two rupee accounts (from before transfers kept rupees, or made
+  before a rate was set) is edited in AED, and is not converted; so is one
+  whose sides "Make these one transfer" joined in two currencies (SHR-417).
 - **The yearly deposit is a bill that moves money**
   (`recurring.transfer_to_account_id`). It reminds like any bill, and Mark
   paid opens a transfer from the account it is paid from to the PPF. Such a
