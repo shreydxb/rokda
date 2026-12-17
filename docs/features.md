@@ -816,8 +816,8 @@ went: Overview's Plan strip and To do say what it said.
   Sep`), one line of how to reply, and All unchanged, which confirms the
   balances as the check-in showed them (one never set, or changed in the app
   since, is left alone and said so). A fixed deposit or a PPF account is
-  never in it, and a balance typed for one is not matched: its value is
-  worked out, and a PPF's passbook is entered in the app. An autopay bill is asked about on its due date and each morning
+  never in it, and a balance typed for one is not set: the bot says its
+  value is worked out and that a new passbook or deposit goes in the app. An autopay bill is asked about on its due date and each morning
   after until answered, in one line (`Car EMI · AED 2,000 · due today from
   Bank. Gone out?`) with Paid, Not yet and Other amount (which asks for the
   amount, alone or as "paid 2,050"); "paid", "not yet", 👍 and 👎 still

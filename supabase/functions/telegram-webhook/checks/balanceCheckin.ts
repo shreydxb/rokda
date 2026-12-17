@@ -240,24 +240,30 @@ export async function proposeAccountBalances(
   ]);
   const roster = (members ?? []) as BalanceMember[];
   const mine = accountsForCheckin((accounts ?? []) as BalanceAccount[], roster, memberId);
+  // An FD or PPF account named is told apart from a name that matches nothing.
+  const workedOut = ((accounts ?? []) as BalanceAccount[]).filter((a) => a.type === "fd" || a.scheme != null);
   // One change per account: a name given twice keeps its last figure.
   const changes = new Map<string, { account: BalanceAccount; stored: number }>();
   const missed: string[] = [];
+  const notSet = new Set<string>();
   for (const item of items) {
     const name = typeof item.account === "string" ? item.account.trim() : "";
     const value = Number(item.balance);
     if (!name || !Number.isFinite(value)) continue;
     const account = pickCheckinAccount(mine, roster, memberId, name);
     if (!account) {
-      missed.push(name);
+      const derived = pickCheckinAccount(workedOut, roster, memberId, name);
+      if (derived) notSet.add(derived.name);
+      else missed.push(name);
       continue;
     }
     changes.set(account.id, { account, stored: OWED_TYPES.has(account.type) ? Math.abs(value) : value });
   }
 
-  const missedNote = missed.length
-    ? `Not matched: ${missed.map((m) => `"${m}"`).join(", ")}. Name it as the app does.`
-    : "";
+  const missedNote = [
+    missed.length ? `Not matched: ${missed.map((m) => `"${m}"`).join(", ")}. Name it as the app does.` : "",
+    notSet.size ? `Not set: ${[...notSet].join(", ")} ${notSet.size === 1 ? "is" : "are"} worked out, not entered. A new passbook or deposit goes in the app.` : "",
+  ].filter(Boolean).join("\n");
   if (!changes.size) {
     await reply(chatId, missedNote || "Nothing to update.");
     return;

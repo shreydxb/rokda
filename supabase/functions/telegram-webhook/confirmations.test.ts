@@ -462,7 +462,7 @@ freshTest("the check-in and a typed balance leave a PPF account alone, deposits 
 
   backend.route = { tool: "update_account_balances", args: { balances: [{ account: "PPF", balance: 100000 }] } };
   await handler(textUpdate(7241, "PPF 1,00,000"));
-  assertEquals(lastReply(), 'Not matched: "PPF". Name it as the app does.');
+  assertEquals(lastReply(), "Not set: PPF is worked out, not entered. A new passbook or deposit goes in the app.");
   assertEquals(backend.tables.bot_proposals.filter((p) => p.kind === "account_balances").length, 1);
 });
 

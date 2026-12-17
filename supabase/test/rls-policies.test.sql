@@ -1933,7 +1933,9 @@ begin
 end $$;
 call pg_temp.stale_ppf();
 
--- The daily job's touch (fd-accrual), as the service role.
+-- The daily job's touch (fd-accrual), as the service role, with no member
+-- signed in: it reaches the row past row-level security, as on Supabase.
+reset request.jwt.claim.sub;
 set role service_role;
 set request.jwt.claim.role = 'service_role';
 update accounts set scheme = 'ppf' where id = 'e1000000-0000-0000-0000-0000000000f1';
@@ -1951,6 +1953,7 @@ set role service_role;
 update households set inr_per_aed = 22 where id = 'd1000000-0000-0000-0000-000000000001';
 reset role;
 reset request.jwt.claim.role;
+set request.jwt.claim.sub = '0b000000-0000-0000-0000-00000000000b';
 do $$
 begin
   if ((select balance from accounts where id = 'e1000000-0000-0000-0000-0000000000f1') <> pg_temp.expected_ppf()) is not false then

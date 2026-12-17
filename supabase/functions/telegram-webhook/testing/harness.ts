@@ -357,6 +357,14 @@ export async function postgrest(req: Request, url: URL): Promise<Response> {
     const offset = Number(url.searchParams.get("offset") ?? 0);
     const limit = url.searchParams.get("limit");
     found = found.slice(offset, offset + Math.min(limit ? Number(limit) : Infinity, 1000));
+    // Only the columns asked for, as PostgREST returns them, so code that
+    // reads a column it did not select fails here too. A select with an
+    // embed, a rename or * is returned whole.
+    const select = url.searchParams.get("select");
+    if (select && /^[\w ,]+$/.test(select)) {
+      const cols = select.split(",").map((c) => c.trim());
+      found = found.map((r) => Object.fromEntries(cols.filter((c) => c in r).map((c) => [c, r[c]])));
+    }
     if (wantsObject) {
       return found.length === 1 ? json(found[0]) : json({ code: "PGRST116", message: "not one row" }, 406);
     }
