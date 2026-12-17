@@ -1900,6 +1900,65 @@ begin
 end $$;
 reset role;
 
+-- A PPF account is re-valued by the account trigger, which runs as whoever
+-- writes the row, so every writer needs private.ppf_value (SHR-416): a member
+-- saving a passbook, the daily job touching it, and the price feed moving the
+-- rupee rate, which re-values every rupee account. Its value is set stale
+-- with triggers off first, so each write has to work it out again.
+reset role;
+insert into accounts (id, household_id, name, type, currency, balance, is_shared, scheme, principal, interest_rate_pct, balance_as_of)
+values ('e1000000-0000-0000-0000-0000000000f1', 'd1000000-0000-0000-0000-000000000001', 'PPF', 'investment', 'INR', 0, true, 'ppf', 100000, 12, now() - interval '400 days');
+create function pg_temp.expected_ppf() returns numeric language sql as $$
+  select v.balance from accounts a, private.ppf_value(a.id, a.principal, (a.balance_as_of at time zone 'Asia/Dubai')::date, a.interest_rate_pct, household_today(), a.maturity_date) v
+  where a.id = 'e1000000-0000-0000-0000-0000000000f1';
+$$;
+create procedure pg_temp.stale_ppf() language plpgsql as $$
+begin
+  set local session_replication_role = replica;
+  update accounts set balance = 1 where id = 'e1000000-0000-0000-0000-0000000000f1';
+  set local session_replication_role = origin;
+end;
+$$;
+call pg_temp.stale_ppf();
+
+set role authenticated;
+set request.jwt.claim.sub = '0b000000-0000-0000-0000-00000000000b';
+update accounts set principal = 120000, balance_as_of = now() - interval '200 days' where id = 'e1000000-0000-0000-0000-0000000000f1';
+reset role;
+do $$
+begin
+  if ((select balance from accounts where id = 'e1000000-0000-0000-0000-0000000000f1') <> pg_temp.expected_ppf()) is not false then
+    raise exception 'ppf writers FAILED: a member''s passbook left the balance at %', (select balance from accounts where id = 'e1000000-0000-0000-0000-0000000000f1');
+  end if;
+end $$;
+call pg_temp.stale_ppf();
+
+-- The daily job's touch (fd-accrual), as the service role.
+set role service_role;
+set request.jwt.claim.role = 'service_role';
+update accounts set scheme = 'ppf' where id = 'e1000000-0000-0000-0000-0000000000f1';
+reset role;
+do $$
+begin
+  if ((select balance from accounts where id = 'e1000000-0000-0000-0000-0000000000f1') <> pg_temp.expected_ppf()) is not false then
+    raise exception 'ppf writers FAILED: the daily touch left the balance at %', (select balance from accounts where id = 'e1000000-0000-0000-0000-0000000000f1');
+  end if;
+end $$;
+call pg_temp.stale_ppf();
+
+-- The price feed's new rupee rate (price-refresh), as the service role.
+set role service_role;
+update households set inr_per_aed = 22 where id = 'd1000000-0000-0000-0000-000000000001';
+reset role;
+reset request.jwt.claim.role;
+do $$
+begin
+  if ((select balance from accounts where id = 'e1000000-0000-0000-0000-0000000000f1') <> pg_temp.expected_ppf()) is not false then
+    raise exception 'ppf writers FAILED: a new rupee rate left the balance at %', (select balance from accounts where id = 'e1000000-0000-0000-0000-0000000000f1');
+  end if;
+  raise notice 'ppf writers ok: a member''s passbook, the daily touch and a new rupee rate each re-value a PPF account';
+end $$;
+
 -- A household can still be deleted outright: the cascade takes the roster with
 -- it, and that is not "a household left without an owner".
 reset role;

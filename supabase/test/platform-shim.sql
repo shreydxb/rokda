@@ -36,6 +36,10 @@ exception when duplicate_object then null;
 end
 $$;
 
+-- On Supabase the Edge Functions' role reads and writes past row-level
+-- security; a test that runs as it has to as well.
+alter role service_role bypassrls;
+
 -- Supabase grants these to its API roles on every project; a bare Postgres
 -- grants nothing, so without them `set role authenticated` cannot reach a
 -- single table and RLS policies can never actually be exercised. Default

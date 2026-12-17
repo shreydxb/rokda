@@ -1,13 +1,13 @@
 // Proposals and their answers: balances, bare yes and no, questions Telegram refused.
 // The fake backend these drive the real handler against is testing/harness.ts.
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { accountsForCheckin, acct, backend, buildBalanceCheckinMessage, capturedIntake, CARD, EPF, FD, freshTest, GOAL, handler, HOUSEHOLD, lastReply, MARRIOTT, MEMBER, MY_BANK, MY_CURRENT, NOON, PARTNER, pickCheckinAccount, reactionUpdate, replyUpdate, ROSTER, SAM_BANK, sendCount, tapUpdate, TELEGRAM_USER, textUpdate } from "./testing/harness.ts";
+import { accountsForCheckin, acct, backend, buildBalanceCheckinMessage, capturedIntake, CARD, EPF, FD, freshTest, GOAL, handler, HOUSEHOLD, lastReply, MARRIOTT, MEMBER, MY_BANK, MY_CURRENT, NOON, PARTNER, pickCheckinAccount, PPF, reactionUpdate, replyUpdate, ROSTER, SAM_BANK, sendCount, tapUpdate, TELEGRAM_USER, textUpdate } from "./testing/harness.ts";
 // After the harness, which sets the environment env.ts reads.
 import { runBalanceCheckin } from "./checks/balanceCheckin.ts";
 import { encodeChoice } from "./choices.ts";
 
-Deno.test("the check-in covers shared accounts, the member's own, and those of a member with no Telegram, never an FD", () => {
-  const theirs = accountsForCheckin([MY_BANK, SAM_BANK, CARD, EPF, FD], ROSTER, MEMBER).map((a) => a.id);
+Deno.test("the check-in covers shared accounts, the member's own, and those of a member with no Telegram, never an FD or a PPF account", () => {
+  const theirs = accountsForCheckin([MY_BANK, SAM_BANK, CARD, EPF, FD, PPF], ROSTER, MEMBER).map((a) => a.id);
   assertEquals(theirs, [MY_BANK.id, SAM_BANK.id, CARD.id, EPF.id]);
 });
 
@@ -443,6 +443,26 @@ freshTest("All unchanged confirms the balances the check-in showed, and says wha
   // A second tap says so, and confirms nothing twice.
   await handler(tapUpdate(7233, c.id, c.buttons[0].callback_data));
   assertEquals(String(backend.telegramCalls.filter((c) => c.method === "answerCallbackQuery").at(-1)?.body.text), "Already recorded.");
+  assertEquals(backend.tables.bot_proposals.filter((p) => p.kind === "account_balances").length, 1);
+});
+
+// A PPF account's balance is worked out from its passbook (SHR-416). All
+// unchanged, or a typed figure, would move the passbook's day past the
+// deposits since and drop them, so neither the check-in nor a reply reaches it.
+freshTest("the check-in and a typed balance leave a PPF account alone, deposits since its passbook and all", async () => {
+  backend.tables.accounts.push({ ...PPF });
+  const c = await checkinSent();
+  const message = backend.telegramSent.find((m) => String(m.body.text).startsWith("November 2026 balances"))!;
+  assert(!String(message.body.text).includes("PPF"), String(message.body.text));
+  const items = (c.proposal.payload as { items: Array<{ account_id: string }> }).items;
+  assert(!items.some((i) => i.account_id === PPF.id), "All unchanged would confirm the PPF account");
+  await handler(tapUpdate(7240, c.id, c.buttons[0].callback_data));
+  const ppf = backend.tables.accounts.find((a) => a.id === PPF.id)!;
+  assertEquals([ppf.balance, ppf.balance_as_of], [150000, PPF.balance_as_of]);
+
+  backend.route = { tool: "update_account_balances", args: { balances: [{ account: "PPF", balance: 100000 }] } };
+  await handler(textUpdate(7241, "PPF 1,00,000"));
+  assertEquals(lastReply(), 'Not matched: "PPF". Name it as the app does.');
   assertEquals(backend.tables.bot_proposals.filter((p) => p.kind === "account_balances").length, 1);
 });
 
