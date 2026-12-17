@@ -1238,6 +1238,21 @@ begin
     raise exception 'ppf FAILED: an edited rupee transfer kept % rupees', side.native_amount;
   end if;
 
+  -- A transfer recorded in AED between the two rupee accounts (from before
+  -- transfers kept rupees) is edited in AED: a note-only edit keeps both
+  -- sides as they were, and rupees on it are refused (SHR-417).
+  r := record_transfer(hh, bank, ppf, 300, '2026-07-01');
+  perform update_transfer((select id from transaction_links where from_transaction_id = (r ->> 'from_transaction_id')::uuid), 300, '2026-07-01', 'Yearly deposit');
+  if (exists (select 1 from transactions where id in ((r ->> 'from_transaction_id')::uuid, (r ->> 'to_transaction_id')::uuid)
+              and (currency <> 'AED' or native_amount is not null or abs(amount) <> 300 or note is distinct from 'Yearly deposit'))) is not false then
+    raise exception 'ppf FAILED: a note-only edit of an AED transfer between rupee accounts changed its amount or currency';
+  end if;
+  begin
+    perform update_transfer((select id from transaction_links where from_transaction_id = (r ->> 'from_transaction_id')::uuid), 12, '2026-07-01', null, 300);
+    raise exception 'ppf FAILED: rupees were written on an AED transfer';
+  exception when check_violation then null;
+  end;
+
   -- A deposit re-values the account at once, whatever today is: anchored
   -- yesterday, a deposit today is in the balance.
   update accounts set principal = 100000, balance_as_of = now() - interval '1 day' where id = ppf;

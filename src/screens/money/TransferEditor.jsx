@@ -34,7 +34,7 @@ export default function TransferEditor({ transfer, household = null, householdId
           from: transfer.out.account_id,
           to: transfer.in.account_id,
           // One recorded in rupees opens in rupees.
-          amount: String(Math.abs(Number(transfer.in.currency === 'INR' && transfer.in.native_amount != null && household?.inr_per_aed ? transfer.in.native_amount : transfer.in.amount))),
+          amount: String(Math.abs(Number(recordedInRupees(transfer) && household?.inr_per_aed ? transfer.in.native_amount : transfer.in.amount))),
           occurred_at: transfer.out.occurred_at,
           note: transfer.out.note ?? '',
           owner: transfer.out.is_shared ? 'shared' : (transfer.out.owner_member_id ?? 'shared'),
@@ -43,8 +43,11 @@ export default function TransferEditor({ transfer, household = null, householdId
   );
   const accountOf = (id) => accounts.find((a) => a.id === id);
   const inrPerAed = Number(household?.inr_per_aed) || null;
-  // Rupees between two rupee accounts, once there is a rate to turn them into AED.
-  const rupees = accountOf(form.from)?.currency === 'INR' && accountOf(form.to)?.currency === 'INR' && inrPerAed != null;
+  // Rupees between two rupee accounts, once there is a rate to turn them into
+  // AED. An existing transfer keeps the currency it was recorded in: one in
+  // AED between rupee accounts (from before transfers kept rupees) stays in
+  // AED, as the database refuses rupees on it (SHR-417).
+  const rupees = inrPerAed != null && (existing ? recordedInRupees(transfer) : accountOf(form.from)?.currency === 'INR' && accountOf(form.to)?.currency === 'INR');
   const [dirty, setDirty] = useState(false);
   const [confirming, setConfirming] = useState(null); // null | 'close' | 'delete' | 'unlink'
   const [error, setError] = useState('');
@@ -343,4 +346,8 @@ export default function TransferEditor({ transfer, household = null, householdId
       </div>
     </div>
   );
+}
+
+function recordedInRupees(transfer) {
+  return transfer.in.currency === 'INR' && transfer.in.native_amount != null;
 }
