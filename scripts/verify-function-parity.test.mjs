@@ -127,6 +127,13 @@ function run({ staleDownloads = 0, awaitSeconds = 0, commitChangesFunctions = fa
   });
 }
 
+// SHR-413: the job runs with the production token in its environment, so it
+// must not run whatever version of the CLI npm serves that morning.
+it('pins the Supabase CLI it runs with the token', () => {
+  const script = readFileSync(join(REPO, 'scripts', 'verify-function-parity.sh'), 'utf8');
+  expect(script).toMatch(/SUPABASE_CLI:-npx --yes supabase@\d+\.\d+\.\d+\}/);
+});
+
 describe('SHR-304: waiting for a deploy that is in flight', () => {
   it('passes when production already matches', async () => {
     listFunctions();
@@ -144,7 +151,7 @@ describe('SHR-304: waiting for a deploy that is in flight', () => {
     expect(r.downloads).toBe(3);
   });
 
-  it('does not wait unless told to, so a branch or a local run fails at once', async () => {
+  it('does not wait unless told to, so a daily or local run fails at once', async () => {
     listFunctions();
     const r = await run({ staleDownloads: 5, awaitSeconds: 0, commitChangesFunctions: true });
     expect(r.code).toBe(1);
@@ -177,6 +184,15 @@ describe('SHR-304: waiting for a deploy that is in flight', () => {
     expect(r.downloads).toBe(1);
   });
 
+  // SHR-413: the check runs only on main now, so there is no branch mode. The
+  // old flag, passed by hand, must not quietly excuse drift.
+  it('fails on a stale function even when given the retired --branch flag', async () => {
+    listFunctions();
+    const r = await run({ staleDownloads: 5, args: ['--branch'] });
+    expect(r.out).not.toMatch(/branch mode/);
+    expect(r.code).toBe(1);
+  });
+
   it('never waits on a function the platform is not serving', async () => {
     listFunctions({ status: 'THROTTLED' });
     const r = await run({ staleDownloads: 1, awaitSeconds: 60, commitChangesFunctions: true });
@@ -204,13 +220,6 @@ describe('a verify_jwt change this commit makes', () => {
     return base;
   }
 
-  it('does not block a branch that makes it', async () => {
-    const base = beforeTheDeploy();
-    const r = await run({ baseRef: 'base', baseConfig: base, args: ['--branch'] });
-    expect(r.out).toMatch(/when this branch merges and deploys/);
-    expect(r.code).toBe(0);
-  });
-
   it('is waited for on main, like a source change, and fails if the deploy never applies it', async () => {
     const base = beforeTheDeploy();
     const r = await run({ baseRef: 'base', baseConfig: base, awaitSeconds: 2, commitChangesFunctions: true });
@@ -220,9 +229,9 @@ describe('a verify_jwt change this commit makes', () => {
     expect(r.downloads).toBeGreaterThan(1);
   });
 
-  it('is drift without a base, and fails at once even on a branch', async () => {
+  it('is drift without a base, and fails at once', async () => {
     beforeTheDeploy();
-    const r = await run({ args: ['--branch'], awaitSeconds: 60, commitChangesFunctions: true });
+    const r = await run({ awaitSeconds: 60, commitChangesFunctions: true });
     expect(r.out).toMatch(/verify_jwt=true EXPECTED false/);
     expect(r.code).toBe(1);
     expect(r.downloads).toBe(1);
@@ -230,7 +239,7 @@ describe('a verify_jwt change this commit makes', () => {
 
   it('is drift when the base cannot be read, and says so', async () => {
     beforeTheDeploy();
-    const r = await run({ baseRef: 'base', args: ['--branch'] });
+    const r = await run({ baseRef: 'base' });
     expect(r.out).toMatch(/could not read supabase\/config.toml at base/);
     expect(r.code).toBe(1);
   });

@@ -270,20 +270,19 @@ describe('deployment configuration, which no source hash can see', () => {
 
 // A commit that changes verify_jwt in config.toml differs from production
 // until it deploys, exactly as one that changes source does. Told apart from
-// drift by the base: production still configured as the commit before (on
-// main) or main (on a branch) declares.
+// drift by the base: production still configured as the commit before
+// declares.
 describe('a verify_jwt change this commit makes, awaiting its deploy', () => {
   const DECLARED = { 'fd-accrual': { verifyJwt: false } };
   const BASE = { 'fd-accrual': { verifyJwt: true } };
 
-  function rowFor({ deployed, base = BASE, branch = false, sourceChanged = true }) {
+  function rowFor({ deployed, base = BASE, sourceChanged = true }) {
     return compare({
       repo: [{ slug: 'fd-accrual', digest: 'new', files: {} }],
       deployedManifests: [{ slug: 'fd-accrual', digest: sourceChanged ? 'old' : 'new', files: {} }],
       deployedSlugs: ['fd-accrual'],
       declared: DECLARED,
       deployedState: { 'fd-accrual': { verifyJwt: deployed, status: 'ACTIVE' } },
-      branch,
       baseDeclared: base,
     })[0];
   }
@@ -295,13 +294,7 @@ describe('a verify_jwt change this commit makes, awaiting its deploy', () => {
     expect(row.deployedVerifyJwt).toBe(true);
   });
 
-  it('does not block a branch, as a source difference does not', () => {
-    const row = rowFor({ deployed: true, branch: true });
-    expect(isBlocking(row)).toBe(false);
-    expect(onlyAwaitingDeploy([row])).toBe(false);
-  });
-
-  it('blocks on main until the deploy lands, and is worth waiting for there', () => {
+  it('blocks until the deploy lands, and is worth waiting for there', () => {
     const row = rowFor({ deployed: true });
     expect(isBlocking(row)).toBe(true);
     expect(onlyAwaitingDeploy([row])).toBe(true);
@@ -320,12 +313,10 @@ describe('a verify_jwt change this commit makes, awaiting its deploy', () => {
 
   it('is still drift when production matches neither this commit nor the base', () => {
     // The base already said false, so a production true is nobody's change.
-    for (const branch of [false, true]) {
-      const row = rowFor({ deployed: true, base: { 'fd-accrual': { verifyJwt: false } }, branch });
-      expect(row.configState).toBe('drift');
-      expect(isBlocking(row)).toBe(true);
-      expect(onlyAwaitingDeploy([row])).toBe(false);
-    }
+    const row = rowFor({ deployed: true, base: { 'fd-accrual': { verifyJwt: false } } });
+    expect(row.configState).toBe('drift');
+    expect(isBlocking(row)).toBe(true);
+    expect(onlyAwaitingDeploy([row])).toBe(false);
   });
 
   it('is drift when no base was given, or the base does not declare the function', () => {
@@ -400,8 +391,7 @@ describe('a declared function with no source and no deployment', () => {
   });
 
   // The fresh review of PR 4: no deploy can supply a function with no
-  // source, so a pull request that deletes one's directory and keeps its
-  // declaration fails there, not on main after it merges.
+  // source, so it blocks on main whether or not this is a release.
   it('blocks outside a release too, and is not a deploy to wait for', () => {
     const rows = compare(base);
     const row = rows.find((r) => r.slug === 'missing');
@@ -440,110 +430,39 @@ describe('reading verify_jwt out of supabase/config.toml', () => {
   });
 });
 
-// A PR that changes an Edge Function is different from production by
-// construction, and cannot be deployed until it merges. Blocking on that made
-// every such PR permanently red -- which is what happened to the PR carrying
-// this very change, and is why the check needs to know which ref it is on.
-describe('branch mode: a proposed change is not production drift', () => {
-  function staleRow({ branch }) {
-    return compare({
+// The check runs only on main (SHR-413), so a source difference is always
+// production lagging main: the finding this whole check exists for --
+// telegram-webhook ran an 8 Sep build for five days while main had moved on.
+describe('what blocks', () => {
+  const stale = { state: 'stale-deployment', platformStatus: 'ACTIVE', configState: 'ok' };
+
+  it('blocks a stale deployment', () => {
+    const row = compare({
       repo: [{ slug: 'telegram-webhook', digest: 'new', files: { 'index.ts': 'a' } }],
       deployedManifests: [{ slug: 'telegram-webhook', digest: 'old', files: { 'index.ts': 'b' } }],
       deployedSlugs: ['telegram-webhook'],
       declared: { 'telegram-webhook': { verifyJwt: false } },
       deployedState: { 'telegram-webhook': { verifyJwt: false, status: 'ACTIVE' } },
-      branch,
     })[0];
-  }
-
-  it('blocks a stale deployment on the deployed line', () => {
-    // The finding this whole check exists for: telegram-webhook ran an 8 Sep
-    // build for five days while main had moved on.
-    const row = staleRow({ branch: false });
     expect(row.state).toBe('stale-deployment');
     expect(isBlocking(row)).toBe(true);
   });
 
-  it('reports the same difference on a branch without blocking it', () => {
-    const row = staleRow({ branch: true });
-    expect(row.state).toBe('stale-deployment');
-    expect(row.sourceParityAdvisory).toBe(true);
-    expect(isBlocking(row)).toBe(false);
-  });
-
-  it('still blocks everything a branch cannot excuse', () => {
-    const rows = compare({
-      repo: [{ slug: 'telegram-webhook', digest: 'd', files: {} }],
-      deployedManifests: [
-        { slug: 'telegram-webhook', digest: 'd', files: {} },
-        { slug: 'scratch', digest: 'x', files: {} },
-      ],
-      deployedSlugs: ['scratch', 'telegram-webhook'],
-      declared: { 'telegram-webhook': { verifyJwt: false } },
-      // Config drift and a function running from no commit are statements
-      // about production, true whichever ref is being checked.
-      deployedState: {
-        'telegram-webhook': { verifyJwt: true, status: 'ACTIVE' },
-        scratch: { verifyJwt: true, status: 'ACTIVE' },
-      },
-      branch: true,
-    });
-    const webhook = rows.find((r) => r.slug === 'telegram-webhook');
-    const orphan = rows.find((r) => r.slug === 'scratch');
-    expect(webhook.configState).toBe('drift');
-    expect(isBlocking(webhook)).toBe(true);
-    expect(orphan.state).toBe('orphan-deployment');
-    expect(isBlocking(orphan)).toBe(true);
-  });
-
-  it('still blocks a function the platform is not serving', () => {
-    const row = compare({
-      repo: [{ slug: 'telegram-webhook', digest: 'd', files: {} }],
-      deployedManifests: [{ slug: 'telegram-webhook', digest: 'd', files: {} }],
-      deployedSlugs: ['telegram-webhook'],
-      declared: { 'telegram-webhook': { verifyJwt: false } },
-      deployedState: { 'telegram-webhook': { verifyJwt: false, status: 'REMOVED' } },
-      branch: true,
-    })[0];
-    expect(isBlocking(row)).toBe(true);
-  });
-});
-
-// Branch mode makes a source difference advisory, which is right: a branch
-// that changes a function is different from production by construction. It
-// used to return early on that, so two checks that have nothing to do with
-// branches were skipped whenever the same branch also edited the source.
-describe('branch mode excuses being undeployed, and nothing else', () => {
-  const onABranchThatChangedTheSource = {
-    state: 'stale-deployment',
-    sourceParityAdvisory: true,
-    platformStatus: 'ACTIVE',
-    configState: 'match',
-  };
-
-  it('does not block on source alone', () => {
-    expect(isBlocking(onABranchThatChangedTheSource)).toBe(false);
-  });
-
-  it('still blocks when the gateway config has drifted', () => {
+  it('blocks when the gateway config has drifted', () => {
     // verify_jwt drift on telegram-webhook means every Telegram call is being
     // 401ed at the gateway right now, however green the source looks.
-    expect(isBlocking({ ...onABranchThatChangedTheSource, configState: 'drift' })).toBe(true);
+    expect(isBlocking({ ...stale, state: 'in-sync', configState: 'drift' })).toBe(true);
   });
 
-  it('still blocks when the platform is not serving the function', () => {
+  it('blocks when the platform is not serving the function', () => {
     for (const platformStatus of ['THROTTLED', 'REMOVED', 'INACTIVE']) {
-      expect(isBlocking({ ...onABranchThatChangedTheSource, platformStatus })).toBe(true);
+      expect(isBlocking({ ...stale, state: 'in-sync', platformStatus })).toBe(true);
     }
   });
 
-  it('still blocks on an orphan or unreadable deployment', () => {
-    expect(isBlocking({ ...onABranchThatChangedTheSource, state: 'orphan-deployment' })).toBe(true);
-    expect(isBlocking({ ...onABranchThatChangedTheSource, state: 'unreadable' })).toBe(true);
-  });
-
-  it('keeps blocking on stale source when it is not advisory, as on main', () => {
-    expect(isBlocking({ ...onABranchThatChangedTheSource, sourceParityAdvisory: false })).toBe(true);
+  it('blocks on an orphan or unreadable deployment', () => {
+    expect(isBlocking({ ...stale, state: 'orphan-deployment' })).toBe(true);
+    expect(isBlocking({ ...stale, state: 'unreadable' })).toBe(true);
   });
 });
 
@@ -575,10 +494,6 @@ describe('onlyAwaitingDeploy: which failures are worth waiting out', () => {
     expect(onlyAwaitingDeploy([stale, { slug: 'y', state: 'not-deployed', required: true, configState: 'n/a' }])).toBe(false);
   });
 
-  it('ignores an advisory difference on a branch, which is not blocking at all', () => {
-    expect(onlyAwaitingDeploy([{ ...stale, sourceParityAdvisory: true }])).toBe(false);
-  });
-
   // The group 5 review: waiting cannot make the platform report a field it
   // left out, so a release row missing one fails at once rather than after the
   // wait.
@@ -587,4 +502,15 @@ describe('onlyAwaitingDeploy: which failures are worth waiting out', () => {
     expect(onlyAwaitingDeploy([{ ...stale, required: true, configState: 'unknown' }])).toBe(false);
     expect(onlyAwaitingDeploy([{ ...stale, required: true }])).toBe(true);
   });
+});
+
+// The production comparison runs only on main (SHR-413), so it no longer
+// stops a pull request that deletes a function's directory and keeps its
+// declaration. This needs no credentials: it reads the repository alone, and
+// runs on every pull request.
+it('every function supabase/config.toml declares has source in the repository', () => {
+  const declared = Object.keys(declaredFunctionConfig());
+  // An unreadable config.toml reads as declaring nothing, which would pass.
+  expect(declared.length).toBeGreaterThan(0);
+  expect(declared.filter((slug) => !repoFunctionSlugs().includes(slug))).toEqual([]);
 });

@@ -5,6 +5,12 @@ name: CI
 # request, and a private repository pays for its minutes. A newer push to a
 # pull request cancels the run it supersedes; a run on main always finishes,
 # because each merge's release check matters.
+#
+# No job that runs a pull request's code holds a production secret
+# (SHR-413): on a pull request GitHub runs this file as the pull request has
+# it. The release job below runs only on main, in the `production`
+# environment, which only main may use. The Edge Function comparison is in
+# functions.yml, which runs only on main.
 on:
   push:
     branches: [main]
@@ -173,69 +179,6 @@ jobs:
           supabase/functions/_shared/redactSecrets.test.ts
           supabase/functions/dividend-refresh/sources.test.ts
 
-  functions:
-    name: deployed Edge Functions match this commit
-    runs-on: ubuntu-latest
-    env:
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
-      # On main, a push that changes an Edge Function is being deployed by the
-      # Supabase GitHub integration while this job runs. Without a wait the
-      # first comparison could read the previous build and turn main red for
-      # nothing -- it happened for #38 and #40 (SHR-304).
-      # The script waits only when the sole failure is a stale deployment, or a
-      # verify_jwt this commit changes, AND this commit changed
-      # supabase/functions or config.toml; verify_jwt drift, an orphan or a
-      # function not being served still fail at once. Zero everywhere else.
-      AWAIT_DEPLOY_SECONDS: ${{ github.ref == 'refs/heads/main' && '300' || '0' }}
-      # Where production is deployed from: on main the commit before this one,
-      # elsewhere main itself (fetched below). Its config.toml is how the check
-      # tells a verify_jwt this commit changes, still awaiting its deploy, from
-      # drift that nothing is about to fix.
-      PARITY_BASE_REF: ${{ github.ref == 'refs/heads/main' && 'HEAD~1' || 'refs/remotes/origin/main' }}
-    steps:
-      # Depth 2 so the script can see what this commit changed (HEAD~1).
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Fetch main, which production is deployed from
-        if: github.ref != 'refs/heads/main'
-        run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
-
-      # Deployed state is only readable with an access token, and a pull
-      # request from a fork never gets one. Rather than let "not checked"
-      # quietly read as "no drift" -- the exact way the migration snapshot
-      # reported 0 drifting while covering 32 of 38 migrations -- the two
-      # cases are separated: on main a missing token FAILS, everywhere else
-      # it is an explicit warning that parity was not established.
-      # --branch on anything that is not main. A branch that changes a function
-      # differs from production by construction and cannot be deployed until it
-      # merges, so blocking on that difference makes every such PR permanently
-      # red and the check useless as a merge gate. It is still reported, and
-      # everything a branch cannot excuse -- an orphan deployment, a function
-      # the platform is not serving, verify_jwt disagreeing with config.toml
-      # in a way this branch did not propose -- still blocks here. On main the
-      # source difference blocks again, which is where the 8 Sep drift this
-      # job exists for actually showed up.
-      - name: Compare deployed Edge Functions with this commit
-        run: |
-          if [ "$GITHUB_REF" = "refs/heads/main" ]; then BRANCH_FLAG=""; else BRANCH_FLAG="--branch"; fi
-          if [ -n "$SUPABASE_ACCESS_TOKEN" ] && [ -n "$SUPABASE_PROJECT_REF" ]; then
-            npm run verify:functions -- $BRANCH_FLAG
-          elif [ "$GITHUB_REF" = "refs/heads/main" ]; then
-            echo "::error::No Supabase credentials, so deployment parity was not checked. On main that is a failure, not a pass."
-            exit 1
-          else
-            echo "::warning::Deployment parity NOT checked — no Supabase credentials on this ref. This run does not establish that production matches this commit."
-            echo "deployment parity: not checked (no credentials on this ref)" >> "$GITHUB_STEP_SUMMARY"
-          fi
-
   # A migration goes to production on "apply and merge", before the merge
   # (AGENTS.md, "Production"): merged first, the live app would ask for what
   # the database does not have yet. This check is red while the pull request
@@ -360,21 +303,20 @@ jobs:
     # identically. Move it deliberately, and compare a fresh build with
     # production when doing so (docs/environments.md).
     runs-on: ubuntu-24.04
+    # Its secrets are in the `production` environment, which only main may use.
+    environment: production
     env:
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
-      # The ledger is read over a direct connection: the first run of this job
-      # got a 403 from the Management API's database-query endpoint, from the
-      # same token that lists and downloads Edge Functions without trouble.
-      # That grant is account-level and not something this repository controls,
-      # and a direct connection is the better transport anyway -- it returns
-      # the migration SQL in full, so the content fingerprint keeps meaning
-      # something. Same connection string docs/backup-restore.md §3 uses.
-      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-      # Same race as the functions job, and this job starts only ~40s later
-      # (SHR-304). It has never lost it, but nothing guarantees the deploy is
+      # The secrets are set only on the step that compares production (below),
+      # not here, so installing packages never runs with them loaded.
+      #
+      # Same race as the function check in functions.yml, and this job starts
+      # only ~40s later (SHR-304). It has never lost it, but nothing guarantees the deploy is
       # faster than the jobs this one waits on.
       AWAIT_DEPLOY_SECONDS: '300'
+      # The commit before this one, which production was deployed from: its
+      # config.toml tells a verify_jwt this commit changes, still awaiting its
+      # deploy, from drift (functions.yml sets the same).
+      PARITY_BASE_REF: HEAD~1
       # A local Postgres, to build this commit's catalog and compare
       # production's with it (F-02). The production connection is
       # SUPABASE_DB_URL; libpq takes host, user and password from that URL
@@ -400,12 +342,21 @@ jobs:
       - name: Install PostgreSQL and the pg_cron/pg_net test stubs
         run: bash scripts/ci-postgres.sh
 
-      # No credential fallback here, unlike the functions job: that one runs on
-      # every ref including forks, where a missing token is a fact about the
-      # ref rather than a fault. This job only ever runs on main, where a
-      # missing token means the release was not verified -- and "not checked"
-      # reading as "passed" is the exact failure this whole job exists to stop.
+      # No credential fallback: a missing token means the release was not
+      # verified -- and "not checked" reading as "passed" is the exact failure
+      # this whole job exists to stop.
       - name: Verify production is running this commit
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          # The ledger is read over a direct connection: the first run of this job
+          # got a 403 from the Management API's database-query endpoint, from the
+          # same token that lists and downloads Edge Functions without trouble.
+          # That grant is account-level and not something this repository controls,
+          # and a direct connection is the better transport anyway -- it returns
+          # the migration SQL in full, so the content fingerprint keeps meaning
+          # something. Same connection string docs/backup-restore.md §3 uses.
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: npm run verify:release
 
       # The database and functions are proven above; this proves the site

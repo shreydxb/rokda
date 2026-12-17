@@ -208,13 +208,8 @@ export function repoFunctionSlugs(functionsRoot = FUNCTIONS_DIR) {
 //                    actually be live. Off by default, because between merging
 //                    a new function and deploying it, not-deployed is a
 //                    deployment decision rather than a fault.
-//   `branch`         this ref is not the deployed line, so "production is not
-//                    running this commit" is not a fault -- it is the whole
-//                    point of a branch. See isBlocking() for why the other
-//                    states still block here.
-//   `baseDeclared`   config.toml as the base declares it: the main this
-//                    branch would merge into, or on main the commit before
-//                    this one. Production is deployed from there. When this
+//   `baseDeclared`   config.toml as the base declares it: the commit before
+//                    this one on main. Production is deployed from there. When this
 //                    commit changes a function's verify_jwt and production
 //                    still has the base's value, the difference is this
 //                    commit's change awaiting its deploy ('pending'), not
@@ -226,7 +221,6 @@ export function compare({
   declared = {},
   deployedState = {},
   requireDeployed = false,
-  branch = false,
   baseDeclared = null,
 }) {
   const repoBySlug = new Map(repo.map((m) => [m.slug, m]));
@@ -244,7 +238,7 @@ export function compare({
     // Production is configured exactly as the base says, and this commit is
     // what changes it. Only a deploy of this commit can close that gap.
     if (baseDeclared?.[slug]?.verifyJwt === got) {
-      return { configState: 'pending', configChangeAdvisory: branch, expectedVerifyJwt: want, deployedVerifyJwt: got };
+      return { configState: 'pending', expectedVerifyJwt: want, deployedVerifyJwt: got };
     }
     return { configState: 'drift', expectedVerifyJwt: want, deployedVerifyJwt: got };
   };
@@ -271,9 +265,6 @@ export function compare({
       slug,
       state: local.digest === live.digest ? 'in-sync' : 'stale-deployment',
       required,
-      // On a branch, a source difference is this branch's proposed change
-      // awaiting a deploy it cannot have yet -- reported, not blocking.
-      sourceParityAdvisory: branch,
       repoDigest: local.digest,
       deployedDigest: live.digest,
       platformStatus,
@@ -298,9 +289,10 @@ export function compare({
   // Declared in config.toml with neither source nor a deployment: in no row
   // above, so a release passed without naming it (round 2 of the outside
   // review). Blocking everywhere, not only in release mode: no deploy can
-  // supply a function with no source, so a pull request that deletes one's
-  // directory and keeps its declaration fails there, not on main (the fresh
-  // review of PR 4).
+  // supply a function with no source (the fresh review of PR 4). A pull
+  // request is stopped earlier by a credential-free test
+  // (compare-functions.test.mjs, "every function supabase/config.toml
+  // declares has source").
   for (const slug of Object.keys(declared).sort()) {
     if (!repoBySlug.has(slug) && !deployedSlugs.includes(slug)) {
       rows.push({ slug, state: 'declared-only', required: true, configState: 'n/a' });
@@ -358,7 +350,7 @@ export function unreported(row) {
 // by default -- a function committed but not yet released is a deployment
 // decision, the same way a pending migration is -- but it does under
 // `requireDeployed`, which is what makes a release check a release check
-// rather than a second pre-merge check (QA #7). unreadable fails too: an
+// rather than a second run of functions.yml's check (QA #7). unreadable fails too: an
 // unproven parity claim is not a passing one, which is the lesson of the
 // migration snapshot reading "0 drifting" while covering 32 of 38.
 //
@@ -371,18 +363,6 @@ export function unreported(row) {
 // A function the platform is not actively serving blocks for the same reason:
 // whatever its source says, it is not answering.
 export function isBlocking(row) {
-  // Config and platform status come FIRST, because they are statements about
-  // production that hold whatever branch is being checked and whatever the
-  // source says.
-  //
-  // They used to come last, after an early return for stale-deployment. On a
-  // branch that changed a function's source -- which is every branch that
-  // touches one -- that early return fired and these were never reached. A
-  // webhook whose gateway rejects every Telegram call with 401, or one the
-  // platform has THROTTLED or REMOVED, reported blocking:false as long as the
-  // same branch also edited its source. The advisory was meant to excuse one
-  // thing, a branch not being deployed yet, and quietly excused two others
-  // that have nothing to do with branches.
   if (row.configState === 'drift') return true;
   if (row.platformStatus != null && row.platformStatus !== 'ACTIVE') return true;
   // A release check cannot pass what it could not see: in release mode a
@@ -390,24 +370,18 @@ export function isBlocking(row) {
   // fails, rather than passing on the source alone (outside review, F-05).
   if (row.required && unreported(row).length > 0) return true;
 
-  // verify_jwt as the base declares it, while this commit changes it. On a
-  // branch that is the proposed change, exactly as a source difference is. On
-  // main it blocks until the deploy lands, and onlyAwaitingDeploy lets the
-  // check wait for that deploy as it does for source.
-  if (row.configState === 'pending' && !row.configChangeAdvisory) return true;
+  // verify_jwt as the base declares it, while this commit changes it. It
+  // blocks until the deploy lands, and onlyAwaitingDeploy lets the check wait
+  // for that deploy as it does for source.
+  if (row.configState === 'pending') return true;
 
   if (row.state === 'orphan-deployment' || row.state === 'unreadable') return true;
   if (row.state === 'not-deployed' || row.state === 'declared-only') return !!row.required;
 
-  // The one state whose meaning depends on which ref is being checked. On main
-  // it is the finding this whole check exists for -- telegram-webhook ran an
-  // 8 Sep build for five days while main had moved on. On a branch it is
-  // unavoidable and says nothing: a branch that changes a function is
-  // different from production by construction, and cannot be deployed until it
-  // merges, so blocking on it makes every such PR permanently red and the
-  // check useless as a merge gate.
-  if (row.state === 'stale-deployment') return !row.sourceParityAdvisory;
-  return false;
+  // The finding this whole check exists for: telegram-webhook ran an 8 Sep
+  // build for five days while main had moved on. The check runs only on main
+  // (SHR-413), so a difference is always production lagging main.
+  return row.state === 'stale-deployment';
 }
 
 // Whether this comparison fails ONLY because production has not yet received
@@ -482,12 +456,11 @@ const isMainModule = process.argv[1] && import.meta.url === pathToFileURL(proces
 if (isMainModule) {
   const args = process.argv.slice(2);
   const requireDeployed = args.includes('--require-deployed');
-  const branch = args.includes('--branch');
   const baseConfigAt = args.indexOf('--base-config');
   const baseConfigPath = baseConfigAt >= 0 ? args[baseConfigAt + 1] : null;
   const [deployedDir, listPath] = args.filter((a, i) => !a.startsWith('--') && (baseConfigAt < 0 || i !== baseConfigAt + 1));
   if (!deployedDir || !listPath || (baseConfigAt >= 0 && !baseConfigPath)) {
-    console.error('usage: node scripts/compare-functions.mjs <deployed-functions-dir> <deployed-list.json> [--require-deployed] [--branch] [--base-config <config.toml>]');
+    console.error('usage: node scripts/compare-functions.mjs <deployed-functions-dir> <deployed-list.json> [--require-deployed] [--base-config <config.toml>]');
     console.error('  both are produced by scripts/verify-function-parity.sh — run that instead.');
     process.exit(2);
   }
@@ -509,7 +482,7 @@ if (isMainModule) {
   const repo = repoFunctionSlugs().map((slug) => manifest(FUNCTIONS_DIR, slug));
   const deployedManifests = deployedSlugs.map((slug) => manifest(deployedDir, slug)).filter(Boolean);
 
-  const rows = compare({ repo, deployedManifests, deployedSlugs, declared, deployedState, requireDeployed, branch, baseDeclared });
+  const rows = compare({ repo, deployedManifests, deployedSlugs, declared, deployedState, requireDeployed, baseDeclared });
   const tally = { 'in-sync': 0, 'stale-deployment': 0, 'not-deployed': 0, 'orphan-deployment': 0, unreadable: 0, 'declared-only': 0 };
   let configDrift = 0;
   let configPending = 0;
@@ -532,11 +505,7 @@ if (isMainModule) {
 
   const blocking = rows.filter(isBlocking).length;
   const requiredMissing = rows.filter((r) => r.state === 'not-deployed' && r.required).length;
-  const mode = requireDeployed
-    ? ' (release mode: every function config.toml declares must be live)'
-    : branch
-      ? ' (branch mode: a source difference is this branch awaiting deployment, not production drift)'
-      : '';
+  const mode = requireDeployed ? ' (release mode: every function config.toml declares must be live)' : '';
   console.log(`\n${rows.length} functions${mode}`);
   console.log(`  ${tally['in-sync']} in sync with this commit`);
   console.log(`  ${tally['stale-deployment']} deployed but DIFFERENT from this commit`);
@@ -550,11 +519,7 @@ if (isMainModule) {
   if (requireDeployed) console.log(`  ${notReported} declared, with verify_jwt or status the platform did not report (release mode fails on these)`);
 
   if (tally['stale-deployment'] > 0) {
-    console.log(
-      branch
-        ? `\n${tally['stale-deployment']} function(s) above differ from production because this branch changes them. Deploy after merging: supabase functions deploy <slug> --project-ref <ref>`
-        : `\nRedeploy the function(s) above: supabase functions deploy <slug> --project-ref <ref>`,
-    );
+    console.log(`\nRedeploy the function(s) above: supabase functions deploy <slug> --project-ref <ref>`);
   }
   if (tally['orphan-deployment'] > 0) {
     console.log(`Remove or commit the orphan(s) above: supabase functions delete <slug> --project-ref <ref>`);
@@ -564,9 +529,7 @@ if (isMainModule) {
   }
   if (configPending > 0) {
     console.log(
-      branch
-        ? `verify_jwt changes above take effect when this branch merges and deploys.`
-        : `verify_jwt above is still the previous commit's. If the deploy of this commit does not change it, set it in the dashboard (Edge Functions -> the function -> Details) or deploy from a checkout: supabase functions deploy <slug> --project-ref <ref>`,
+      `verify_jwt above is still the previous commit's. If the deploy of this commit does not change it, set it in the dashboard (Edge Functions -> the function -> Details) or deploy from a checkout: supabase functions deploy <slug> --project-ref <ref>`,
     );
   }
   if (requiredMissing > 0) {
