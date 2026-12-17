@@ -1211,6 +1211,25 @@ begin
   if (v.balance <> 180184 or v.building <> 0) is not false then
     raise exception 'ppf FAILED: after maturity balance % with % building, expected 180184 with 0', v.balance, v.building;
   end if;
+  -- Maturing on 31 March 2027, March earns its 1,600 and the year's 18,400 is
+  -- added once: on the day, the day after and a year on (SHR-416). The day
+  -- before, March has not ended and is not counted.
+  select * into v from private.ppf_value(ppf, 100000, date '2026-04-10', 12, date '2027-03-30', date '2027-03-31');
+  if (v.balance <> 176800 or v.building <> 16800) is not false then
+    raise exception 'ppf FAILED: the day before a 31 March maturity, balance % with % building, expected 176800 with 16800', v.balance, v.building;
+  end if;
+  select * into v from private.ppf_value(ppf, 100000, date '2026-04-10', 12, date '2027-03-31', date '2027-03-31');
+  if (v.balance <> 178400 or v.building <> 0) is not false then
+    raise exception 'ppf FAILED: on a 31 March maturity, balance % with % building, expected 178400 with 0', v.balance, v.building;
+  end if;
+  select * into v from private.ppf_value(ppf, 100000, date '2026-04-10', 12, date '2027-04-01', date '2027-03-31');
+  if (v.balance <> 178400 or v.building <> 0) is not false then
+    raise exception 'ppf FAILED: the day after a 31 March maturity, balance % with % building, expected 178400 with 0', v.balance, v.building;
+  end if;
+  select * into v from private.ppf_value(ppf, 100000, date '2026-04-10', 12, date '2028-04-01', date '2027-03-31');
+  if (v.balance <> 178400 or v.building <> 0) is not false then
+    raise exception 'ppf FAILED: a year after a 31 March maturity, balance % with % building, expected 178400 with 0', v.balance, v.building;
+  end if;
 
   -- Editing a rupee transfer sets its rupees too.
   perform update_transfer((select id from transaction_links where from_transaction_id = (r ->> 'from_transaction_id')::uuid), 2400, '2026-05-03', null, 60000);
@@ -1227,6 +1246,25 @@ begin
   if (now_balance < 105000) is not false then
     raise exception 'ppf FAILED: a deposit today left the balance at %', now_balance;
   end if;
+
+  -- A bot balance proposal, All unchanged included, leaves a PPF account
+  -- alone: confirming it would move the passbook's day past the deposits
+  -- and drop them (SHR-416).
+  insert into bot_proposals (id, household_id, member_id, kind, payload, chat_id)
+  values ('cdcdcdcd-0000-4000-8000-0000000000f3', hh, '22222222-2222-2222-2222-222222222222', 'account_balances',
+          jsonb_build_object('items', jsonb_build_array(jsonb_build_object('account_id', ppf, 'name', 'PPF', 'old_balance', now_balance, 'new_balance', now_balance))), 1001);
+  r := apply_bot_proposal('cdcdcdcd-0000-4000-8000-0000000000f3', '22222222-2222-2222-2222-222222222222');
+  if (jsonb_array_length(r -> 'applied') <> 0 or r -> 'skipped' -> 0 ->> 'reason' <> 'unavailable') is not false then
+    raise exception 'ppf FAILED: a bot balance proposal for a PPF account gave %', r;
+  end if;
+  if ((select balance from accounts where id = ppf) <> now_balance
+      or (select balance_as_of from accounts where id = ppf) > now() - interval '1 day') is not false then
+    raise exception 'ppf FAILED: a bot balance proposal moved the PPF account''s passbook';
+  end if;
+  -- The proposal marked this transaction's balance changes as the bot's,
+  -- and this file is one transaction: later cases are not the bot's.
+  perform set_config('rokda.balance_source', '', true);
+  perform set_config('rokda.balance_member', '', true);
 
   begin
     update recurring set transfer_to_account_id = '99999999-9999-9999-9999-99999999000b'

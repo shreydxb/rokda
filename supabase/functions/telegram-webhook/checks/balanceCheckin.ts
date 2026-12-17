@@ -30,6 +30,7 @@ export type BalanceAccount = {
   balance_as_of: string | null;
   owner_member_id: string | null;
   is_shared: boolean;
+  scheme?: string | null;
 };
 
 export type BalanceMember = { id: string; display_name: string; telegram_user_id: number | null };
@@ -40,11 +41,13 @@ export const OWED_TYPES = new Set(["credit_card", "loan"]);
 
 // The accounts a member reports on: shared ones, their own, and those of a
 // member with no Telegram link (who would otherwise never be asked). An FD's
-// balance is computed, never entered, so it is left out.
+// or a PPF account's balance is worked out, never entered, so it is left
+// out: confirming a PPF's would move its passbook's day past the deposits
+// since and drop them (SHR-416).
 export function accountsForCheckin<T extends BalanceAccount>(accounts: T[], members: BalanceMember[], memberId: string): T[] {
   const unlinked = new Set(members.filter((m) => m.telegram_user_id == null).map((m) => m.id));
   return accounts.filter(
-    (a) => a.type !== "fd" && (a.is_shared || a.owner_member_id == null || a.owner_member_id === memberId || unlinked.has(a.owner_member_id)),
+    (a) => a.type !== "fd" && a.scheme == null && (a.is_shared || a.owner_member_id == null || a.owner_member_id === memberId || unlinked.has(a.owner_member_id)),
   );
 }
 
@@ -127,7 +130,7 @@ export async function runBalanceCheckin(today = householdToday()): Promise<{ sen
       if (alreadySent) continue;
 
       const [{ data: accounts }, { data: members }] = await Promise.all([
-        supabase.from("accounts").select("id, name, type, currency, balance, balance_as_of, owner_member_id, is_shared").eq("household_id", householdId).is("archived_at", null).order("created_at"),
+        supabase.from("accounts").select("id, name, type, currency, balance, balance_as_of, owner_member_id, is_shared, scheme").eq("household_id", householdId).is("archived_at", null).order("created_at"),
         supabase.from("household_members").select("id, display_name, telegram_user_id").eq("household_id", householdId),
       ]);
       const roster = (members ?? []) as BalanceMember[];
@@ -232,29 +235,38 @@ export async function proposeAccountBalances(
     return;
   }
   const [{ data: accounts }, { data: members }] = await Promise.all([
-    supabase.from("accounts").select("id, name, type, currency, balance, balance_as_of, owner_member_id, is_shared").eq("household_id", householdId).is("archived_at", null),
+    supabase.from("accounts").select("id, name, type, currency, balance, balance_as_of, owner_member_id, is_shared, scheme").eq("household_id", householdId).is("archived_at", null),
     supabase.from("household_members").select("id, display_name, telegram_user_id").eq("household_id", householdId),
   ]);
   const roster = (members ?? []) as BalanceMember[];
   const mine = accountsForCheckin((accounts ?? []) as BalanceAccount[], roster, memberId);
+  // An FD or PPF account named is told apart from a name that matches nothing.
+  const workedOut = ((accounts ?? []) as BalanceAccount[]).filter((a) => a.type === "fd" || a.scheme != null);
   // One change per account: a name given twice keeps its last figure.
   const changes = new Map<string, { account: BalanceAccount; stored: number }>();
   const missed: string[] = [];
+  const notSet = new Set<string>();
   for (const item of items) {
     const name = typeof item.account === "string" ? item.account.trim() : "";
     const value = Number(item.balance);
     if (!name || !Number.isFinite(value)) continue;
     const account = pickCheckinAccount(mine, roster, memberId, name);
     if (!account) {
-      missed.push(name);
+      // Searched among every account, so a name that is ambiguous, or is a
+      // linked partner's to report, stays "not matched" unless the FD or PPF
+      // it lands on is the sender's own (pickCheckinAccount prefers those).
+      const any = pickCheckinAccount((accounts ?? []) as BalanceAccount[], roster, memberId, name);
+      if (any && workedOut.includes(any)) notSet.add(any.name);
+      else missed.push(name);
       continue;
     }
     changes.set(account.id, { account, stored: OWED_TYPES.has(account.type) ? Math.abs(value) : value });
   }
 
-  const missedNote = missed.length
-    ? `Not matched: ${missed.map((m) => `"${m}"`).join(", ")}. Name it as the app does.`
-    : "";
+  const missedNote = [
+    missed.length ? `Not matched: ${missed.map((m) => `"${m}"`).join(", ")}. Name it as the app does.` : "",
+    notSet.size ? `Not set: ${[...notSet].join(", ")} ${notSet.size === 1 ? "is" : "are"} worked out, not entered. A new passbook or deposit goes in the app.` : "",
+  ].filter(Boolean).join("\n");
   if (!changes.size) {
     await reply(chatId, missedNote || "Nothing to update.");
     return;

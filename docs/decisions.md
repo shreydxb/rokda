@@ -5174,6 +5174,22 @@ and the deposit was a bill recorded as spending, which it is not.
 - **The passbook corrects drift.** Bank rounding and a rate change mid-year
   are not modelled; entering the next passbook balance and its day starts the
   sum again from there.
+- **Everyone who writes the account can work out its value** (SHR-416). The
+  account trigger runs as whoever writes the row: a member saving a
+  passbook, the daily job, and the price feed storing a new rupee rate,
+  which re-values every rupee account. So members and the service role may
+  run `private.ppf_value`, as they may run `household_today()`. It runs as
+  its caller, under row-level security, and the API does not serve the
+  private schema, so it reads nothing the caller could not read already.
+- **A month that ends on the day of maturity counts.** A PPF matures at the
+  end of a financial year, on 31 March, and March earns its interest before
+  the last year's is added.
+- **The bot never sets a PPF account's balance**, as it never sets an FD's.
+  The check-in leaves it out, a balance typed for one is refused with the
+  reason (it is worked out; a new passbook goes in the app), and
+  `apply_bot_proposal` skips it: confirming one would set its passbook day
+  to today with the old passbook balance, so the deposits since would fall
+  out of it.
 
 ## Net worth says what changed
 

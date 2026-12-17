@@ -357,6 +357,14 @@ export async function postgrest(req: Request, url: URL): Promise<Response> {
     const offset = Number(url.searchParams.get("offset") ?? 0);
     const limit = url.searchParams.get("limit");
     found = found.slice(offset, offset + Math.min(limit ? Number(limit) : Infinity, 1000));
+    // Only the columns asked for, as PostgREST returns them, so code that
+    // reads a column it did not select fails here too. A select with an
+    // embed, a rename or * is returned whole.
+    const select = url.searchParams.get("select");
+    if (select && /^[\w ,]+$/.test(select)) {
+      const cols = select.split(",").map((c) => c.trim());
+      found = found.map((r) => Object.fromEntries(cols.filter((c) => c in r).map((c) => [c, r[c]])));
+    }
     if (wantsObject) {
       return found.length === 1 ? json(found[0]) : json({ code: "PGRST116", message: "not one row" }, 406);
     }
@@ -517,7 +525,8 @@ export function applyProposal(id: string, memberId: string): Row {
   if (p.kind === "account_balances") {
     for (const item of (payload.items as Row[]) ?? []) {
       const a = backend.tables.accounts.find((x) => x.id === item.account_id && x.household_id === p.household_id && x.archived_at == null);
-      if (!a) {
+      // As apply_bot_proposal: a balance worked out, an FD's or a PPF's, is never set.
+      if (!a || a.type === "fd" || a.scheme != null) {
         skipped.push({ name: item.name, reason: "unavailable" });
         continue;
       }
@@ -1028,6 +1037,11 @@ export const EPF = acct("a0000000-0000-4000-8000-000000000004", "EPF", { type: "
 export const FD = acct("a0000000-0000-4000-8000-000000000005", "Term deposit", { type: "fd" });
 
 export const MY_CURRENT = acct("a0000000-0000-4000-8000-000000000006", "Alex Current");
+
+// A PPF account's balance is worked out from its passbook and the deposits
+// since (migration ppf_accounts): 1,00,000 read on 10 April, 50,000 paid in
+// after it.
+export const PPF = acct("a0000000-0000-4000-8000-000000000009", "PPF", { type: "investment", currency: "INR", scheme: "ppf", balance: 150000, balance_as_of: "2026-04-10T08:00:00Z" });
 
 
 export const EMI = "a7000000-0000-4000-8000-0000000000e1";

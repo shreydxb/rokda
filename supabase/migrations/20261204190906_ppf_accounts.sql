@@ -9,9 +9,9 @@
 --   account, in rupees), and a transfer out of it is a withdrawal; each
 --   changes the balance from its day on.
 -- * Interest is worked out as the scheme works it: each month earns
---   rate / 12 on the lowest balance between its 5th and its end, which is the
---   balance with the deposits made by the 5th, and the year's interest is
---   added on 31 March. Months are counted once they end. The anchor's own
+--   rate / 12 on its balance after the 5th (the deposits made by the 5th
+--   count; a withdrawal later in the month is not looked for), and the year's
+--   interest is added on 31 March. Months are counted once they end. The anchor's own
 --   financial year is counted from 1 April at the anchor's balance, which
 --   holds when the year's deposit is made in April, before the passbook is
 --   read; the next passbook balance corrects any drift, and a change in the
