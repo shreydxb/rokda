@@ -539,6 +539,10 @@ cannot, because none of those four is a row in `public`.
     two disagree, but the reason it could happen is that only one was ever set
     here.
 
+    The new connection string's password must be letters and digits, or
+    percent-encoded; anything else is refused (`docs/environments.md`,
+    "Production's live definitions and scheduled jobs").
+
     ```bash
     SUPABASE_DB_URL=$NEW_DB_URL \
     SUPABASE_PROJECT_REF=$NEW_PROJECT_REF \

@@ -6,7 +6,7 @@ import { maskCommands } from './mask-db-password.mjs';
 // second guard behind the scripts' redaction.
 describe('maskCommands', () => {
   it('masks the password as written and as decoded', () => {
-    expect(maskCommands('postgresql://postgres:synth%40pass@db.example:5432/postgres')).toEqual(['::add-mask::synth%40pass', '::add-mask::synth@pass']);
+    expect(maskCommands('postgresql://postgres:synth%40pass@db.example:5432/postgres')).toEqual(['::add-mask::synth%2540pass', '::add-mask::synth@pass']);
   });
 
   it('masks it once when encoding does not change it', () => {
@@ -19,12 +19,15 @@ describe('maskCommands', () => {
     expect(maskCommands('postgresql://postgres:Synth@Tail/Part@db.example:5432/postgres')).toEqual(['::add-mask::Synth@Tail/Part']);
   });
 
-  it('masks a password given as a query parameter', () => {
-    expect(maskCommands('postgresql://postgres@db.example/postgres?sslmode=require&password=synth%2Bpass')).toEqual(['::add-mask::synth%2Bpass', '::add-mask::synth+pass']);
+  // The runner unescapes %25, %0D and %0A in a command's value, so each
+  // value is escaped first, or "synth%25pass" would register "synth%pass"
+  // (reviewer, finding 2).
+  it('escapes each value for the runner, so a %25 is masked as written', () => {
+    expect(maskCommands('postgresql://postgres:synth%25pass@db.example/postgres')).toEqual(['::add-mask::synth%2525pass', '::add-mask::synth%25pass']);
   });
 
   it('masks a password that is not valid percent-encoding as written', () => {
-    expect(maskCommands('postgresql://postgres:synth%GGpass@db.example/postgres')).toEqual(['::add-mask::synth%GGpass']);
+    expect(maskCommands('postgresql://postgres:synth%GGpass@db.example/postgres')).toEqual(['::add-mask::synth%25GGpass']);
   });
 
   it('prints nothing when there is no password to mask', () => {

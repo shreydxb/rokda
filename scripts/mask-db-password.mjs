@@ -12,9 +12,9 @@ import { pathToFileURL } from 'node:url';
 
 export function maskCommands(dbUrl) {
   const raw = String(dbUrl ?? '');
-  const spans = [/^[a-z]+:\/\/[^:@/]*:(.*)@/is.exec(raw)?.[1], /[?&]password=([^&#]*)/.exec(raw)?.[1]];
+  const span = /^[a-z]+:\/\/[^:@/]*:(.*)@/is.exec(raw)?.[1];
   const values = new Set();
-  for (const span of spans.filter(Boolean)) {
+  if (span) {
     values.add(span);
     try {
       values.add(decodeURIComponent(span));
@@ -23,8 +23,9 @@ export function maskCommands(dbUrl) {
     }
   }
   // A mask command ends at a line break, so each line is masked on its own.
+  // The runner unescapes %25, %0D and %0A in the value, so % is escaped.
   const lines = [...values].flatMap((value) => value.split(/\r?\n/)).filter(Boolean);
-  return [...new Set(lines)].map((line) => `::add-mask::${line}`);
+  return [...new Set(lines)].map((line) => `::add-mask::${line.replaceAll('%', '%25')}`);
 }
 
 const isMainModule = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;

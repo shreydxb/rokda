@@ -293,12 +293,10 @@ describe('a connection string it cannot take the password out of is refused', ()
     }
   });
 
-  it('decodes an encoded password, and takes one given as a query parameter out of the URL', () => {
+  it('decodes an encoded password, and leaves the rest of the query as written', () => {
     expect(splitDbUrl('postgresql://postgres:p%40ss%2Fw%3Ard@db.example:5432/postgres')).toEqual({ safeUrl: 'postgresql://postgres@db.example:5432/postgres', password: 'p@ss/w:rd' });
-    const query = splitDbUrl('postgresql://postgres@db.example:5432/postgres?sslmode=require&password=synthetic-secret');
-    expect(query.password).toBe('synthetic-secret');
-    expect(query.safeUrl).not.toContain('synthetic-secret');
-    expect(query.safeUrl).toContain('sslmode=require');
+    const split = splitDbUrl('postgresql://postgres:pw@db.example:5432/postgres?options=-c%20statement_timeout%3D5s&sslmode=require');
+    expect(split.safeUrl).toBe('postgresql://postgres@db.example:5432/postgres?options=-c%20statement_timeout%3D5s&sslmode=require');
   });
 
   // The fresh review of PR 4: a password starting with an unescaped /, ? or
@@ -317,14 +315,6 @@ describe('a connection string it cannot take the password out of is refused', ()
       expect(thrown?.message, bad).toMatch(/SUPABASE_DB_URL/);
       expect(thrown.message).not.toContain('SYNTHTAIL');
     }
-  });
-
-  // Libpq percent-decodes a query value and nothing else: a + is a plus. The
-  // rest of the query is left exactly as written.
-  it('takes a query password out without rewriting the rest of the query', () => {
-    const split = splitDbUrl('postgresql://postgres@db.example:5432/postgres?options=-c%20statement_timeout%3D5s&password=synth+pass%21&sslmode=require');
-    expect(split.password).toBe('synth+pass!');
-    expect(split.safeUrl).toBe('postgresql://postgres@db.example:5432/postgres?options=-c%20statement_timeout%3D5s&sslmode=require');
   });
 });
 
@@ -348,6 +338,12 @@ describe("a connection string that doesn't split cleanly is refused", () => {
     'a missing host': 'postgresql://postgres:SynthTail@/postgres',
     'a line break after it': `postgresql://postgres:SynthTail@${HOST}\n`,
     'a URL that is not a URL': 'SynthTail is not a url',
+    // Reviewer, finding 1: an & in a query password cut it short, and psql
+    // quoted the tail. The password goes in the user part only.
+    'a password in the query': 'postgresql://postgres@db.example:5432/postgres?sslmode=require&password=SynthTail',
+    'a password in the query with an & in it': 'postgresql://postgres@db.example:5432/postgres?password=Synth&Tail',
+    'a password in the query with its key encoded': 'postgresql://postgres:Synth@db.example:5432/postgres?%70assword=Tail',
+    'a password in both places': 'postgresql://postgres:Synth@db.example:5432/postgres?password=Tail',
   };
 
   for (const [label, bad] of Object.entries(cases)) {

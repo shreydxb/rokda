@@ -377,8 +377,9 @@ password must be letters and digits, or percent-encoded** (`@` as `%40`, `/`
 as `%2F`, `:` as `%3A`, `%` as `%25`). A string that doesn't split cleanly
 into a user, a password and a host, and rebuild to exactly itself, is
 refused with a message that repeats none of it: an unencoded `@`, `/`, `:`
-or space in the password, a missing password, a keyword string, anything
-but a `postgres://` URL, or a line break around it. A psql failure is
+or space in the password, a missing password, a password in the query
+(`?password=`) rather than before the `@`, a keyword string, anything but a
+`postgres://` URL, or a line break around it. A psql failure is
 reported from psql's own output, never from the command line, which holds
 the URL. Before any other step, the release job also masks the password on
 its own in the log (`scripts/mask-db-password.mjs`), since GitHub hides only

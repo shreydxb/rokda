@@ -187,8 +187,7 @@ export function assertSameProject({ dbUrl, projectRef }) {
 // through: one with an unescaped % in its password, a keyword string, or
 // anything but a postgres URL went to psql whole, putting the password in
 // argv and in psql's own parse error, which CI prints and nothing redacted.
-// The refusal names no part of it. A password given as a query parameter is
-// taken out too (round 2 of the outside review).
+// The refusal names no part of it.
 //
 // Parsing alone is not enough (SHR-445). On 17 Dec a password with an @ and
 // then a / in it parsed as a short password, a host and a path: only the
@@ -204,9 +203,12 @@ export function splitDbUrl(dbUrl) {
   const raw = String(dbUrl ?? '');
   let url;
   let password;
+  let query;
   try {
     url = new URL(raw);
     password = decodeURIComponent(url.password);
+    // Decoded, as libpq decodes a query's keys as well as its values.
+    query = decodeURIComponent(url.search);
   } catch {
     throw new Error(MALFORMED);
   }
@@ -214,28 +216,12 @@ export function splitDbUrl(dbUrl) {
   // A # ends the user and password early, like a /, which the one-@ and
   // round-trip checks catch; a # is refused outright, as before.
   if (raw.includes('#') || raw.split('@').length !== 2 || !url.username || !url.hostname || url.href !== raw) throw new Error(MALFORMED);
-  url.password = '';
-  // The query is taken apart by hand: URLSearchParams would read a + as a
-  // space, where libpq reads a plus, and write the rest of the query back
-  // re-encoded.
-  const kept = [];
-  for (const part of url.search.replace(/^\?/, '').split('&').filter(Boolean)) {
-    if (!part.startsWith('password=')) {
-      kept.push(part);
-      continue;
-    }
-    let value;
-    try {
-      value = decodeURIComponent(part.slice('password='.length));
-    } catch {
-      throw new Error(MALFORMED);
-    }
-    if (!password) password = value;
-  }
   // No password is refused too: psql would otherwise use whatever
-  // PGPASSWORD the shell had, or none.
-  if (!password) throw new Error(MALFORMED);
-  url.search = kept.length ? `?${kept.join('&')}` : '';
+  // PGPASSWORD the shell had, or none. One in the query is refused: an & in
+  // it cut it short, and psql quoted the rest (SHR-445 review). The password
+  // goes in the user part only.
+  if (!password || /[?&]password=/.test(query)) throw new Error(MALFORMED);
+  url.password = '';
   return { safeUrl: url.toString(), password };
 }
 
