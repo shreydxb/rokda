@@ -800,5 +800,12 @@
   "fingerprint": "cd9409d4ec35ea519b6bf4b20d50f1cd",
   "framingFingerprint": "f1f3aebcbbaf7a89b1c9346b5d1a704f",
   "fingerprintVersion": 2
+ },
+ {
+  "version": "20261217162635",
+  "name": "trades_save_as_checked",
+  "fingerprint": "8c468d3ba8273da6b72a7c4e4935f4f6",
+  "framingFingerprint": "0b888662547e8298b2d0c82723062ebe",
+  "fingerprintVersion": 2
  }
 ]

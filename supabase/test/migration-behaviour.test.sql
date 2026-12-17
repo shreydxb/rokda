@@ -3629,7 +3629,16 @@ begin
      or (select balance from accounts where id = 'b4180000-0000-0000-0000-0000000000f1') <> 900) is not false then
     raise exception 'SHR-418-2 FAILED: checked again, the save gave %', r;
   end if;
-  raise notice 'SHR-418-2 ok: a confirmation after the check refuses the trade; checked again it saves as shown';
+  -- A fund the check never saw is not taken for one never confirmed: the
+  -- second fund has no confirmation, and a save that says it saw none is
+  -- refused.
+  r := record_trade(h, 'buy', '2026-10-03', 1, 100, 0, p_funds_account_id => 'b4180000-0000-0000-0000-0000000000f2', p_member_id => m,
+    p_expected_confirmations => '{}'::jsonb);
+  if (r ->> 'error' is distinct from 'fund_confirmed_since'
+     or (select balance from accounts where id = 'b4180000-0000-0000-0000-0000000000f2') <> 1000) is not false then
+    raise exception 'SHR-418-2 FAILED: a fund missing from the check gave %', r;
+  end if;
+  raise notice 'SHR-418-2 ok: a confirmation after the check, or a fund it never saw, refuses the trade; checked again it saves as shown';
 end $$;
 
 -- SHR-418-3: a fix that moves a trade to the other fund is checked against

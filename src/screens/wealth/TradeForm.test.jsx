@@ -210,6 +210,11 @@ describe('TradeForm: recording a trade', () => {
     expect(screen.queryByText(/Nothing was saved/)).toBeNull();
     expect(onSaved).not.toHaveBeenCalled();
     await check();
+    // Enter in a field checks no more once the trade is known to be saved.
+    await act(async () => {
+      fireEvent.keyDown(screen.getByLabelText('Units traded'), { key: 'Enter' });
+    });
+    expect(calls.filter((c) => c.name === 'preview_trade')).toHaveLength(2);
     const previews = calls.filter((c) => c.name === 'preview_trade');
     expect(previews[1].args.p_new_trade_id).toBe(previews[0].args.p_new_trade_id);
     expect(screen.getByText('This trade was saved already: the answer to the first save was lost on the way back. Go back to trades to see it.')).toBeTruthy();
@@ -226,6 +231,22 @@ describe('TradeForm: recording a trade', () => {
   // The first save can land only after the second check, whose figures may
   // differ: the trade kept is the first one, so the form says so rather than
   // closing as if what is on screen were saved.
+  // Leaving a form whose save got no answer reloads the trades, so a trade
+  // that was saved shows, and is not recorded again from a fresh form.
+  it('reloads the trades when Back leaves a save that got no answer', async () => {
+    answers.preview_trade = SALE_EFFECT;
+    answers.record_trade = new Error('Failed to fetch');
+    const { onSaved, onCancel } = open();
+    fillSale();
+    await check();
+    await save();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Back to trades' }));
+    });
+    expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
   it('says so when a save sent again finds the trade already saved, and Back reloads', async () => {
     answers.preview_trade = SALE_EFFECT;
     answers.record_trade = (args, n) => (n === 1 ? new Error('Failed to fetch') : { ok: false, error: 'already_recorded', trade_id: args.p_new_trade_id });

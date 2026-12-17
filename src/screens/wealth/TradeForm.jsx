@@ -51,9 +51,12 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
   // A new trade is named once, when the form opens, and keeps the name through
   // every check: a save sent again after its answer was lost then finds the
   // first instead of booking it twice (SHR-418). Once the database says it
-  // was saved, going back reloads the screen so the list shows it.
+  // was saved, or a save got no answer, going back reloads the screen so the
+  // list shows what is there: a fresh form would have a new name, and could
+  // record the same trade again.
   const [newTradeId] = useState(() => (trade ? null : crypto.randomUUID()));
   const [alreadySaved, setAlreadySaved] = useState(false);
+  const [unsure, setUnsure] = useState(false);
   // Opening the form moves focus into it: the button that opened it is gone.
   // Recording starts at the kind of trade; a fix at its first editable field.
   const rootRef = useRef(null);
@@ -86,11 +89,12 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
     setForm((f) => ({ ...f, [key]: value }));
     setErrors((e) => ({ ...e, [key]: undefined }));
     setChecked(null);
-    setMessage('');
+    // The trade is saved already: the form says so whatever is typed.
+    if (!alreadySaved) setMessage('');
   }
 
   async function handleCheck() {
-    if (busy || noFund) return;
+    if (busy || noFund || alreadySaved) return;
     const { errors: found, args } = tradeArgs(form, holding);
     setErrors(found);
     setMessage('');
@@ -167,6 +171,7 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
       // only its answer been lost. Checking again finds out.
       setBusy(false);
       setChecked(null);
+      setUnsure(true);
       setMessage(trade
         ? `Couldn't tell whether this fix was saved (${error.message}). Check it again before saving: saving the same figures twice changes nothing more.`
         : `Couldn't tell whether this trade was saved (${error.message}). Check it again before saving: if it was saved, the check says so.`);
@@ -310,7 +315,7 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
 
       <div className="ht-form-actions">
         {/* Not "Cancel": the holding editor around this form has its own. */}
-        <button type="button" className="om-btn" onClick={alreadySaved ? onSaved : onCancel} disabled={busy}>
+        <button type="button" className="om-btn" onClick={alreadySaved || unsure ? onSaved : onCancel} disabled={busy}>
           Back to trades
         </button>
         <button type="button" className="om-btn" onClick={handleCheck} disabled={busy || noFund || alreadySaved}>

@@ -6010,10 +6010,14 @@ save could still differ from the check (SHR-418).
   says the trade was saved already, and going back reloads the trades so
   it shows. A dividend added in the app already worked this way. The bot's
   trades are tied to the bot's own question, which does the same for them.
-- **No answer is not "nothing saved".** When a save gets no answer, the
-  form says it can't tell whether it was saved and asks for a check before
-  saving again. For a fix, saving the same figures twice changes nothing
-  more. For a delete, refreshing the page shows whether it went.
+- **No answer is not "nothing saved".** When a trade's save gets no
+  answer, the form says it can't tell whether it was saved and asks for a
+  check before saving again; going back reloads the trades, since a fresh
+  form would give the trade a new name. For a fix, saving the same figures
+  twice changes nothing more. For a delete, refreshing the page shows
+  whether it went. The dividend form still says nothing was saved (its
+  repeat is refused as stale, so nothing counts twice); SHR-450 fixes the
+  words.
 - **A trade is saved against the fund confirmations it was checked
   against,** like a dividend: the new fund's, and on a fix the fund it
   leaves, or on a delete the trade's own fund. A balance confirmed in
