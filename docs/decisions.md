@@ -5392,8 +5392,9 @@ difference to confirm.
   that a download leaves out is listed. A screenshot shows part of a list,
   so nothing is listed as missing from one. The broker is the fund most of
   the matched holdings pay from; with none matched, nothing is called missing.
-- **The broker's cash is offered, not applied**, as the fund's balance and
-  last, after the trades that move it.
+- **The broker's cash is offered, not applied**, as the fund's balance. When
+  it is offered, and as of which moment, is in "A broker statement is checked
+  as of its own day".
 - **Dated the statement's day**, read from it where it says, or today. A day
   after today is a misreading and is not used.
 - **A spreadsheet is read without the AI service**: its heading row is found
@@ -5423,15 +5424,19 @@ which row came first (SHR-419; review pass 2, findings 3 and 9 in SHR-411).
   fresh download avoids. A holding traded since is not called missing from
   the statement either: it may have been bought after it.
 - **A fund that moved since keeps its balance.** The cash is shown and not
-  offered when, on or after the statement's day, a trade went through the
-  fund, a dividend was paid into it, or its balance was confirmed. Setting
-  the balance then would lose that money.
-- **Cash waits for the statement's trades.** The cash already holds every
-  trade the statement explains (a buy to confirm, a sale to send). Offered
-  beside them, whichever was confirmed first would throw the other out: the
-  trade would move the fund under the cash, or the cash would fail its check
-  for having moved. So while a statement leaves trades to record, its cash is
-  shown and the balance is set in the app once they are in.
+  offered when, on or after the statement's day, a buy or sale went through
+  the fund, a dividend was paid into it, or its balance was confirmed.
+  Setting the balance then would lose that money, so the member confirms the
+  balance in the app, whatever else the statement leaves.
+- **Cash waits for what the statement leaves to do.** The cash already holds
+  every trade behind the statement's differences (a buy to confirm, a sale to
+  send) and behind most lines left for the app (a stock in another currency,
+  a sale that moved the average). Offered beside them, whichever was
+  confirmed first would throw the other out: the trade would move the fund
+  under the cash, or the cash would fail its check for having moved. So
+  while any is left, the cash is shown and the balance is set in the app
+  once they are done. The one exception is the same units with a different
+  average, which moves no money.
 - **Cash keeps its statement's day.** Confirmed, it is the balance at the
   last second of the statement's day in Dubai, or now for a statement of
   today. Every reader of the date (the month-end check-in, the dividend
@@ -5439,7 +5444,8 @@ which row came first (SHR-419; review pass 2, findings 3 and 9 in SHR-411).
   dividends after it move the fund as usual ("Never counted twice", in "A
   broker's cash is an account"). A trade dated the statement's day with no
   time, recorded later, moves the fund too: the statement's own day counts as
-  after it, for the cash as for the holdings. `apply_bot_proposal` takes the
+  after it, for the cash as for the holdings. One given a time on that day
+  counts as in the cash, since its moment is before the stamp. `apply_bot_proposal` takes the
   day from the proposal (`as_of`) and skips a statement's cash, as changed,
   if the balance was confirmed after that moment.
 - **One stock, one currency.** Rows for a stock are added up only when their

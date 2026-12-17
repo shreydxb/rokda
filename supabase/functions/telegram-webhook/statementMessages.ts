@@ -103,7 +103,8 @@ async function fundMovedSince(
 ): Promise<boolean> {
   // The household's days are Dubai's, four hours ahead of UTC all year.
   if (fund.balance_as_of && new Date(fund.balance_as_of) >= new Date(`${statementDay}T00:00:00+04:00`)) return true;
-  if (since.some((t) => t.kind !== "opening" && t.funds_account_id === fund.id)) return true;
+  // An opening entry or a split moves no money.
+  if (since.some((t) => (t.kind === "buy" || t.kind === "sell") && t.funds_account_id === fund.id)) return true;
   const paidIn = await allRowsOf("holding_dividends", () =>
     supabase.from("holding_dividends").select("id").eq("household_id", householdId).eq("paid_into_account_id", fund.id).gte("credited_on", statementDay)
       .order("id")
@@ -180,13 +181,13 @@ export async function handleStatementMessage(chatId: number, member: Member, mes
   compared.notOnStatement = fundId ? compared.notOnStatement.filter((h) => h.funds_account_id === fundId) : [];
   const fund = fundId ? funds.find((f) => f.id === fundId) ?? null : null;
   const cash = read.cash && fund && read.cash.currency === fund.currency ? read.cash : null;
-  // The cash is the balance with every trade the statement explains already
-  // in it. Offered beside those trades, whichever was confirmed first would
-  // throw the other out (the trade moving the fund, or the cash landing
-  // before it), so it waits for them and is set in the app.
-  let cashHeld: "trades" | "moved" | null = null;
-  if (cash && fund && compared.differences.length > 0) cashHeld = "trades";
-  else if (cash && fund) {
+  // A fund that moved since keeps its balance, whatever else is left. The
+  // cash also holds every trade behind the statement's differences and the
+  // lines left for the app (bar a different average alone, which moves no
+  // money). Offered beside them, whichever was confirmed first would throw
+  // the other out, so it waits and is set in the app once they are done.
+  let cashHeld: "pending" | "moved" | null = null;
+  if (cash && fund) {
     try {
       if (await fundMovedSince(fund, tradeDate, since, member.household_id)) cashHeld = "moved";
     } catch (err) {
@@ -194,6 +195,7 @@ export async function handleStatementMessage(chatId: number, member: Member, mes
       await reply(chatId, TRADE_READ_FAILED);
       return true;
     }
+    if (!cashHeld && (compared.differences.length > 0 || compared.unexplained.some((u) => u.reason !== "average_only"))) cashHeld = "pending";
   }
 
   await reply(

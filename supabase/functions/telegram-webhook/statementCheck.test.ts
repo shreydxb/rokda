@@ -197,6 +197,6 @@ Deno.test("cash held back is shown with the reason, not offered", () => {
   assert(moved.includes("Cash on the statement: "), moved);
   assert(moved.includes("not offered: the fund has moved since the statement's day. Confirm its balance in the app."), moved);
   assert(!moved.includes("below to confirm"), moved);
-  const trades = statementSummary(compareStatement([line({ units: 4 })], [holding({})], ME), { asOf: "13 Dec", shown: 10, cash, cashHeld: "trades" });
-  assert(trades.includes("not offered while trades are left to record. Record them, then confirm the balance in the app."), trades);
+  const trades = statementSummary(compareStatement([line({ units: 4 })], [holding({})], ME), { asOf: "13 Dec", shown: 10, cash, cashHeld: "pending" });
+  assert(trades.includes("not offered while lines above are left to record or fix. Do those, then confirm the balance in the app."), trades);
 });

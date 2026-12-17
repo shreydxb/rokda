@@ -130,8 +130,45 @@ freshTest("a statement that leaves a buy to record shows its cash and waits for 
   olderStatement();
   await handler(photoUpdate(7710, "holdings"));
   assert(sent()[0].includes("· ABC: 5 more units on the statement"), sent()[0]);
-  assert(sent()[0].includes("not offered while trades are left to record"), sent()[0]);
+  assert(sent()[0].includes("not offered while lines above are left to record or fix"), sent()[0]);
   assertEquals(backend.tables.bot_proposals.map((r) => r.kind), ["trade"]);
+});
+
+freshTest("a fund that moved since keeps its balance even with a buy to record", async () => {
+  olderStatement();
+  backend.tables.holding_dividends = [dividendIn()];
+  await handler(photoUpdate(7712, "holdings"));
+  assert(sent()[0].includes("· ABC: 5 more units on the statement"), sent()[0]);
+  assert(sent()[0].includes("not offered: the fund has moved since the statement's day"), sent()[0]);
+  assertEquals(backend.tables.bot_proposals.map((r) => r.kind), ["trade"]);
+});
+
+freshTest("a line left for the app holds the cash back", async () => {
+  olderStatement();
+  backend.tables.holdings[0].quantity = 20;
+  // A stock not in the app, its currency unread: a first buy to record in the app.
+  (backend.screenshot as { holdings: unknown[] }).holdings.push({ symbol: "NEWS", name: "Newstock", units: 3, avg_price: 10, currency: null });
+  await handler(photoUpdate(7713, "holdings"));
+  assert(sent()[0].includes("· Newstock: not in the app"), sent()[0]);
+  assert(sent()[0].includes("not offered while lines above are left to record or fix"), sent()[0]);
+  assertEquals(backend.tables.bot_proposals, []);
+});
+
+freshTest("a different average alone leaves the cash offered", async () => {
+  olderStatement();
+  backend.tables.holdings[0].quantity = 20;
+  backend.tables.holdings[0].avg_price = 80;
+  await handler(photoUpdate(7714, "holdings"));
+  assert(sent()[0].includes("same units, a different average"), sent()[0]);
+  assertEquals(backend.tables.bot_proposals.map((r) => r.kind), ["account_balances"]);
+});
+
+freshTest("a split recorded since moves no money: the fund's cash is still offered", async () => {
+  olderStatement();
+  backend.tables.holdings[0].quantity = 20;
+  backend.tables.holding_trades = [{ ...fundSold(), id: "t-split", holding_id: "h-other", kind: "split" }];
+  await handler(photoUpdate(7715, "holdings"));
+  assertEquals(backend.tables.bot_proposals.map((r) => r.kind), ["account_balances"]);
 });
 
 for (const table of ["holding_trades", "holding_dividends"]) {

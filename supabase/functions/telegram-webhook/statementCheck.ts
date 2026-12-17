@@ -259,7 +259,7 @@ const UNEXPLAINED_WORDS: Record<Unexplained["reason"], string> = {
 
 const CASH_WORDS = {
   offered: "below to confirm.",
-  trades: "not offered while trades are left to record. Record them, then confirm the balance in the app.",
+  pending: "not offered while lines above are left to record or fix. Do those, then confirm the balance in the app.",
   moved: "not offered: the fund has moved since the statement's day. Confirm its balance in the app.",
 };
 
@@ -281,8 +281,8 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  * be confirmed or skipped below), what it could not explain, and what is in
  * the app but not on the statement. `shown` is how many differences get a
  * proposal; any more are listed to fix in the app. `cashHeld` says why the
- * cash is shown and not offered: the statement leaves trades to record, or
- * the fund has moved since the statement's day.
+ * cash is shown and not offered: the statement leaves lines to record or
+ * fix, or the fund has moved since the statement's day.
  */
 export function statementSummary(
   c: StatementComparison,
@@ -290,7 +290,7 @@ export function statementSummary(
     asOf: string;
     shown: number;
     cash?: { amount: number; currency: string } | null;
-    cashHeld?: "trades" | "moved" | null;
+    cashHeld?: "pending" | "moved" | null;
     partial?: boolean;
   },
 ): string {
