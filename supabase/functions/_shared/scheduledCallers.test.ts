@@ -61,6 +61,12 @@ let fdPatches: { id: string | null; body: Record<string, unknown> }[] = [];
 let failFdUpdate: string | null = null;
 // A price or rate provider's answer for this test, by host name, in place of
 // the default below.
+// Database writes refused in this test, by name: "set_holding_price",
+// "holdings GET", "holdings PATCH", "fx_rates", "fx_rate_history" or
+// "households". And the order each read of the holdings asked for.
+let refuse = new Set<string>();
+let holdingOrders: (string | null)[] = [];
+const refusal = (name: string) => json({ code: "42501", message: `refused ${name}` }, 403);
 let providerAnswer: Record<string, (req: Request, url: URL) => Response | Promise<Response>> = {};
 
 function json(body: unknown, status = 200): Response {
@@ -98,14 +104,18 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     return json(rows);
   }
   if (url.origin === SUPABASE_URL && url.pathname === "/rest/v1/rpc/set_holding_price") {
+    if (refuse.has("set_holding_price")) return refusal("set_holding_price");
     priceWrites.push(await req.json());
     return json(3672.5);
   }
   if (url.origin === SUPABASE_URL && url.pathname === "/rest/v1/holdings") {
     if (req.method === "GET") {
+      if (refuse.has("holdings GET")) return refusal("holdings GET");
       holdingFilters.push(url.searchParams.get("or"));
+      holdingOrders.push(url.searchParams.get("order"));
       return json(feedHoldings);
     }
+    if (refuse.has("holdings PATCH")) return refusal("holdings PATCH");
     holdingPatches.push(await req.json());
     return new Response(null, { status: 204 });
   }
@@ -143,6 +153,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   if (url.origin === SUPABASE_URL && url.pathname.startsWith("/rest/v1/")) {
     if (req.method === "GET") return json([]);
+    const table = url.pathname.slice("/rest/v1/".length);
+    if (refuse.has(table)) return refusal(table);
     return new Response(null, { status: 204 });
   }
   if (url.hostname === "open.er-api.com") return json({ rates: { INR: 24 } });
@@ -208,6 +220,8 @@ function test(name: string, fn: () => Promise<void>): void {
       fdPatches = [];
       failFdUpdate = null;
       providerAnswer = {};
+      refuse = new Set();
+      holdingOrders = [];
       // A provider gets a twentieth of a second, and Twelve Data's pause
       // between batches is skipped: the limits, not their length, are tested.
       Object.assign(priceModule.timing, { requestMs: 50, budgetMs: 2_000, twelveDataPauseMs: 0 });
@@ -473,6 +487,98 @@ test("price-refresh gives up on the exchange rate when it doesn't answer, and st
   assertEquals(body.fx.ok, false);
   assertEquals(body.fx.error, "No answer within 0.05 s");
   assertEquals(priceWrites.length, 1, "the holdings were not priced");
+});
+
+// A run has a fixed time (SHR-430). What it doesn't reach is left as it was,
+// and the next run starts with it: the holdings fetched longest ago go first.
+test("price-refresh reads the holdings fetched longest ago first", async () => {
+  feedHoldings = [RELIANCE];
+  const res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET);
+  await res.body?.cancel();
+  assertEquals(holdingOrders, ["price_fetched_at.asc.nullsfirst"]);
+});
+
+test("price-refresh leaves the holdings it has no time for, and says which", async () => {
+  feedHoldings = [feedHolding("y1", "yahoo", "AAA.NS", "INR"), feedHolding("y2", "yahoo", "BBB.NS", "INR")];
+  priceModule.timing.budgetMs = 75;
+  providerAnswer["query1.finance.yahoo.com"] = (req) => stall(req);
+  const res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET);
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals(body.holdings.notReached, ["y2"]);
+  assertEquals(holdingPatches.length, 1, "the holding not reached was marked failed");
+  assertEquals(priceWrites, []);
+  assertEquals(requests.filter((r) => r.includes("yahoo")).length, 1);
+});
+
+// Twelve Data's answer for every symbol asked, at 10: one symbol comes back as
+// its own object, several keyed by symbol.
+function twelveDataQuotes(_req: Request, url: URL): Response {
+  const symbols = (url.searchParams.get("symbol") ?? "").split(",");
+  const quote = (symbol: string) => ({ symbol, close: "10" });
+  return json(symbols.length === 1 ? quote(symbols[0]) : Object.fromEntries(symbols.map((s) => [s, quote(s)])));
+}
+
+test("price-refresh leaves a Twelve Data batch it has no time to wait for", async () => {
+  feedHoldings = Array.from({ length: 9 }, (_, i) => feedHolding(`t${i}`, "twelvedata", `S${i}`));
+  Object.assign(priceModule.timing, { budgetMs: 1_500, twelveDataPauseMs: 2_000 });
+  providerAnswer["api.twelvedata.com"] = twelveDataQuotes;
+  const res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET);
+  const body = await res.json();
+  assertEquals(priceWrites.length, 8);
+  assertEquals(body.holdings.notReached, ["t8"]);
+  assertEquals(requests.filter((r) => r.includes("twelvedata")).length, 1);
+});
+
+test("price-refresh doesn't keep the other providers waiting through Twelve Data's pause", async () => {
+  feedHoldings = [...Array.from({ length: 9 }, (_, i) => feedHolding(`t${i}`, "twelvedata", `S${i}`)), RELIANCE];
+  priceModule.timing.twelveDataPauseMs = 200;
+  providerAnswer["api.twelvedata.com"] = twelveDataQuotes;
+  const res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET);
+  const body = await res.json();
+  assertEquals(body.holdings.updated, 10);
+  const yahoo = requests.findIndex((r) => r.includes("yahoo"));
+  const secondBatch = requests.map((r, i) => (r.includes("twelvedata") ? i : -1)).filter((i) => i >= 0)[1];
+  assert(yahoo < secondBatch, "Yahoo waited for Twelve Data's pause");
+});
+
+// Only a price the database saved counts as updated (SHR-430).
+test("price-refresh counts a refused price write as failed, and names the holding", async () => {
+  feedHoldings = [RELIANCE];
+  refuse.add("set_holding_price");
+  let res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET);
+  let body = await res.json();
+  assertEquals([body.holdings.updated, body.holdings.failed, body.holdings.notSaved], [0, 1, ["h1"]]);
+  assertEquals(holdingPatches.length, 1);
+  assert(String(holdingPatches[0].price_fetch_error).includes("wasn't saved: refused set_holding_price"), String(holdingPatches[0].price_fetch_error));
+  // The error can't be saved on the holding either: still failed, still named.
+  refuse.add("holdings PATCH");
+  res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET);
+  body = await res.json();
+  assertEquals([body.holdings.updated, body.holdings.failed, body.holdings.notSaved], [0, 1, ["h1"]]);
+});
+
+test("price-refresh says when it couldn't read the holdings", async () => {
+  feedHoldings = [RELIANCE];
+  refuse.add("holdings GET");
+  const res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET);
+  const body = await res.json();
+  assertEquals(body.holdings.ok, false);
+  assertEquals(body.holdings.error, "refused holdings GET");
+});
+
+test("price-refresh reports a refused rate write, and still makes the others", async () => {
+  for (const table of ["fx_rates", "fx_rate_history", "households"]) {
+    refuse = new Set([table]);
+    const res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET);
+    const body = await res.json();
+    assertEquals(body.fx.ok, false, table);
+    assert(String(body.fx.error).includes(`refused ${table}`), `${table}: ${body.fx.error}`);
+    assertEquals(body.fx.rate, 24, table);
+    for (const write of ["POST supabase.test/rest/v1/fx_rates", "POST supabase.test/rest/v1/fx_rate_history", "PATCH supabase.test/rest/v1/households"]) {
+      assert(requests.includes(write), `${table} refused: ${write} was not attempted`);
+    }
+  }
 });
 
 // dividend-refresh (SHR-366): the nightly dividend run.

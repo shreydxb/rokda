@@ -43,8 +43,11 @@ async function refreshFx(): Promise<{ ok: boolean; rate: number | null; error?: 
     const rate = body?.rates?.INR;
     if (typeof rate !== "number") throw new Error("Response had no INR rate");
 
+    // Every write is made, and each one the database refuses is said: a rate
+    // it didn't keep must not read as refreshed (SHR-430).
+    const refused: string[] = [];
     const fetchedAt = new Date().toISOString();
-    await supabase.from("fx_rates").upsert({
+    const { error: latestError } = await supabase.from("fx_rates").upsert({
       base: "AED",
       quote: "INR",
       rate,
@@ -52,23 +55,26 @@ async function refreshFx(): Promise<{ ok: boolean; rate: number | null; error?: 
       fetch_error: null,
       fail_count: 0,
     });
+    if (latestError) refused.push(`the latest rate wasn't saved: ${latestError.message}`);
 
     // The day's rate in the history too, so a payment dated today is
     // estimated at today's rate long after the latest one has moved on
-    // (SHR-321). Best-effort: a failed write leaves the latest rate current.
-    await supabase.from("fx_rate_history").upsert(
+    // (SHR-321). A failed write here leaves the latest rate current.
+    const { error: historyError } = await supabase.from("fx_rate_history").upsert(
       { base: "AED", quote: "INR", day: householdToday(new Date(fetchedAt)), rate, source: "open.er-api", fetched_at: fetchedAt },
       { onConflict: "base,quote,day" },
     );
+    if (historyError) refused.push(`the day's rate wasn't kept in the history: ${historyError.message}`);
 
     // Every household shows the same market rate — this is what replaces
     // the one-time manual WebSearch conversion the currency toggle used.
-    await supabase
+    const { error: householdsError } = await supabase
       .from("households")
       .update({ inr_per_aed: rate, inr_rate_set_at: fetchedAt, inr_rate_source: "auto" })
       .neq("id", "00000000-0000-0000-0000-000000000000");
+    if (householdsError) refused.push(`the households' rate wasn't updated: ${householdsError.message}`);
 
-    return { ok: true, rate };
+    return refused.length ? { ok: false, rate, error: refused.join("; ") } : { ok: true, rate };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     await supabase.from("fx_rates").upsert({
@@ -182,7 +188,15 @@ async function fetchTwelveDataBatch(symbols: string[]): Promise<Record<string, P
   return out;
 }
 
-async function fetchTwelveData(symbols: string[]): Promise<Record<string, PriceResult>> {
+// Whether a request, after waiting `wait` ms, can still finish by the run's
+// deadline. One that can't is not started: its holdings are left as they are
+// and the next run starts with them.
+function hasTime(deadline: number, wait = 0): boolean {
+  return deadline - Date.now() >= wait + timing.requestMs;
+}
+
+// A symbol missing from the answer was not reached before the deadline.
+async function fetchTwelveData(symbols: string[], deadline: number): Promise<Record<string, PriceResult>> {
   if (!TWELVEDATA_API_KEY) {
     const out: Record<string, PriceResult> = {};
     for (const s of symbols) out[s] = { error: "TWELVEDATA_API_KEY not configured" };
@@ -190,6 +204,7 @@ async function fetchTwelveData(symbols: string[]): Promise<Record<string, PriceR
   }
   const out: Record<string, PriceResult> = {};
   for (let i = 0; i < symbols.length; i += TWELVEDATA_BATCH_SIZE) {
+    if (!hasTime(deadline, i > 0 ? timing.twelveDataPauseMs : 0)) break;
     if (i > 0) await timing.sleep(timing.twelveDataPauseMs);
     Object.assign(out, await fetchTwelveDataBatch(symbols.slice(i, i + TWELVEDATA_BATCH_SIZE)));
   }
@@ -263,69 +278,91 @@ async function fetchYahoo(symbol: string): Promise<PriceResult> {
   }
 }
 
-async function refreshHoldings() {
+async function refreshHoldings(deadline: number) {
   // A holding its trades sold to zero is closed: it keeps its history and
   // needs no price. One without trades (version 0, or negative once a fresh
   // start was undone) is priced whatever its units, so a zero typed by hand
   // values it at zero.
-  const { data: holdings, error } = await supabase
+  //
+  // The holdings fetched longest ago come first, so the ones a run had no
+  // time for head the next run (SHR-430).
+  const { data, error } = await supabase
     .from("holdings")
     .select("id, currency, price_symbol, price_provider, price_fetch_fail_count")
     .not("price_symbol", "is", null)
     .not("price_provider", "is", null)
-    .or("quantity.is.null,quantity.gt.0,trades_version.lte.0");
-  if (error || !holdings) return { updated: 0, failed: 0, historyCaptured: 0 };
+    .or("quantity.is.null,quantity.gt.0,trades_version.lte.0")
+    .order("price_fetched_at", { ascending: true, nullsFirst: true });
+  if (error) return { ok: false, error: error.message, updated: 0, failed: 0, notSaved: [], notReached: [], historyCaptured: 0 };
+  const holdings = (data ?? []) as Holding[];
 
   const byProvider = new Map<string, Holding[]>();
-  for (const h of holdings as Holding[]) {
+  for (const h of holdings) {
     if (!byProvider.has(h.price_provider)) byProvider.set(h.price_provider, []);
     byProvider.get(h.price_provider)!.push(h);
   }
 
+  // The providers are asked side by side, each its own requests in turn, so
+  // Twelve Data's minute between batches holds up no one else.
   const results = new Map<string, PriceResult>(); // holding id -> result
-  const twelvedata = byProvider.get("twelvedata") ?? [];
-  if (twelvedata.length) {
-    // Multiple holdings (different lots) can share the same symbol —
-    // dedupe before spending API credits, then fan the shared result back
-    // out to every holding that uses it.
-    const uniqueSymbols = [...new Set(twelvedata.map((h) => h.price_symbol))];
-    const prices = await fetchTwelveData(uniqueSymbols);
-    for (const h of twelvedata) results.set(h.id, prices[h.price_symbol] ?? { error: "No response" });
-  }
-  const coingecko = byProvider.get("coingecko") ?? [];
-  if (coingecko.length) {
-    const prices = await fetchCoinGecko(coingecko.map((h) => h.price_symbol));
-    for (const h of coingecko) results.set(h.id, prices[h.price_symbol] ?? { error: "No response" });
-  }
-  const mfapi = byProvider.get("mfapi") ?? [];
-  for (const h of mfapi) {
-    results.set(h.id, await fetchMfapi(h.price_symbol));
-  }
-  const yahoo = byProvider.get("yahoo") ?? [];
-  for (const h of yahoo) {
-    results.set(h.id, await fetchYahoo(h.price_symbol));
-  }
+  await Promise.all([
+    (async () => {
+      const twelvedata = byProvider.get("twelvedata") ?? [];
+      if (!twelvedata.length) return;
+      // Multiple holdings (different lots) can share the same symbol —
+      // dedupe before spending API credits, then fan the shared result back
+      // out to every holding that uses it.
+      const prices = await fetchTwelveData([...new Set(twelvedata.map((h) => h.price_symbol))], deadline);
+      for (const h of twelvedata) if (prices[h.price_symbol]) results.set(h.id, prices[h.price_symbol]);
+    })(),
+    (async () => {
+      const coingecko = byProvider.get("coingecko") ?? [];
+      if (!coingecko.length || !hasTime(deadline)) return;
+      const prices = await fetchCoinGecko(coingecko.map((h) => h.price_symbol));
+      for (const h of coingecko) results.set(h.id, prices[h.price_symbol] ?? { error: "No response" });
+    })(),
+    (async () => {
+      for (const h of byProvider.get("mfapi") ?? []) {
+        if (!hasTime(deadline)) return;
+        results.set(h.id, await fetchMfapi(h.price_symbol));
+      }
+    })(),
+    (async () => {
+      for (const h of byProvider.get("yahoo") ?? []) {
+        if (!hasTime(deadline)) return;
+        results.set(h.id, await fetchYahoo(h.price_symbol));
+      }
+    })(),
+  ]);
 
   let updated = 0;
   let failed = 0;
   let historyCaptured = 0;
+  const notSaved: string[] = [];
+  const notReached: string[] = [];
   const nowIso = new Date().toISOString();
 
-  for (const h of holdings as Holding[]) {
+  // Saved and shown on Wealth; a network error quotes the request's address,
+  // which carries Twelve Data's key (SHR-412). A failure the database won't
+  // record either is still counted and returned.
+  const saveFailure = (h: Holding, message: string) =>
+    supabase
+      .from("holdings")
+      .update({ price_fetch_error: redactSecrets(message), price_fetch_fail_count: h.price_fetch_fail_count + 1 })
+      .eq("id", h.id);
+
+  for (const h of holdings) {
     const result = results.get(h.id);
-    if (!result) continue;
+    if (!result) {
+      notReached.push(h.id);
+      continue;
+    }
     if ("error" in result) {
       failed++;
-      // Saved and shown on Wealth; a network error quotes the request's
-      // address, which carries Twelve Data's key (SHR-412).
-      await supabase
-        .from("holdings")
-        .update({ price_fetch_error: redactSecrets(result.error), price_fetch_fail_count: h.price_fetch_fail_count + 1 })
-        .eq("id", h.id);
+      await saveFailure(h, result.error);
       continue;
     }
 
-    updated++;
     // set_holding_price writes the price and works the AED value, and today's
     // history point (dated the household's day), from the holding's units as
     // they are at that moment, under a row lock. Working it here from units
@@ -347,9 +384,17 @@ async function refreshHoldings() {
       p_quoted_at: result.quotedAt ?? null,
       p_fetched_at: nowIso,
     });
-    if (!writeError && valueAed !== null) historyCaptured++;
+    // Only a price the database kept counts as updated (SHR-430).
+    if (writeError) {
+      failed++;
+      notSaved.push(h.id);
+      await saveFailure(h, `Price came in but wasn't saved: ${writeError.message}`);
+      continue;
+    }
+    updated++;
+    if (valueAed !== null) historyCaptured++;
   }
-  return { updated, failed, historyCaptured };
+  return { ok: true, updated, failed, notSaved, notReached, historyCaptured };
 }
 
 // The Wealth screen calls this from the browser (supabase.functions.invoke),
@@ -398,6 +443,9 @@ async function callerMayRefresh(req: Request): Promise<boolean> {
 }
 
 Deno.serve(async (req) => {
+  // The run must answer before Supabase gives up on it (150 s), whatever its
+  // providers do; the budget counts from the request's arrival.
+  const deadline = Date.now() + timing.budgetMs;
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
   if (req.method !== "POST") return jsonResponse({ error: "method not allowed" }, 405);
   if (!(await callerMayRefresh(req))) return jsonResponse({ error: "forbidden" }, 403);
@@ -407,6 +455,6 @@ Deno.serve(async (req) => {
   // last good one stays).
   const fx = await refreshFx();
   const fxHistory = await backfillFxHistory();
-  const holdings = await refreshHoldings();
+  const holdings = await refreshHoldings(deadline);
   return jsonResponse({ fx, fxHistory, holdings });
 });
