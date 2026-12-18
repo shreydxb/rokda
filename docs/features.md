@@ -429,9 +429,13 @@ Net worth, which holds the accounts.
   that the page's own Refresh re-reads what is stored while "Refresh prices"
   fetches; a valuation from another year gives its year), a "{n} stale
   prices" chip opening the first, Refresh prices and + Holding. A failed
-  refresh is a banner with Try again; holdings whose feed failed are named
-  in a warning banner, and exchange rates that failed while the prices
-  came in have a warning of their own. Try again waits while a refresh
+  refresh, or one that couldn't read the holdings, is a banner with Try
+  again. Prices that came in but weren't saved, holdings a refresh had no
+  time for (a refresh stops after two minutes, and the next starts with
+  what it missed) and holdings whose feed failed are each named in a
+  warning banner, and exchange rates that failed while the prices came in
+  have a warning of their own. A missing, blank or zero price from a feed
+  is a failed lookup, never a price. Try again waits while a refresh
   runs. Then one strip: Value, Invested,
   Profit not yet taken (and its share of cost), Profit on sales this year (in
   dirhams, a rupee sale at its own day's rate; how many sales, after tax, and
@@ -859,6 +863,10 @@ went: Overview's Plan strip and To do say what it said.
 | `daily-dividend-refresh` | 01:30 daily | What each followed share pays (Yahoo for Indian shares, Alpha Vantage for US-listed ones), then what each holding earned (`dividend-refresh`) |
 
 `fd-accrual` and `dividend-refresh` run only for their jobs, which send the vault's scheduler secret.
+A job that fails answers with an error status: `dividend-refresh` when earning
+the dividends fails, `fd-accrual` when any account was left behind. A night
+with nothing to do succeeds. Every request to a price, rate or dividend source
+gives up after ten seconds.
 `price-refresh` runs for the job, or for a signed-in household member pressing
 Refresh prices on the Investments screen. The bot's webhook needs its own shared
 secret. Every secret is compared in constant time.
