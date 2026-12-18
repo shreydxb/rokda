@@ -20,7 +20,7 @@ Sections are in the order they were decided; this index finds an area's. A later
 
 **Settings:** [Settings: Household and Telegram like the prototype](#settings-household-and-telegram-like-the-prototype) · [Settings: Categories & rules and Backups like the prototype](#settings-categories--rules-and-backups-like-the-prototype) · [Settings' leftovers from the revamp](#settings-leftovers-from-the-revamp)
 
-**Telegram bot:** [A month-end balance check-in over Telegram](#a-month-end-balance-check-in-over-telegram) · [A pasted SMS with no date is not dated today](#a-pasted-sms-with-no-date-is-not-dated-today) · [A guessed date is set or confirmed before it is approved](#a-guessed-date-is-set-or-confirmed-before-it-is-approved) · [The bot asks before it changes a balance or a goal](#the-bot-asks-before-it-changes-a-balance-or-a-goal) · [The bot categorises from the household's own history](#the-bot-categorises-from-the-households-own-history) · [The bot says when an expense is not recorded](#the-bot-says-when-an-expense-is-not-recorded) · [The bot tries again when the assistant is busy](#the-bot-tries-again-when-the-assistant-is-busy) · [The bot reads every row, and says when it cannot](#the-bot-reads-every-row-and-says-when-it-cannot) · [A statement answer belongs to the chat it was asked in](#a-statement-answer-belongs-to-the-chat-it-was-asked-in) · [The bot records transfers](#the-bot-records-transfers) · [The bot records trades](#the-bot-records-trades) · [The bot: one format, short failures, the brief](#the-bot-one-format-short-failures-the-brief) · [The bot: a tap on Record records, with Undo for ten minutes](#the-bot-a-tap-on-record-records-with-undo-for-ten-minutes) · [The bot: buttons on a pasted list, a transfer and a trade](#the-bot-buttons-on-a-pasted-list-a-transfer-and-a-trade) · [The bot: the morning message in short grouped lines](#the-bot-the-morning-message-in-short-grouped-lines) · [The bot: the morning's questions are answered with buttons](#the-bot-the-mornings-questions-are-answered-with-buttons) · [The bot: commands and linking](#the-bot-commands-and-linking) · [The bot checks a broker statement](#the-bot-checks-a-broker-statement) · [The bot's AI calls say what they cost](#the-bots-ai-calls-say-what-they-cost) · [The bot keeps 90 days of what was said](#the-bot-keeps-90-days-of-what-was-said) · [The bot's leftovers from the revamp](#the-bots-leftovers-from-the-revamp) · [Only the bot writes what the bot trusts](#only-the-bot-writes-what-the-bot-trusts)
+**Telegram bot:** [A month-end balance check-in over Telegram](#a-month-end-balance-check-in-over-telegram) · [A pasted SMS with no date is not dated today](#a-pasted-sms-with-no-date-is-not-dated-today) · [A guessed date is set or confirmed before it is approved](#a-guessed-date-is-set-or-confirmed-before-it-is-approved) · [The bot asks before it changes a balance or a goal](#the-bot-asks-before-it-changes-a-balance-or-a-goal) · [The bot categorises from the household's own history](#the-bot-categorises-from-the-households-own-history) · [The bot says when an expense is not recorded](#the-bot-says-when-an-expense-is-not-recorded) · [The bot tries again when the assistant is busy](#the-bot-tries-again-when-the-assistant-is-busy) · [The bot reads every row, and says when it cannot](#the-bot-reads-every-row-and-says-when-it-cannot) · [A statement answer belongs to the chat it was asked in](#a-statement-answer-belongs-to-the-chat-it-was-asked-in) · [The bot records transfers](#the-bot-records-transfers) · [The bot records trades](#the-bot-records-trades) · [The bot: one format, short failures, the brief](#the-bot-one-format-short-failures-the-brief) · [The bot: a tap on Record records, with Undo for ten minutes](#the-bot-a-tap-on-record-records-with-undo-for-ten-minutes) · [The bot: buttons on a pasted list, a transfer and a trade](#the-bot-buttons-on-a-pasted-list-a-transfer-and-a-trade) · [The bot: the morning message in short grouped lines](#the-bot-the-morning-message-in-short-grouped-lines) · [The bot: the morning's questions are answered with buttons](#the-bot-the-mornings-questions-are-answered-with-buttons) · [The bot: commands and linking](#the-bot-commands-and-linking) · [The bot checks a broker statement](#the-bot-checks-a-broker-statement) · [A broker statement is checked as of its own day](#a-broker-statement-is-checked-as-of-its-own-day) · [The bot's AI calls say what they cost](#the-bots-ai-calls-say-what-they-cost) · [The bot keeps 90 days of what was said](#the-bot-keeps-90-days-of-what-was-said) · [The bot's leftovers from the revamp](#the-bots-leftovers-from-the-revamp) · [Only the bot writes what the bot trusts](#only-the-bot-writes-what-the-bot-trusts)
 
 **Security, release and operations:** [A household is a boundary the database enforces, not one the app remembers](#a-household-is-a-boundary-the-database-enforces-not-one-the-app-remembers) · [Edge Functions pin their Supabase imports to an exact version](#edge-functions-pin-their-supabase-imports-to-an-exact-version) · [One household per Rokda, and no sign-ups](#one-household-per-rokda-and-no-sign-ups) · [A reset link asks for a new password before anything else](#a-reset-link-asks-for-a-new-password-before-anything-else) · [Membership checks live outside the API schema](#membership-checks-live-outside-the-api-schema) · [The Netlify site: headers, deep links, and builds only when the site changes](#the-netlify-site-headers-deep-links-and-builds-only-when-the-site-changes) · [Who may run an Edge Function](#who-may-run-an-edge-function) · [The nightly jobs carry their own secret](#the-nightly-jobs-carry-their-own-secret) · [What came over from the older finance app](#what-came-over-from-the-older-finance-app) · [updated_at is kept by the database](#updated_at-is-kept-by-the-database) · [The browser checks run in CI](#the-browser-checks-run-in-ci) · [Every foreign key has a covering index](#every-foreign-key-has-a-covering-index) · [The browser checks fail a read and a save](#the-browser-checks-fail-a-read-and-a-save) · [A backup is recorded, and an old one says so](#a-backup-is-recorded-and-an-old-one-says-so) · [Signing in takes a password and a code](#signing-in-takes-a-password-and-a-code) · [A second member signs in as a member](#a-second-member-signs-in-as-a-member) · [Cloudflare Pages as a third host](#cloudflare-pages-as-a-third-host) · [One locked address](#one-locked-address) · [Cloudflare only](#cloudflare-only) · [What the outside review changed](#what-the-outside-review-changed) · [Retired columns and indexes go](#retired-columns-and-indexes-go) · [Large files are split by what they do](#large-files-are-split-by-what-they-do) · [Where each fact lives, and how agents write it down](#where-each-fact-lives-and-how-agents-write-it-down) · [What must pass before a merge, and what proves a release](#what-must-pass-before-a-merge-and-what-proves-a-release) · [The production token never meets a pull request's code](#the-production-token-never-meets-a-pull-requests-code) · [Ponytail's rules, folded in; two reviewer agents; which model does what](#ponytails-rules-folded-in-two-reviewer-agents-which-model-does-what) · [Sessions: how they start, how they end, and what each task used](#sessions-how-they-start-how-they-end-and-what-each-task-used) · [Caveman considered; four habits folded in](#caveman-considered-four-habits-folded-in) · [Only the bot writes what the bot trusts](#only-the-bot-writes-what-the-bot-trusts) · [A connection string the release check can't split stops it](#a-connection-string-the-release-check-cant-split-stops-it)
 
@@ -5392,8 +5392,9 @@ difference to confirm.
   that a download leaves out is listed. A screenshot shows part of a list,
   so nothing is listed as missing from one. The broker is the fund most of
   the matched holdings pay from; with none matched, nothing is called missing.
-- **The broker's cash is offered, not applied**, as the fund's balance and
-  last, after the trades that move it.
+- **The broker's cash is offered, not applied**, as the fund's balance. When
+  it is offered, and as of which moment, is in "A broker statement is checked
+  as of its own day".
 - **Dated the statement's day**, read from it where it says, or today. A day
   after today is a misreading and is not used.
 - **A spreadsheet is read without the AI service**: its heading row is found
@@ -5404,6 +5405,54 @@ difference to confirm.
   The column names are the common ones and are to be checked against the
   household's own downloads, which stay out of this public repository.
 
+
+## A broker statement is checked as of its own day
+
+The check compared an older statement with today's units and dated each
+correction the statement's day, so a sale recorded correctly after the
+statement came back as a made-up buy. An older statement's cash, confirmed,
+was stamped as today's balance, dropping the trades and dividends since. And
+rows for one stock in two currencies were added up, the result depending on
+which row came first (SHR-419; review pass 2, findings 3 and 9 in SHR-411).
+
+- **What moved since is listed, not compared.** A holding with a trade dated
+  on or after the statement's day is listed for the app ("traded on or after
+  the statement's day") and gets no proposal. The statement's own day counts
+  as after it, since a broker's holdings can leave out that day's trades.
+  Working out each holding's units on the statement's day was the
+  alternative; it would copy the database's replay into the bot for a case a
+  fresh download avoids. A holding traded since is not called missing from
+  the statement either: it may have been bought after it.
+- **A fund that moved since keeps its balance.** The cash is shown and not
+  offered when, on or after the statement's day, a buy or sale went through
+  the fund, a dividend was paid into it, or its balance was confirmed.
+  Setting the balance then would lose that money, so the member confirms the
+  balance in the app, whatever else the statement leaves.
+- **Cash waits for what the statement leaves to do.** The cash already holds
+  every trade behind the statement's differences (a buy to confirm, a sale to
+  send) and behind most lines left for the app (a stock in another currency,
+  a sale that moved the average). Offered beside them, whichever was
+  confirmed first would throw the other out: the trade would move the fund
+  under the cash, or the cash would fail its check for having moved. So
+  while any is left, the cash is shown and the balance is set in the app
+  once they are done. The one exception is the same units with a different
+  average, which moves no money.
+- **Cash keeps its statement's day.** Confirmed, it is the balance at the
+  last second of the statement's day in Dubai, or now for a statement of
+  today. Every reader of the date (the month-end check-in, the dividend
+  question, the app) then sees the statement's day, and the trades and
+  dividends after it move the fund as usual ("Never counted twice", in "A
+  broker's cash is an account"). A trade dated the statement's day with no
+  time, recorded later, moves the fund too: the statement's own day counts as
+  after it, for the cash as for the holdings. One given a time on that day
+  counts as in the cash, since its moment is before the stamp.
+  `apply_bot_proposal` takes the day from the proposal (`as_of`) and skips a
+  statement's cash, as changed, if the balance was confirmed after that
+  moment.
+- **One stock, one currency.** Rows for a stock are added up only when their
+  currencies agree; a row without one does not agree with a row that has
+  one. Otherwise the stock is listed ("listed in more than one currency"),
+  whatever the order of the rows.
 
 ## The bot's AI calls say what they cost
 

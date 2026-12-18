@@ -807,5 +807,12 @@
   "fingerprint": "8c468d3ba8273da6b72a7c4e4935f4f6",
   "framingFingerprint": "0b888662547e8298b2d0c82723062ebe",
   "fingerprintVersion": 2
+ },
+ {
+  "version": "20261218034733",
+  "name": "statement_cash_as_of",
+  "fingerprint": "8df960883c4ab0d3061b575adb1ac275",
+  "framingFingerprint": "22bde18385c0d7d159ce5aaf082d9afd",
+  "fingerprintVersion": 2
  }
 ]

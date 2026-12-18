@@ -746,10 +746,14 @@ went: Overview's Plan strip and To do say what it said.
   for, so the reply gives the message to send with it ("sold 6 ABC at PRICE
   on 13 Dec"). A holding at that broker missing from a download is listed,
   never changed; a screenshot checks only what it shows. Lines it cannot
-  explain (unreadable, another currency, an average that doesn't add up) are
-  listed for the app. The broker's cash on a screenshot is offered last as
-  the fund's balance. Trades are dated the statement's day, or today when it
-  shows none, and recorded with source "statement".
+  explain (unreadable, another currency, one stock in two currencies, an
+  average that doesn't add up) are listed for the app, as is a holding traded
+  on or after the statement's day. The broker's cash on a screenshot is
+  offered last as the fund's balance on the statement's day, unless the
+  statement leaves anything to record or fix (bar a different average alone)
+  or the fund has moved since (a buy or sale, a dividend, a confirmed
+  balance); then it is only shown. Trades are dated the statement's day, or today when it shows none,
+  and recorded with source "statement".
 - Records transfers between the household's own accounts ("paid the card
   3000 from the current account"): `Transfer AED 3,000 · Current account →
   Bank card · 3 Oct`, with Record and Cancel (a "yes", 👍 or "no" works too);
