@@ -397,3 +397,46 @@ describe('Investments: the findings left for later', () => {
     expect(labels.length).toBeGreaterThan(1);
   });
 });
+
+// SHR-430: a refresh that ran but didn't save, or didn't reach, a price says
+// which; one that couldn't read the holdings is a failed refresh; and the
+// page stops waiting rather than staying on "Refreshing…".
+describe('Investments: a refresh says what failed', () => {
+  const press = (el) => act(async () => fireEvent.click(el));
+  const refresh = () => press(screen.getByRole('button', { name: 'Refresh prices' }));
+  const answer = (holdings) => {
+    invoke = async () => ({ data: { fx: { ok: true }, holdings: { ok: true, updated: 0, failed: 0, notSaved: [], notReached: [], ...holdings } }, error: null });
+  };
+
+  it('asks the price feed to answer within 150 seconds', async () => {
+    const calls = [];
+    invoke = async (...args) => {
+      calls.push(args);
+      return { data: { ok: true }, error: null };
+    };
+    render([VWRA, AAPL]);
+    await refresh();
+    expect(calls).toEqual([['price-refresh', { timeout: 150000 }]]);
+  });
+
+  it('says the holdings couldn’t be read as a failed refresh', async () => {
+    answer({ ok: false, error: 'permission denied' });
+    render([VWRA, AAPL]);
+    await refresh();
+    expect(screen.getByRole('alert').textContent).toContain('Couldn’t refresh prices: permission denied.');
+  });
+
+  it('names the prices that came in but weren’t saved', async () => {
+    answer({ failed: 1, notSaved: [AAPL.id] });
+    render([VWRA, AAPL]);
+    await refresh();
+    expect(document.querySelector('.ds-banner-warn').textContent).toContain('AAPL came in but wasn’t saved, so its last saved price is shown.');
+  });
+
+  it('names the holdings a refresh didn’t reach', async () => {
+    answer({ notReached: [VWRA.id, AAPL.id] });
+    render([VWRA, AAPL]);
+    await refresh();
+    expect(document.querySelector('.ds-banner-warn').textContent).toContain('VWRA and AAPL weren’t reached in time; the next refresh starts with them.');
+  });
+});
