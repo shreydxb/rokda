@@ -147,10 +147,12 @@ function quotedPrice(value: unknown): number | null {
 }
 
 // How long a provider gets to answer, how long a whole run may take, and
-// Twelve Data's pause between batches. Replaceable so tests need not wait.
+// Twelve Data's pause between batches. The nightly job stops waiting at 120 s,
+// and the writes come after the last request, so the run's requests get 100.
+// Replaceable so tests need not wait.
 export const timing = {
   requestMs: 10_000,
-  budgetMs: 120_000,
+  budgetMs: 100_000,
   twelveDataPauseMs: 61_000,
   sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
 };
@@ -443,8 +445,9 @@ async function callerMayRefresh(req: Request): Promise<boolean> {
 }
 
 Deno.serve(async (req) => {
-  // The run must answer before Supabase gives up on it (150 s), whatever its
-  // providers do; the budget counts from the request's arrival.
+  // The run must answer before its caller gives up on it (the nightly job at
+  // 120 s, Supabase at 150), whatever its providers do; the budget counts
+  // from the request's arrival.
   const deadline = Date.now() + timing.budgetMs;
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
   if (req.method !== "POST") return jsonResponse({ error: "method not allowed" }, 405);

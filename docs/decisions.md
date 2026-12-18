@@ -6110,7 +6110,9 @@ success.
 - **A run keeps to its time.**
   - Each request to a price, rate or dividend source gets ten seconds, body
     included.
-  - A price run gets 120 seconds from its arrival, short of Supabase's 150.
+  - A price run's requests get 100 seconds from its arrival. Its writes come
+    after them, so its answer still arrives inside the nightly job's
+    120-second wait, and inside Supabase's 150.
     The providers are asked side by side, so Twelve Data's minute between
     batches holds up no one else.
   - A request that couldn't finish in time isn't started. Its holdings are

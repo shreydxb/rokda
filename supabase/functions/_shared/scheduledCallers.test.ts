@@ -185,6 +185,8 @@ await import("../fd-accrual/index.ts");
 const fdAccrual = registered("fd-accrual");
 const priceModule = await import("../price-refresh/index.ts");
 const priceRefresh = registered("price-refresh");
+// The limits as deployed, before each test shortens them.
+const PRICE_TIMING = { ...priceModule.timing };
 const dividendModule = await import("../dividend-refresh/index.ts");
 const dividendRefresh = registered("dividend-refresh");
 // Alpha Vantage calls are spaced twelve seconds apart; not in a test.
@@ -501,6 +503,14 @@ test("price-refresh gives up on the exchange rate when it doesn't answer, and st
 
 // A run has a fixed time (SHR-430). What it doesn't reach is left as it was,
 // and the next run starts with it: the holdings fetched longest ago go first.
+// The nightly job stops waiting at 120 s (the cron's timeout_milliseconds),
+// and the run's writes come after its last request: the budget leaves them
+// twenty seconds, so the job's own record holds the answer.
+test("price-refresh answers inside the nightly job's 120-second wait, with time for its writes", () => {
+  assert(PRICE_TIMING.budgetMs + 20_000 <= 120_000, `budget ${PRICE_TIMING.budgetMs} ms`);
+  return Promise.resolve();
+});
+
 test("price-refresh reads the holdings fetched longest ago first", async () => {
   feedHoldings = [RELIANCE];
   const res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET);
@@ -510,7 +520,8 @@ test("price-refresh reads the holdings fetched longest ago first", async () => {
 
 test("price-refresh leaves the holdings it has no time for, and says which", async () => {
   feedHoldings = [feedHolding("y1", "yahoo", "AAA.NS", "INR"), feedHolding("y2", "yahoo", "BBB.NS", "INR")];
-  priceModule.timing.budgetMs = 75;
+  // Time for one request, not two, with room for a slow machine.
+  Object.assign(priceModule.timing, { requestMs: 200, budgetMs: 300 });
   providerAnswer["query1.finance.yahoo.com"] = (req) => stall(req);
   const res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET);
   assertEquals(res.status, 200);

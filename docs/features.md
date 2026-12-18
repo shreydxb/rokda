@@ -431,8 +431,8 @@ Net worth, which holds the accounts.
   prices" chip opening the first, Refresh prices and + Holding. A failed
   refresh, or one that couldn't read the holdings, is a banner with Try
   again. Prices that came in but weren't saved, holdings a refresh had no
-  time for (a refresh stops after two minutes, and the next starts with
-  what it missed) and holdings whose feed failed are each named in a
+  time for (a refresh stops asking after 100 seconds, and the next starts
+  with what it missed) and holdings whose feed failed are each named in a
   warning banner, and exchange rates that failed while the prices came in
   have a warning of their own. A missing, blank or zero price from a feed
   is a failed lookup, never a price. Try again waits while a refresh
