@@ -59,15 +59,35 @@ let fdAccounts: Record<string, unknown>[] = [];
 let fdFilters: string[] = [];
 let fdPatches: { id: string | null; body: Record<string, unknown> }[] = [];
 let failFdUpdate: string | null = null;
+// A price or rate provider's answer for this test, by host name, in place of
+// the default below.
+// Database writes refused in this test, by name: "set_holding_price",
+// "holdings GET", "holdings PATCH", "fx_rates", "fx_rate_history" or
+// "households". And the order each read of the holdings asked for.
+let refuse = new Set<string>();
+let holdingOrders: (string | null)[] = [];
+const refusal = (name: string) => json({ code: "42501", message: `refused ${name}` }, 403);
+let providerAnswer: Record<string, (req: Request, url: URL) => Response | Promise<Response>> = {};
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+// A provider that never answers: the request waits until its caller gives
+// up, as a real one does. `body` sends the headers and stalls on the body.
+function stall(req: Request, part: "headers" | "body" = "headers"): Promise<Response> {
+  const gaveUp = new Promise<never>((_, reject) => req.signal.addEventListener("abort", () => reject(req.signal.reason)));
+  if (part === "headers") return gaveUp;
+  const body = new ReadableStream({ start: (c) => void gaveUp.catch((err) => c.error(err)) });
+  return Promise.resolve(new Response(body, { status: 200, headers: { "Content-Type": "application/json" } }));
 }
 
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const req = new Request(input, init);
   const url = new URL(req.url);
   requests.push(`${req.method} ${url.hostname}${url.pathname}`);
+  const answer = providerAnswer[url.hostname];
+  if (answer) return await answer(req, url);
   if (url.origin === SUPABASE_URL && url.pathname === "/auth/v1/user") {
     const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer /, "");
     const id = USERS[token];
@@ -84,14 +104,18 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     return json(rows);
   }
   if (url.origin === SUPABASE_URL && url.pathname === "/rest/v1/rpc/set_holding_price") {
+    if (refuse.has("set_holding_price")) return refusal("set_holding_price");
     priceWrites.push(await req.json());
     return json(3672.5);
   }
   if (url.origin === SUPABASE_URL && url.pathname === "/rest/v1/holdings") {
     if (req.method === "GET") {
+      if (refuse.has("holdings GET")) return refusal("holdings GET");
       holdingFilters.push(url.searchParams.get("or"));
+      holdingOrders.push(url.searchParams.get("order"));
       return json(feedHoldings);
     }
+    if (refuse.has("holdings PATCH")) return refusal("holdings PATCH");
     holdingPatches.push(await req.json());
     return new Response(null, { status: 204 });
   }
@@ -114,6 +138,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   if (url.origin === SUPABASE_URL && url.pathname === "/rest/v1/rpc/earn_dividends") {
     earnCalls += 1;
+    if (refuse.has("earn_dividends")) return refusal("earn_dividends");
     return json({ made: 0, updated: 0, removed: 0, flagged: 0, presumed: 0, superseded: 0 });
   }
   if (url.hostname === "www.alphavantage.co") {
@@ -129,6 +154,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   if (url.origin === SUPABASE_URL && url.pathname.startsWith("/rest/v1/")) {
     if (req.method === "GET") return json([]);
+    const table = url.pathname.slice("/rest/v1/".length);
+    if (refuse.has(table)) return refusal(table);
     return new Response(null, { status: 204 });
   }
   if (url.hostname === "open.er-api.com") return json({ rates: { INR: 24 } });
@@ -156,11 +183,14 @@ function registered(name: string): Handler {
 }
 await import("../fd-accrual/index.ts");
 const fdAccrual = registered("fd-accrual");
-await import("../price-refresh/index.ts");
+const priceModule = await import("../price-refresh/index.ts");
 const priceRefresh = registered("price-refresh");
+// The limits as deployed, before each test shortens them.
+const PRICE_TIMING = { ...priceModule.timing };
 const dividendModule = await import("../dividend-refresh/index.ts");
 const dividendRefresh = registered("dividend-refresh");
 // Alpha Vantage calls are spaced twelve seconds apart; not in a test.
+// (Its request limit is set for each test, with price-refresh's.)
 dividendModule.timing.sleep = () => Promise.resolve();
 
 // A request as the cron job or the browser would send it: `token` goes in the
@@ -193,6 +223,13 @@ function test(name: string, fn: () => Promise<void>): void {
       fdFilters = [];
       fdPatches = [];
       failFdUpdate = null;
+      providerAnswer = {};
+      refuse = new Set();
+      holdingOrders = [];
+      // A provider gets a twentieth of a second, and Twelve Data's pause
+      // between batches is skipped: the limits, not their length, are tested.
+      Object.assign(priceModule.timing, { requestMs: 50, budgetMs: 2_000, twelveDataPauseMs: 0 });
+      dividendModule.timing.requestMs = 50;
       Deno.env.delete("ALPHAVANTAGE_API_KEY");
       await fn();
     },
@@ -227,10 +264,17 @@ test("fd-accrual touches every active FD and PPF account once, and counts one it
   fdAccounts = [{ id: "fd1", scheme: null }, { id: "fd2", scheme: null }, { id: "fd3", scheme: null }, { id: "ppf1", scheme: "ppf" }];
   failFdUpdate = "fd2";
   const res = await call(fdAccrual, "POST", null, SCHEDULER_SECRET);
-  assertEquals(res.status, 200);
+  // A run that left an FD behind failed, and says so (SHR-430).
+  assertEquals(res.status, 500);
   assertEquals(await res.json(), { touched: 3, failed: 1 });
   assertEquals(fdFilters, ["(and(type.eq.fd,fd_status.eq.active),scheme.eq.ppf)"]);
   assertEquals(fdPatches, [{ id: "fd1", body: { fd_status: "active" } }, { id: "fd3", body: { fd_status: "active" } }, { id: "ppf1", body: { scheme: "ppf" } }]);
+});
+
+test("fd-accrual succeeds when there is nothing to accrue", async () => {
+  const res = await call(fdAccrual, "POST", null, SCHEDULER_SECRET);
+  assertEquals(res.status, 200);
+  assertEquals(await res.json(), { touched: 0, failed: 0 });
 });
 
 test("fd-accrual refuses every caller without the secret, and touches nothing", async () => {
@@ -390,6 +434,174 @@ test("price-refresh skips only holdings their trades have closed", async () => {
   assertEquals(holdingFilters, ["(quantity.is.null,quantity.gt.0,trades_version.lte.0)"]);
 });
 
+// SHR-430: a provider can answer with no price at all, an empty one or a
+// zero. None of them is a price: each is a failed lookup, and nothing is
+// written over the stored price or its history.
+const feedHolding = (id: string, provider: string, symbol: string, currency = "USD") =>
+  ({ id, currency, quantity: "5", price_symbol: symbol, price_provider: provider, price_fetch_fail_count: 1 });
+
+test("price-refresh treats a missing, blank or zero price as a failed lookup, for every provider", async () => {
+  const cases: [string, Record<string, unknown>[], (blank: unknown) => void][] = [
+    ["Twelve Data, one symbol", [feedHolding("t1", "twelvedata", "AAA")], (blank) => {
+      providerAnswer["api.twelvedata.com"] = () => json({ symbol: "AAA", close: blank, percent_change: "1.0", timestamp: 1_790_000_000 });
+    }],
+    ["Twelve Data, a batch", [feedHolding("t1", "twelvedata", "AAA"), feedHolding("t2", "twelvedata", "BBB")], (blank) => {
+      providerAnswer["api.twelvedata.com"] = () => json({ AAA: { symbol: "AAA", close: blank }, BBB: { symbol: "BBB", close: blank } });
+    }],
+    ["CoinGecko", [feedHolding("c1", "coingecko", "coin-a")], (blank) => {
+      providerAnswer["api.coingecko.com"] = () => json({ "coin-a": { usd: blank, last_updated_at: 1_790_000_000 } });
+    }],
+    ["MFAPI", [feedHolding("m1", "mfapi", "100001", "INR")], (blank) => {
+      providerAnswer["api.mfapi.in"] = () => json({ data: [{ date: "01-12-2026", nav: blank }, { date: "30-11-2026", nav: "10.0" }] });
+    }],
+    ["Yahoo", [feedHolding("y1", "yahoo", "AAA.NS", "INR")], (blank) => {
+      yahooMeta = { regularMarketPrice: blank };
+    }],
+  ];
+  for (const [provider, holdings, answer] of cases) {
+    for (const blank of [null, "", 0]) {
+      const label = `${provider}, ${JSON.stringify(blank)}`;
+      feedHoldings = holdings;
+      holdingPatches = [];
+      priceWrites = [];
+      answer(blank);
+      const res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET);
+      assertEquals(res.status, 200, label);
+      const body = await res.json();
+      assertEquals(priceWrites, [], `${label}: a blank price was written`);
+      assertEquals(holdingPatches.length, holdings.length, label);
+      for (const patch of holdingPatches) {
+        assert(typeof patch.price_fetch_error === "string" && patch.price_fetch_error !== "", `${label}: no error saved`);
+        assertEquals(patch.price_fetch_fail_count, 2, label);
+      }
+      assertEquals([body.holdings.updated, body.holdings.failed], [0, holdings.length], label);
+    }
+  }
+});
+
+test("price-refresh gives up on a provider that doesn't answer, and says so", async () => {
+  feedHoldings = [RELIANCE];
+  providerAnswer["query1.finance.yahoo.com"] = (req) => stall(req, "body");
+  const res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET);
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals(priceWrites, []);
+  assertEquals(holdingPatches.map((p) => p.price_fetch_error), ["No answer within 0.05 s"]);
+  assertEquals(body.holdings.failed, 1);
+});
+
+test("price-refresh gives up on the exchange rate when it doesn't answer, and still prices the holdings", async () => {
+  feedHoldings = [RELIANCE];
+  providerAnswer["open.er-api.com"] = (req) => stall(req);
+  const res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET);
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals(body.fx.ok, false);
+  assertEquals(body.fx.error, "No answer within 0.05 s");
+  assertEquals(priceWrites.length, 1, "the holdings were not priced");
+});
+
+// A run has a fixed time (SHR-430). What it doesn't reach is left as it was,
+// and the next run starts with it: the holdings fetched longest ago go first.
+// The nightly job stops waiting at 120 s (the cron's timeout_milliseconds),
+// and the run's writes come after its last request: the budget leaves them
+// twenty seconds, so the job's own record holds the answer.
+test("price-refresh answers inside the nightly job's 120-second wait, with time for its writes", () => {
+  assert(PRICE_TIMING.budgetMs + 20_000 <= 120_000, `budget ${PRICE_TIMING.budgetMs} ms`);
+  return Promise.resolve();
+});
+
+test("price-refresh reads the holdings fetched longest ago first", async () => {
+  feedHoldings = [RELIANCE];
+  const res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET);
+  await res.body?.cancel();
+  assertEquals(holdingOrders, ["price_fetched_at.asc.nullsfirst"]);
+});
+
+test("price-refresh leaves the holdings it has no time for, and says which", async () => {
+  feedHoldings = [feedHolding("y1", "yahoo", "AAA.NS", "INR"), feedHolding("y2", "yahoo", "BBB.NS", "INR")];
+  // Time for one request, not two, with room for a slow machine.
+  Object.assign(priceModule.timing, { requestMs: 200, budgetMs: 300 });
+  providerAnswer["query1.finance.yahoo.com"] = (req) => stall(req);
+  const res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET);
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals(body.holdings.notReached, ["y2"]);
+  assertEquals(holdingPatches.length, 1, "the holding not reached was marked failed");
+  assertEquals(priceWrites, []);
+  assertEquals(requests.filter((r) => r.includes("yahoo")).length, 1);
+});
+
+// Twelve Data's answer for every symbol asked, at 10: one symbol comes back as
+// its own object, several keyed by symbol.
+function twelveDataQuotes(_req: Request, url: URL): Response {
+  const symbols = (url.searchParams.get("symbol") ?? "").split(",");
+  const quote = (symbol: string) => ({ symbol, close: "10" });
+  return json(symbols.length === 1 ? quote(symbols[0]) : Object.fromEntries(symbols.map((s) => [s, quote(s)])));
+}
+
+test("price-refresh leaves a Twelve Data batch it has no time to wait for", async () => {
+  feedHoldings = Array.from({ length: 9 }, (_, i) => feedHolding(`t${i}`, "twelvedata", `S${i}`));
+  Object.assign(priceModule.timing, { budgetMs: 1_500, twelveDataPauseMs: 2_000 });
+  providerAnswer["api.twelvedata.com"] = twelveDataQuotes;
+  const res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET);
+  const body = await res.json();
+  assertEquals(priceWrites.length, 8);
+  assertEquals(body.holdings.notReached, ["t8"]);
+  assertEquals(requests.filter((r) => r.includes("twelvedata")).length, 1);
+});
+
+test("price-refresh doesn't keep the other providers waiting through Twelve Data's pause", async () => {
+  feedHoldings = [...Array.from({ length: 9 }, (_, i) => feedHolding(`t${i}`, "twelvedata", `S${i}`)), RELIANCE];
+  priceModule.timing.twelveDataPauseMs = 200;
+  providerAnswer["api.twelvedata.com"] = twelveDataQuotes;
+  const res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET);
+  const body = await res.json();
+  assertEquals(body.holdings.updated, 10);
+  const yahoo = requests.findIndex((r) => r.includes("yahoo"));
+  const secondBatch = requests.map((r, i) => (r.includes("twelvedata") ? i : -1)).filter((i) => i >= 0)[1];
+  assert(yahoo < secondBatch, "Yahoo waited for Twelve Data's pause");
+});
+
+// Only a price the database saved counts as updated (SHR-430).
+test("price-refresh counts a refused price write as failed, and names the holding", async () => {
+  feedHoldings = [RELIANCE];
+  refuse.add("set_holding_price");
+  let res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET);
+  let body = await res.json();
+  assertEquals([body.holdings.updated, body.holdings.failed, body.holdings.notSaved], [0, 1, ["h1"]]);
+  assertEquals(holdingPatches.length, 1);
+  assert(String(holdingPatches[0].price_fetch_error).includes("wasn't saved: refused set_holding_price"), String(holdingPatches[0].price_fetch_error));
+  // The error can't be saved on the holding either: still failed, still named.
+  refuse.add("holdings PATCH");
+  res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET);
+  body = await res.json();
+  assertEquals([body.holdings.updated, body.holdings.failed, body.holdings.notSaved], [0, 1, ["h1"]]);
+});
+
+test("price-refresh says when it couldn't read the holdings", async () => {
+  feedHoldings = [RELIANCE];
+  refuse.add("holdings GET");
+  const res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET);
+  const body = await res.json();
+  assertEquals(body.holdings.ok, false);
+  assertEquals(body.holdings.error, "refused holdings GET");
+});
+
+test("price-refresh reports a refused rate write, and still makes the others", async () => {
+  for (const table of ["fx_rates", "fx_rate_history", "households"]) {
+    refuse = new Set([table]);
+    const res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET);
+    const body = await res.json();
+    assertEquals(body.fx.ok, false, table);
+    assert(String(body.fx.error).includes(`refused ${table}`), `${table}: ${body.fx.error}`);
+    assertEquals(body.fx.rate, 24, table);
+    for (const write of ["POST supabase.test/rest/v1/fx_rates", "POST supabase.test/rest/v1/fx_rate_history", "PATCH supabase.test/rest/v1/households"]) {
+      assert(requests.includes(write), `${table} refused: ${write} was not attempted`);
+    }
+  }
+});
+
 // dividend-refresh (SHR-366): the nightly dividend run.
 
 const followed = (symbol: string, provider: "yahoo" | "alphavantage") => ({
@@ -428,6 +640,26 @@ test("dividend-refresh reads an empty answer for the shares it follows as none, 
   assertEquals(res.status, 200);
   assertEquals(earnCalls, 1);
   await res.body?.cancel();
+});
+
+// SHR-430: a failed earning is a failed run, not a note in a success.
+test("dividend-refresh returns an error status when earning the dividends fails", async () => {
+  refuse.add("earn_dividends");
+  const res = await call(dividendRefresh, "POST", null, SCHEDULER_SECRET);
+  assertEquals(res.status, 500);
+  const body = await res.json();
+  assertEquals(body.earned, { error: "refused earn_dividends" });
+});
+
+test("dividend-refresh gives up on a source that doesn't answer, and still earns", async () => {
+  dividendSymbols = [followed("ABC.NS", "yahoo")];
+  providerAnswer["query1.finance.yahoo.com"] = (req) => stall(req, "body");
+  const res = await call(dividendRefresh, "POST", null, SCHEDULER_SECRET);
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals(body.failures, 1);
+  assertEquals(dividendRecords.map((r) => (r.p_result as { error?: string }).error), ["No answer within 0.05 s", "No answer within 0.05 s"]);
+  assertEquals(earnCalls, 1);
 });
 
 test("dividend-refresh calls Alpha Vantage only with a key, and records its note as a failure", async () => {
