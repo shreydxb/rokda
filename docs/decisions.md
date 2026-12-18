@@ -2083,6 +2083,12 @@ had been typed in it was lost.
   had passed where they were, rather than showing the error screen over their
   work. Nothing is weakened by it: the database refuses every read and write
   without the code (`private.mfa_satisfied()`), whatever the tab believes.
+- **Two tabs that refresh at once both stay signed in** (SHR-428). Both ask
+  for a new token with the same refresh token, and one wins. Before
+  supabase-js 2.117.1 the other tab took losing as being signed out, and the
+  read waiting on it went out without the member's token. The app's client
+  stays at 2.117.1 or later, and `e2e/token-refresh.spec.js` makes two tabs'
+  refreshes overlap and checks every read carries the winning token.
 
 ## Cloudflare Pages as a third host
 

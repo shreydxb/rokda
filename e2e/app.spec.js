@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { Buffer } from 'node:buffer';
+import { readdirSync } from 'node:fs';
 import { data, ids, pickInShell, stubSupabase } from './fixtures.js';
 
 const ROUTES = [
@@ -551,6 +552,19 @@ test('the Content-Security-Policy is in force: an injected script does not run',
   // The app's own requests are not blocked: it reached the stubbed Supabase
   // origin the build was made against, and rendered.
   await expect(page.locator('.om-main')).toBeVisible();
+});
+
+// The QR code library is a chunk of its own (vite.config.js), for the Telegram
+// link drawer alone. Inside the vendor chunk every page fetched it.
+test('the QR code chunk is not fetched by a screen without the Telegram link drawer', async ({ page }) => {
+  const qr = readdirSync(new URL('../dist/assets', import.meta.url)).find((file) => /^qr-.+\.js$/.test(file));
+  expect(qr, 'the build has no QR code chunk of its own').toBeTruthy();
+  const fetched = [];
+  page.on('request', (request) => { if (request.url().endsWith(`/assets/${qr}`)) fetched.push(new URL(request.url()).pathname); });
+  await stubSupabase(page);
+  for (const route of ROUTES) await gotoReady(page, route.path);
+  await gotoReady(page, '/settings?tab=telegram');
+  expect(fetched).toEqual([]);
 });
 
 // A receipt photo in the Inbox is an <img> from a signed Storage URL on the
