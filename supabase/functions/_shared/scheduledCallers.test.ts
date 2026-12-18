@@ -138,6 +138,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   if (url.origin === SUPABASE_URL && url.pathname === "/rest/v1/rpc/earn_dividends") {
     earnCalls += 1;
+    if (refuse.has("earn_dividends")) return refusal("earn_dividends");
     return json({ made: 0, updated: 0, removed: 0, flagged: 0, presumed: 0, superseded: 0 });
   }
   if (url.hostname === "www.alphavantage.co") {
@@ -187,6 +188,7 @@ const priceRefresh = registered("price-refresh");
 const dividendModule = await import("../dividend-refresh/index.ts");
 const dividendRefresh = registered("dividend-refresh");
 // Alpha Vantage calls are spaced twelve seconds apart; not in a test.
+// (Its request limit is set for each test, with price-refresh's.)
 dividendModule.timing.sleep = () => Promise.resolve();
 
 // A request as the cron job or the browser would send it: `token` goes in the
@@ -225,6 +227,7 @@ function test(name: string, fn: () => Promise<void>): void {
       // A provider gets a twentieth of a second, and Twelve Data's pause
       // between batches is skipped: the limits, not their length, are tested.
       Object.assign(priceModule.timing, { requestMs: 50, budgetMs: 2_000, twelveDataPauseMs: 0 });
+      dividendModule.timing.requestMs = 50;
       Deno.env.delete("ALPHAVANTAGE_API_KEY");
       await fn();
     },
@@ -259,10 +262,17 @@ test("fd-accrual touches every active FD and PPF account once, and counts one it
   fdAccounts = [{ id: "fd1", scheme: null }, { id: "fd2", scheme: null }, { id: "fd3", scheme: null }, { id: "ppf1", scheme: "ppf" }];
   failFdUpdate = "fd2";
   const res = await call(fdAccrual, "POST", null, SCHEDULER_SECRET);
-  assertEquals(res.status, 200);
+  // A run that left an FD behind failed, and says so (SHR-430).
+  assertEquals(res.status, 500);
   assertEquals(await res.json(), { touched: 3, failed: 1 });
   assertEquals(fdFilters, ["(and(type.eq.fd,fd_status.eq.active),scheme.eq.ppf)"]);
   assertEquals(fdPatches, [{ id: "fd1", body: { fd_status: "active" } }, { id: "fd3", body: { fd_status: "active" } }, { id: "ppf1", body: { scheme: "ppf" } }]);
+});
+
+test("fd-accrual succeeds when there is nothing to accrue", async () => {
+  const res = await call(fdAccrual, "POST", null, SCHEDULER_SECRET);
+  assertEquals(res.status, 200);
+  assertEquals(await res.json(), { touched: 0, failed: 0 });
 });
 
 test("fd-accrual refuses every caller without the secret, and touches nothing", async () => {
@@ -619,6 +629,26 @@ test("dividend-refresh reads an empty answer for the shares it follows as none, 
   assertEquals(res.status, 200);
   assertEquals(earnCalls, 1);
   await res.body?.cancel();
+});
+
+// SHR-430: a failed earning is a failed run, not a note in a success.
+test("dividend-refresh returns an error status when earning the dividends fails", async () => {
+  refuse.add("earn_dividends");
+  const res = await call(dividendRefresh, "POST", null, SCHEDULER_SECRET);
+  assertEquals(res.status, 500);
+  const body = await res.json();
+  assertEquals(body.earned, { error: "refused earn_dividends" });
+});
+
+test("dividend-refresh gives up on a source that doesn't answer, and still earns", async () => {
+  dividendSymbols = [followed("ABC.NS", "yahoo")];
+  providerAnswer["query1.finance.yahoo.com"] = (req) => stall(req, "body");
+  const res = await call(dividendRefresh, "POST", null, SCHEDULER_SECRET);
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals(body.failures, 1);
+  assertEquals(dividendRecords.map((r) => (r.p_result as { error?: string }).error), ["No answer within 0.05 s", "No answer within 0.05 s"]);
+  assertEquals(earnCalls, 1);
 });
 
 test("dividend-refresh calls Alpha Vantage only with a key, and records its note as a failure", async () => {

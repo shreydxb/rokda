@@ -10,6 +10,7 @@
 // fd-accrual and price-refresh. Nothing in the app calls it.
 import "jsr:@supabase/functions-js@2.117.2/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2.117.2";
+import { providerFetch } from "../_shared/providerFetch.ts";
 import { redactSecrets } from "../_shared/redactSecrets.ts";
 import { presentedSchedulerSecret, schedulerSecretMatches } from "../_shared/requestAuth.ts";
 import {
@@ -29,8 +30,10 @@ const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
 
 // Alpha Vantage's free key is reported to allow five calls a minute, so its
-// calls are spaced twelve seconds apart. Replaceable so tests need not wait.
-export const timing = { sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)) };
+// calls are spaced twelve seconds apart. Each source gets ten seconds to
+// answer, so one that stalls can't keep the run from earning (SHR-430).
+// Replaceable so tests need not wait.
+export const timing = { requestMs: 10_000, sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)) };
 const ALPHA_VANTAGE_SPACING_MS = 12_000;
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
@@ -39,7 +42,7 @@ const JSON_HEADERS = { "Content-Type": "application/json" };
 // answers an unknown symbol with a 404 that still carries its error, which
 // the parser reads as a failure.
 async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
-  const res = await fetch(url, init);
+  const res = await providerFetch(url, init, timing.requestMs);
   const body = await res.json().catch(() => null);
   if (body === null && !res.ok) throw new Error(`HTTP ${res.status}`);
   return body;
@@ -105,9 +108,11 @@ Deno.serve(async (req) => {
     }
   }
 
+  // A failed earning fails the run: the job's own record shows an error
+  // status, not a success with the failure inside (SHR-430).
   const { data: earned, error: earnError } = await supabase.rpc("earn_dividends");
   return new Response(
     JSON.stringify({ yahoo, alphavantage, failures, alphavantage_key: Boolean(key), earned: earnError ? { error: earnError.message } : earned }),
-    { headers: JSON_HEADERS },
+    { status: earnError ? 500 : 200, headers: JSON_HEADERS },
   );
 });

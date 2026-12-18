@@ -40,5 +40,7 @@ Deno.serve(async (req) => {
     else touched += 1;
   }
 
-  return new Response(JSON.stringify({ touched, failed }), { headers: { "Content-Type": "application/json" } });
+  // An FD left behind fails the run, with the counts (SHR-430); a night with
+  // none to accrue succeeds.
+  return new Response(JSON.stringify({ touched, failed }), { status: failed > 0 ? 500 : 200, headers: { "Content-Type": "application/json" } });
 });
