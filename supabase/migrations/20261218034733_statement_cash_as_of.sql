@@ -17,8 +17,8 @@
 -- * A statement item is skipped as changed, with the balance it holds, when
 --   the balance was confirmed after that moment: the statement is older.
 --
--- The bot offers such cash only when the statement leaves no trade to
--- record and the fund has not moved on or after the statement's day; a
+-- The bot offers such cash only when the statement leaves nothing to record
+-- or fix and the fund has not moved on or after the statement's day; a
 -- movement between the offer and the yes changes the balance, and the item is
 -- skipped by the old_balance check as before.
 -- apply_bot_proposal is as in 20261217132543_ppf_fixes but for the balance
