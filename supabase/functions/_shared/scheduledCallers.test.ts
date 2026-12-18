@@ -59,15 +59,29 @@ let fdAccounts: Record<string, unknown>[] = [];
 let fdFilters: string[] = [];
 let fdPatches: { id: string | null; body: Record<string, unknown> }[] = [];
 let failFdUpdate: string | null = null;
+// A price or rate provider's answer for this test, by host name, in place of
+// the default below.
+let providerAnswer: Record<string, (req: Request, url: URL) => Response | Promise<Response>> = {};
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+// A provider that never answers: the request waits until its caller gives
+// up, as a real one does. `body` sends the headers and stalls on the body.
+function stall(req: Request, part: "headers" | "body" = "headers"): Promise<Response> {
+  const gaveUp = new Promise<never>((_, reject) => req.signal.addEventListener("abort", () => reject(req.signal.reason)));
+  if (part === "headers") return gaveUp;
+  const body = new ReadableStream({ start: (c) => void gaveUp.catch((err) => c.error(err)) });
+  return Promise.resolve(new Response(body, { status: 200, headers: { "Content-Type": "application/json" } }));
 }
 
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const req = new Request(input, init);
   const url = new URL(req.url);
   requests.push(`${req.method} ${url.hostname}${url.pathname}`);
+  const answer = providerAnswer[url.hostname];
+  if (answer) return await answer(req, url);
   if (url.origin === SUPABASE_URL && url.pathname === "/auth/v1/user") {
     const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer /, "");
     const id = USERS[token];
@@ -156,7 +170,7 @@ function registered(name: string): Handler {
 }
 await import("../fd-accrual/index.ts");
 const fdAccrual = registered("fd-accrual");
-await import("../price-refresh/index.ts");
+const priceModule = await import("../price-refresh/index.ts");
 const priceRefresh = registered("price-refresh");
 const dividendModule = await import("../dividend-refresh/index.ts");
 const dividendRefresh = registered("dividend-refresh");
@@ -193,6 +207,10 @@ function test(name: string, fn: () => Promise<void>): void {
       fdFilters = [];
       fdPatches = [];
       failFdUpdate = null;
+      providerAnswer = {};
+      // A provider gets a twentieth of a second, and Twelve Data's pause
+      // between batches is skipped: the limits, not their length, are tested.
+      Object.assign(priceModule.timing, { requestMs: 50, budgetMs: 2_000, twelveDataPauseMs: 0 });
       Deno.env.delete("ALPHAVANTAGE_API_KEY");
       await fn();
     },
@@ -388,6 +406,73 @@ test("price-refresh skips only holdings their trades have closed", async () => {
   const res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET);
   await res.body?.cancel();
   assertEquals(holdingFilters, ["(quantity.is.null,quantity.gt.0,trades_version.lte.0)"]);
+});
+
+// SHR-430: a provider can answer with no price at all, an empty one or a
+// zero. None of them is a price: each is a failed lookup, and nothing is
+// written over the stored price or its history.
+const feedHolding = (id: string, provider: string, symbol: string, currency = "USD") =>
+  ({ id, currency, quantity: "5", price_symbol: symbol, price_provider: provider, price_fetch_fail_count: 1 });
+
+test("price-refresh treats a missing, blank or zero price as a failed lookup, for every provider", async () => {
+  const cases: [string, Record<string, unknown>[], (blank: unknown) => void][] = [
+    ["Twelve Data, one symbol", [feedHolding("t1", "twelvedata", "AAA")], (blank) => {
+      providerAnswer["api.twelvedata.com"] = () => json({ symbol: "AAA", close: blank, percent_change: "1.0", timestamp: 1_790_000_000 });
+    }],
+    ["Twelve Data, a batch", [feedHolding("t1", "twelvedata", "AAA"), feedHolding("t2", "twelvedata", "BBB")], (blank) => {
+      providerAnswer["api.twelvedata.com"] = () => json({ AAA: { symbol: "AAA", close: blank }, BBB: { symbol: "BBB", close: blank } });
+    }],
+    ["CoinGecko", [feedHolding("c1", "coingecko", "coin-a")], (blank) => {
+      providerAnswer["api.coingecko.com"] = () => json({ "coin-a": { usd: blank, last_updated_at: 1_790_000_000 } });
+    }],
+    ["MFAPI", [feedHolding("m1", "mfapi", "100001", "INR")], (blank) => {
+      providerAnswer["api.mfapi.in"] = () => json({ data: [{ date: "01-12-2026", nav: blank }, { date: "30-11-2026", nav: "10.0" }] });
+    }],
+    ["Yahoo", [feedHolding("y1", "yahoo", "AAA.NS", "INR")], (blank) => {
+      yahooMeta = { regularMarketPrice: blank };
+    }],
+  ];
+  for (const [provider, holdings, answer] of cases) {
+    for (const blank of [null, "", 0]) {
+      const label = `${provider}, ${JSON.stringify(blank)}`;
+      feedHoldings = holdings;
+      holdingPatches = [];
+      priceWrites = [];
+      answer(blank);
+      const res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET);
+      assertEquals(res.status, 200, label);
+      const body = await res.json();
+      assertEquals(priceWrites, [], `${label}: a blank price was written`);
+      assertEquals(holdingPatches.length, holdings.length, label);
+      for (const patch of holdingPatches) {
+        assert(typeof patch.price_fetch_error === "string" && patch.price_fetch_error !== "", `${label}: no error saved`);
+        assertEquals(patch.price_fetch_fail_count, 2, label);
+      }
+      assertEquals([body.holdings.updated, body.holdings.failed], [0, holdings.length], label);
+    }
+  }
+});
+
+test("price-refresh gives up on a provider that doesn't answer, and says so", async () => {
+  feedHoldings = [RELIANCE];
+  providerAnswer["query1.finance.yahoo.com"] = (req) => stall(req, "body");
+  const res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET);
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals(priceWrites, []);
+  assertEquals(holdingPatches.map((p) => p.price_fetch_error), ["No answer within 0.05 s"]);
+  assertEquals(body.holdings.failed, 1);
+});
+
+test("price-refresh gives up on the exchange rate when it doesn't answer, and still prices the holdings", async () => {
+  feedHoldings = [RELIANCE];
+  providerAnswer["open.er-api.com"] = (req) => stall(req);
+  const res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET);
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals(body.fx.ok, false);
+  assertEquals(body.fx.error, "No answer within 0.05 s");
+  assertEquals(priceWrites.length, 1, "the holdings were not priced");
 });
 
 // dividend-refresh (SHR-366): the nightly dividend run.

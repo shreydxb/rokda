@@ -11,6 +11,7 @@ import "jsr:@supabase/functions-js@2.117.2/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2.117.2";
 import { householdToday } from "../_shared/applib/day.js";
 import { historyRowsFromEcb } from "../_shared/applib/fxHistory.js";
+import { providerFetch } from "../_shared/providerFetch.ts";
 import { navQuoteTime, quoteTime } from "../_shared/quoteTime.ts";
 import { redactSecrets } from "../_shared/redactSecrets.ts";
 import { bearerToken, presentedSchedulerSecret, schedulerSecretMatches, sessionPassedSecondStep } from "../_shared/requestAuth.ts";
@@ -36,7 +37,7 @@ async function refreshFx(): Promise<{ ok: boolean; rate: number | null; error?: 
   try {
     // Keyless, free, daily-refreshed. AED-USD is the fixed peg above, so
     // INR is the only rate worth pulling.
-    const res = await fetch("https://open.er-api.com/v6/latest/AED");
+    const res = await providerFetch("https://open.er-api.com/v6/latest/AED", {}, timing.requestMs);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const body = await res.json();
     const rate = body?.rates?.INR;
@@ -103,7 +104,7 @@ async function backfillFxHistory(): Promise<{ ok: boolean; added?: number; skipp
   if (countError) return { ok: false, error: countError.message };
   if ((count ?? 0) > 0) return { ok: true, skipped: true };
   try {
-    const res = await fetch(`https://api.frankfurter.dev/v1/${FX_HISTORY_FROM}..?base=USD&symbols=INR`);
+    const res = await providerFetch(`https://api.frankfurter.dev/v1/${FX_HISTORY_FROM}..?base=USD&symbols=INR`, {}, timing.requestMs);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const rows = historyRowsFromEcb(await res.json());
     if (!rows.length) throw new Error("Response had no INR rates");
@@ -129,7 +130,24 @@ type Holding = {
 // provider gave no usable time.
 type PriceResult = { price: number; dayChangePct: number | null; quotedAt: string | null } | { error: string };
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+// A provider's price, or null when it gave none. Number(null) and Number("")
+// are both 0, so an empty field read as a number would be stored as a price
+// of zero, written over the real one and into the day's history (SHR-430).
+// No holding the feed prices is worth nothing, so zero is no price either.
+function quotedPrice(value: unknown): number | null {
+  if (typeof value !== "number" && (typeof value !== "string" || value.trim() === "")) return null;
+  const price = Number(value);
+  return Number.isFinite(price) && price > 0 ? price : null;
+}
+
+// How long a provider gets to answer, how long a whole run may take, and
+// Twelve Data's pause between batches. Replaceable so tests need not wait.
+export const timing = {
+  requestMs: 10_000,
+  budgetMs: 120_000,
+  twelveDataPauseMs: 61_000,
+  sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+};
 
 // Twelve Data's free tier caps at 8 credits/minute, and each symbol in a
 // multi-symbol /quote call consumes its own credit — a batch of 12 blows
@@ -138,13 +156,12 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 // call and pace a minute apart so real batches larger than 8 still succeed
 // instead of failing outright.
 const TWELVEDATA_BATCH_SIZE = 8;
-const TWELVEDATA_BATCH_DELAY_MS = 61_000;
 
 async function fetchTwelveDataBatch(symbols: string[]): Promise<Record<string, PriceResult>> {
   const out: Record<string, PriceResult> = {};
   try {
     const url = `https://api.twelvedata.com/quote?symbol=${encodeURIComponent(symbols.join(","))}&apikey=${TWELVEDATA_API_KEY}`;
-    const res = await fetch(url);
+    const res = await providerFetch(url, {}, timing.requestMs);
     const body = await res.json();
     // Single symbol comes back as one object; multiple as {symbol: object}.
     const bySymbol = symbols.length === 1 ? { [symbols[0]]: body } : body;
@@ -154,9 +171,9 @@ async function fetchTwelveDataBatch(symbols: string[]): Promise<Record<string, P
         out[s] = { error: row?.message ?? "Symbol not found" };
         continue;
       }
-      const price = Number(row.close);
+      const price = quotedPrice(row.close);
       const pct = row.percent_change != null ? Number(row.percent_change) : null;
-      out[s] = Number.isFinite(price) ? { price, dayChangePct: pct, quotedAt: quoteTime(row.last_quote_at ?? row.timestamp) } : { error: "No price in response" };
+      out[s] = price !== null ? { price, dayChangePct: pct, quotedAt: quoteTime(row.last_quote_at ?? row.timestamp) } : { error: "No price in response" };
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -173,7 +190,7 @@ async function fetchTwelveData(symbols: string[]): Promise<Record<string, PriceR
   }
   const out: Record<string, PriceResult> = {};
   for (let i = 0; i < symbols.length; i += TWELVEDATA_BATCH_SIZE) {
-    if (i > 0) await sleep(TWELVEDATA_BATCH_DELAY_MS);
+    if (i > 0) await timing.sleep(timing.twelveDataPauseMs);
     Object.assign(out, await fetchTwelveDataBatch(symbols.slice(i, i + TWELVEDATA_BATCH_SIZE)));
   }
   return out;
@@ -183,17 +200,18 @@ async function fetchCoinGecko(ids: string[]): Promise<Record<string, PriceResult
   const out: Record<string, PriceResult> = {};
   try {
     const url = `https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(ids.join(","))}&vs_currencies=usd&include_24hr_change=true&include_last_updated_at=true`;
-    const res = await fetch(url);
+    const res = await providerFetch(url, {}, timing.requestMs);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const body = await res.json();
     for (const id of ids) {
       const row = body[id];
-      if (!row || typeof row.usd !== "number") {
+      const price = typeof row?.usd === "number" ? quotedPrice(row.usd) : null;
+      if (price === null) {
         out[id] = { error: "Coin not found" };
         continue;
       }
       out[id] = {
-        price: row.usd,
+        price,
         dayChangePct: typeof row.usd_24h_change === "number" ? row.usd_24h_change : null,
         quotedAt: quoteTime(row.last_updated_at),
       };
@@ -207,15 +225,15 @@ async function fetchCoinGecko(ids: string[]): Promise<Record<string, PriceResult
 
 async function fetchMfapi(schemeCode: string): Promise<PriceResult> {
   try {
-    const res = await fetch(`https://api.mfapi.in/mf/${encodeURIComponent(schemeCode)}`);
+    const res = await providerFetch(`https://api.mfapi.in/mf/${encodeURIComponent(schemeCode)}`, {}, timing.requestMs);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const body = await res.json();
     const rows = body?.data;
     if (!Array.isArray(rows) || rows.length === 0) throw new Error("No NAV history for this scheme code");
-    const price = Number(rows[0].nav);
-    const prev = rows.length > 1 ? Number(rows[1].nav) : null;
-    const dayChangePct = prev && prev > 0 ? ((price - prev) / prev) * 100 : null;
-    return Number.isFinite(price) ? { price, dayChangePct, quotedAt: navQuoteTime(rows[0].date) } : { error: "No NAV in response" };
+    const price = quotedPrice(rows[0].nav);
+    const prev = rows.length > 1 ? quotedPrice(rows[1].nav) : null;
+    const dayChangePct = price !== null && prev !== null ? ((price - prev) / prev) * 100 : null;
+    return price !== null ? { price, dayChangePct, quotedAt: navQuoteTime(rows[0].date) } : { error: "No NAV in response" };
   } catch (err) {
     return { error: err instanceof Error ? err.message : String(err) };
   }
@@ -229,17 +247,17 @@ async function fetchMfapi(schemeCode: string): Promise<PriceResult> {
 // (e.g. "RELIANCE.NS" for NSE, "EMAAR.AE" for Dubai, plain "AAPL" for US).
 async function fetchYahoo(symbol: string): Promise<PriceResult> {
   try {
-    const res = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}`, {
+    const res = await providerFetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}`, {
       headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36" },
-    });
+    }, timing.requestMs);
     const body = await res.json();
     if (!res.ok || body?.chart?.error) {
       throw new Error(body?.chart?.error?.description ?? `HTTP ${res.status}`);
     }
     const meta = body?.chart?.result?.[0]?.meta;
-    const price = Number(meta?.regularMarketPrice);
+    const price = quotedPrice(meta?.regularMarketPrice);
     const pct = meta?.regularMarketChangePercent != null ? Number(meta.regularMarketChangePercent) : null;
-    return Number.isFinite(price) ? { price, dayChangePct: pct, quotedAt: quoteTime(meta?.regularMarketTime) } : { error: "No price in response" };
+    return price !== null ? { price, dayChangePct: pct, quotedAt: quoteTime(meta?.regularMarketTime) } : { error: "No price in response" };
   } catch (err) {
     return { error: err instanceof Error ? err.message : String(err) };
   }
