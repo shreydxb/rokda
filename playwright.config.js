@@ -48,7 +48,10 @@ export default defineConfig({
       : []),
   ],
   webServer: {
-    command: `npx vite preview --port ${PORT} --strictPort`,
+    // Vite 8.4 refuses to start a second preview of the project while an
+    // earlier one is still alive, which a run started straight after another
+    // can meet while the first one's server is still shutting down.
+    command: `npx vite preview --port ${PORT} --strictPort --bypass-lock`,
     port: PORT,
     reuseExistingServer: true,
     timeout: 120_000,

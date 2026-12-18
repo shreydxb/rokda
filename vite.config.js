@@ -61,7 +61,7 @@ export default defineConfig({
         // The QR code library is its own chunk, loaded only when Settings ->
         // Telegram's link drawer draws a code; inside the vendor group every
         // page fetched it (the fresh review of 7a).
-        advancedChunks: {
+        codeSplitting: {
           groups: [
             { name: 'qr', test: /[\\/]node_modules[\\/]uqr[\\/]/, priority: 2 },
             { name: 'vendor', test: /[\\/]node_modules[\\/]/, priority: 1 },
