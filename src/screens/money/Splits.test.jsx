@@ -18,8 +18,7 @@ vi.mock('../../lib/supabaseClient', () => ({
     from: (table) => ({
       insert: (payload) => {
         calls.push({ insert: table, payload });
-        const done = Promise.resolve({ data: null, error: null });
-        return Object.assign(done, { select: () => ({ single: () => Promise.resolve({ data: { id: 'new-id' }, error: null }) }) });
+        return Promise.resolve({ data: null, error: null });
       },
       update: (payload) => ({
         eq: () => {
@@ -36,6 +35,9 @@ vi.mock('../../lib/supabaseClient', () => ({
 }));
 
 const { default: TransactionEditor } = await import('./TransactionEditor');
+// The editor names a new record when it opens, and inserts it under that id
+// without reading it back (SHR-431).
+vi.spyOn(crypto, 'randomUUID').mockReturnValue('new-id');
 
 const ACCOUNTS = [{ id: 'card', name: 'Bank card', type: 'credit_card', archived_at: null, is_shared: true }];
 const CATEGORIES = [

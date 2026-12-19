@@ -8,11 +8,13 @@ import { renderScreen } from '../../test/renderScreen';
 // sides, and refuse what the database would.
 const rpcs = [];
 const inserts = [];
+// Errors the next database calls answer with, in turn; none left, a call succeeds.
+const rpcErrors = [];
 vi.mock('../../lib/supabaseClient', () => ({
   supabase: {
     rpc: (name, args) => {
       rpcs.push({ name, args });
-      return Promise.resolve({ error: null });
+      return Promise.resolve({ error: rpcErrors.shift() ?? null });
     },
     from: (table) => ({
       select: () => ({ eq: () => ({ order: () => Promise.resolve({ data: [] }) }) }),
@@ -35,6 +37,7 @@ const ACCOUNTS = [
 beforeEach(() => {
   rpcs.length = 0;
   inserts.length = 0;
+  rpcErrors.length = 0;
 });
 
 describe('TransferEditor', () => {
@@ -51,6 +54,36 @@ describe('TransferEditor', () => {
       },
     ]);
     expect(onSaved).toHaveBeenCalled();
+  });
+
+  // SHR-431: a save whose answer is lost leaves the form open. Saving again
+  // sends the name the transfer was given when the form opened, so the
+  // database finds the first pair rather than recording a second; a new
+  // transfer of the same money gets a name of its own.
+  it('sends the same name when saved again after a lost answer, and a new one for a new transfer', async () => {
+    rpcErrors.push({ message: 'TypeError: Failed to fetch' });
+    const onSaved = vi.fn();
+    const { unmount } = renderScreen(<TransferEditor transfer={null} householdId="hh" accounts={ACCOUNTS} members={[]} onClose={() => {}} onSaved={onSaved} />);
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '1200' } });
+    fireEvent.change(screen.getByLabelText('To account'), { target: { value: 'card' } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Add transfer' })));
+    expect(screen.getByRole('alert').textContent).toBe('TypeError: Failed to fetch');
+    expect(onSaved).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '1250' } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Add transfer' })));
+    expect(onSaved).toHaveBeenCalled();
+    const [first, again] = rpcs.map((r) => r.args);
+    expect(first.p_transfer_id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(again).toMatchObject({ p_transfer_id: first.p_transfer_id, p_amount: 1250 });
+    unmount();
+
+    renderScreen(<TransferEditor transfer={null} householdId="hh" accounts={ACCOUNTS} members={[]} onClose={() => {}} onSaved={() => {}} />);
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '1250' } });
+    fireEvent.change(screen.getByLabelText('To account'), { target: { value: 'card' } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Add transfer' })));
+    expect(rpcs).toHaveLength(3);
+    expect(rpcs[2].args.p_transfer_id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(rpcs[2].args.p_transfer_id).not.toBe(first.p_transfer_id);
   });
 
   it('refuses a transfer from an account to itself', async () => {

@@ -48,6 +48,10 @@ export default function TransferEditor({ transfer, household = null, householdId
   // AED between rupee accounts (from before transfers kept rupees) stays in
   // AED, as the database refuses rupees on it (SHR-417).
   const rupees = inrPerAed != null && (existing ? recordedInRupees(transfer) : accountOf(form.from)?.currency === 'INR' && accountOf(form.to)?.currency === 'INR');
+  // A new transfer is named when the form opens, so a save sent again after
+  // its answer was lost finds the first pair rather than recording a second
+  // (record_transfer's p_transfer_id; SHR-431).
+  const [newId] = useState(() => (existing ? null : crypto.randomUUID()));
   const [dirty, setDirty] = useState(false);
   const [confirming, setConfirming] = useState(null); // null | 'close' | 'delete' | 'unlink'
   const [error, setError] = useState('');
@@ -153,6 +157,7 @@ export default function TransferEditor({ transfer, household = null, householdId
         p_is_shared: form.owner === 'shared',
         p_owner_member_id: form.owner === 'shared' ? null : form.owner,
         ...(rupees ? { p_currency: 'INR', p_native_amount: typed } : {}),
+        p_transfer_id: newId,
       }),
     );
   }
