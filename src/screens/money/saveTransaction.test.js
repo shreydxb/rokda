@@ -69,6 +69,18 @@ describe('saveTransaction', () => {
     expect(mem.saved).toBe(true);
   });
 
+  // The database fills a new record's months covered, left blank, from a
+  // bill's schedule when it is inserted (transactions_fill_covers_months);
+  // writing the form again must not blank them. Months chosen are written.
+  it('a rewrite of a new record keeps the months covered the insert filled in', async () => {
+    const mem = { saved: true, stepsDone: new Set() };
+    expect(await saveTransaction(step({ payload: { ...PAYLOAD, covers_months: null } }), mem)).toEqual({});
+    expect(calls.list).toEqual([['update transactions', PAYLOAD, 'draft-1']]);
+    calls.list.length = 0;
+    expect(await saveTransaction(step({ payload: { ...PAYLOAD, covers_months: 3 } }), mem)).toEqual({});
+    expect(calls.list).toEqual([['update transactions', { ...PAYLOAD, covers_months: 3 }, 'draft-1']]);
+  });
+
   it('still refuses a new record the database refused for another reason', async () => {
     calls.fail = 'insert transactions';
     calls.failWith = { code: '42501', message: 'new row violates row-level security policy for table "transactions"' };

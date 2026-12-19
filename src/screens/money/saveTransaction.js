@@ -53,7 +53,12 @@ export async function saveTransaction(
   // the history) runs, and the editor stays open (QA re-review, 17 October).
   const id = tx ? tx.id : newId;
   if (rewrite) {
-    const { data, error } = await supabase.from('transactions').update(payload).eq('id', id).select('id');
+    // A new record's months covered, left blank, were filled from a bill's
+    // schedule when it was inserted (transactions_fill_covers_months), which
+    // an update doesn't do again: the rewrite leaves them be.
+    const { covers_months: covers, ...rest } = payload;
+    const row = !tx && covers == null ? rest : payload;
+    const { data, error } = await supabase.from('transactions').update(row).eq('id', id).select('id');
     if (error) return { error: error.message };
     if ((data?.length ?? 0) !== 1) return { error: "This record wasn't saved: it may have been deleted or changed elsewhere. Close it, refresh, and open it again." };
   }
