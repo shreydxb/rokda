@@ -176,6 +176,10 @@ export default function Inbox({ household = null, members = [], accounts, catego
   // so where two entries could repeat one record, the one sent first is the
   // copy.
   const recordedById = alreadyRecordedAll([...pending].reverse(), transactions ?? [], intake);
+  // Until the records have loaded once, both checks for a payment already
+  // recorded see none (SHR-432). One message at a time is still looked at;
+  // nothing is approved or set aside in bulk.
+  const unchecked = neverLoaded(data, ['transactions']).length > 0;
   const batches = undatedBatches(pending.filter((i) => !recordedById.has(i.id)));
   // Only those the batch would otherwise have held.
   const recordedIn = (batch) => pending.filter((i) => recordedById.has(i.id) && readsCleanly(i) && String(i.source_ref ?? '').split('#')[0] === batch.key).length;
@@ -250,22 +254,25 @@ export default function Inbox({ household = null, members = [], accounts, catego
   return (
     <div className="ib">
       <Tools>
-        {recordedById.size > 0 && (
+        {!unchecked && recordedById.size > 0 && (
           <button type="button" className="ds-btn" disabled={bulkSaving} onClick={setAsideRecorded}>
             {`Set aside ${recordedById.size} already recorded`}
           </button>
         )}
         {/* Offered only when something read cleanly; the list says how many. */}
-        {confident.length > 0 && (
+        {!unchecked && confident.length > 0 && (
           <button type="button" className="ds-btn" disabled={bulkSaving} onClick={approveConfident}>
             {bulkSaving ? 'Approving…' : `Approve ${confident.length} read cleanly`}
           </button>
         )}
       </Tools>
 
-      {batches.map((batch) => (
-        <UndatedBatch key={batch.key} batch={batch} leftOut={recordedIn(batch)} disabled={bulkSaving} onApprove={approveBatch} />
-      ))}
+      {unchecked && pending.length > 0 && (
+        <div className="ds-card ib-batch" role="status">
+          Couldn’t load transactions, so an entry already recorded can’t be spotted. Approving in bulk comes back once they load; one at a time, check it isn’t recorded already.
+        </div>
+      )}
+      {!unchecked && batches.map((batch) => <UndatedBatch key={batch.key} batch={batch} leftOut={recordedIn(batch)} disabled={bulkSaving} onApprove={approveBatch} />)}
 
       {pending.length === 0 ? (
         <Card>

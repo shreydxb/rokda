@@ -152,6 +152,17 @@ export function usePlanningInputs(householdId) {
   return useSources(householdId, PLANNING_INPUT_SOURCES, PLANNING_INPUT_EMPTY);
 }
 
+// The six the Inbox's review reads (SHR-432). It used to load all of
+// Overview's, wait for every one, and name a failed tax-return read in its
+// own banner.
+const INBOX_INPUT_KEYS = ['accounts', 'categories', 'intake', 'categoryRules', 'transactions', 'fxRateHistory'];
+const INBOX_INPUT_SOURCES = SOURCES.filter((source) => INBOX_INPUT_KEYS.includes(source.key));
+const INBOX_INPUT_EMPTY = { loading: false, accounts: [], categories: [], intake: [], categoryRules: [], transactions: [], fxRateHistory: [], errors: {}, loadedAt: null };
+
+export function useInboxInputs(householdId) {
+  return useSources(householdId, INBOX_INPUT_SOURCES, INBOX_INPUT_EMPTY);
+}
+
 export { isLiabilityAccount } from '../lib/accounts';
 
 const LIQUID_TYPES = new Set(['checking', 'savings', 'cash']);
