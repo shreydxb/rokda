@@ -348,7 +348,7 @@ export default function InboxDetail({ item, sender, accounts, members, categorie
           {recordsUnchecked && (
             <div className="te-duplicate" role="status">
               <div className="te-duplicate-title">Couldn’t check for a record like this</div>
-              <div className="te-duplicate-body">Transactions didn’t load, so a payment already recorded can’t be spotted. Check Activity before approving.</div>
+              <div className="te-duplicate-body">Transactions didn’t load, so a payment already recorded can’t be spotted. Try again above, or check the card’s own app before approving.</div>
             </div>
           )}
           {recorded && (
