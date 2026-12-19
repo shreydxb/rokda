@@ -283,6 +283,9 @@ plan holds.
   repeats a record made in the two weeks before it was sent (same card,
   same amount, same merchant) is marked "Already recorded", left out of
   that, and "Set aside N already recorded" rejects them together.
+  Until the transactions have loaded once, nothing is approved or set
+  aside in bulk: entries already recorded can't be spotted, and a note says
+  so, above the list and beside the message chosen. The page reads only the six tables the review uses.
   "Remember this merchant" is offered, unticked, for an expense with a
   category chosen whose merchant no rule covers: the entry is approved,
   then the rule is added.

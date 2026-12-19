@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { INBOX_COUNT_EVENT } from '../shell/useInboxCount';
 import { useHousehold } from '../lib/useHousehold';
-import { useOverviewData } from './useOverviewData';
+import { useInboxInputs } from './useOverviewData';
 import Freshness from './Freshness';
 import LoadFailure from './LoadFailure';
 import AedNote from './AedNote';
@@ -15,7 +15,7 @@ import './Money.css';
 // Inbox's own bulk actions sit in the header beside Refresh.
 export default function InboxPage() {
   const { household, members, loading: householdLoading, error: householdError, reload: reloadHousehold } = useHousehold();
-  const data = useOverviewData(household?.id);
+  const data = useInboxInputs(household?.id);
   const loading = householdLoading || data.loading;
   const pending = data.intake?.filter((i) => i.status === 'pending').length ?? 0;
   // The sidebar shows the same count. Say it after every read here, so an

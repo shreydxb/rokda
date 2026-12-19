@@ -315,6 +315,43 @@ describe('Inbox: an inbox that never loaded', () => {
   });
 });
 
+// SHR-432: with the Inbox read but the records not, "already recorded" was
+// checked against nothing, and bulk approval could record a payment twice.
+describe('Inbox: the records never loaded', () => {
+  const dated = { ...ITEM, id: 'clean', parsed_account_id: 'acc-1', parsed_category_id: 'cat-1', confidence: 0.95 };
+  const undated = (id, ref) => ({ ...dated, id, source: 'telegram', source_ref: ref, parsed_date: '2026-10-04', date_guessed: true, confidence: 1 });
+  const render = (loaded) =>
+    renderScreen(
+      <Inbox
+        members={MEMBERS}
+        accounts={ACCOUNTS}
+        categories={[{ id: 'cat-1', name: 'Groceries', kind: 'expense' }]}
+        loading={false}
+        data={{ intake: [dated, undated('u1', '500'), undated('u2', '500#1')], categoryRules: [], transactions: [], errors: { transactions: 'network' }, loaded, reload: vi.fn() }}
+      />,
+    );
+
+  it('shows what waits, one at a time, but offers nothing in bulk and says why', () => {
+    render({ intake: true });
+    expect(screen.getAllByRole('button', { name: /Carrefour/ }).length).toBe(3);
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /read cleanly/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /on this date/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Set aside/ })).toBeNull();
+    expect(screen.getByText(/Couldn’t load transactions, so entries already recorded can’t be spotted/)).toBeTruthy();
+    // Beside Approve too, which A presses without passing the note above.
+    expect(screen.getByText('Couldn’t check for a record like this')).toBeTruthy();
+  });
+
+  it('offers them again once the records have loaded, even if a later read failed', () => {
+    render({ intake: true, transactions: true });
+    expect(screen.getByRole('button', { name: 'Approve 1 read cleanly' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Approve 2 on this date' })).toBeTruthy();
+    expect(screen.queryByText(/already recorded can’t be spotted/)).toBeNull();
+    expect(screen.queryByText('Couldn’t check for a record like this')).toBeNull();
+  });
+});
+
 // Rules were offered only when a saved record was moved to another category,
 // which nobody did: with 78 merchants seen three times or more, the household
 // had no rule (the feature review, November 2026). The Inbox is where a
