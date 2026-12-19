@@ -814,5 +814,12 @@
   "fingerprint": "8df960883c4ab0d3061b575adb1ac275",
   "framingFingerprint": "22bde18385c0d7d159ce5aaf082d9afd",
   "fingerprintVersion": 2
+ },
+ {
+  "version": "20261219151204",
+  "name": "transfer_named_on_open",
+  "fingerprint": "504cf91d14ff8fd995faccf1acd1dad5",
+  "framingFingerprint": "e0e9bf63cc75c73ca92406f2af7af007",
+  "fingerprintVersion": 2
  }
 ]

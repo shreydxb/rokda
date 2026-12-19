@@ -6150,7 +6150,8 @@ same entry (SHR-431, from the outside review's fourth pass).
   entry is still the one being created. A record's months covered, left
   blank, keep what the database filled from a bill's schedule when it was
   inserted ("A payment can cover several months"); blanked after a try that
-  sent a number, they are cleared.
+  sent a number and may have saved it (its answer was lost), they are
+  cleared. A try the database refused saved nothing, and doesn't count.
 - **Not covered:** the bot's approvals, which already refuse the same Inbox
   entry twice, and the Inbox's batch approval (SHR-432).
 
