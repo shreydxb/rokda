@@ -48,6 +48,8 @@ export async function saveTransaction(
     // 23505 is a unique key refused; every unique key on transactions holds
     // the id, so the first save of this record went through.
     if (error && error.code !== '23505') return { error: error.message };
+    // Saved by this try: only its months covered can be in the record.
+    if (!error) memory.coversSent = covers != null;
     memory.saved = true;
     rewrite = !!error;
   }

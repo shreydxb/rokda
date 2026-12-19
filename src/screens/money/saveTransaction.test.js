@@ -85,6 +85,21 @@ describe('saveTransaction', () => {
     expect(calls.list).toEqual([['update transactions', { ...PAYLOAD, covers_months: null }, 'draft-1']]);
   });
 
+  // Months sent with a try that saved nothing don't count: the insert that
+  // went through had them blank, so the bill's schedule filled them.
+  it('keeps the filled months when only a try that saved nothing sent a number', async () => {
+    const mem = memory();
+    const lines = [{ category_id: 'food', amount: 60 }, { category_id: 'fun', amount: 40 }];
+    calls.fail = 'insert transactions';
+    expect((await saveTransaction(step({ payload: { ...PAYLOAD, covers_months: 3 } }), mem)).error).toBe('insert transactions refused');
+    calls.fail = 'split_transaction';
+    expect((await saveTransaction(step({ payload: { ...PAYLOAD, covers_months: null }, lines }), mem)).error).toMatch(/^Saved, but not split/);
+    calls.list.length = 0;
+    calls.fail = null;
+    expect(await saveTransaction(step({ payload: { ...PAYLOAD, covers_months: null }, lines }), mem)).toEqual({});
+    expect(calls.list[0]).toEqual(['update transactions', PAYLOAD, 'draft-1']);
+  });
+
   it('an edit of a saved record that blanks its months covered clears them', async () => {
     expect(await saveTransaction(step({ tx: { id: 't1' }, payload: { ...PAYLOAD, covers_months: null } }), memory())).toEqual({});
     expect(calls.list).toEqual([['update transactions', { ...PAYLOAD, covers_months: null }, 't1']]);
@@ -111,7 +126,7 @@ describe('saveTransaction', () => {
     calls.fail = 'insert transaction_links';
     const refund = step({ payload: { ...PAYLOAD, kind: 'refund', amount: 100 }, linkTo: 'purchase-1', keptAlongside: { id: 'other' } });
     expect((await saveTransaction(refund, mem)).error).toMatch(/^Saved, but "both are real" wasn't remembered/);
-    expect(mem).toEqual({ saved: true, stepsDone: new Set(['link']) });
+    expect(mem).toEqual({ saved: true, coversSent: false, stepsDone: new Set(['link']) });
     calls.list.length = 0;
     calls.fail = null;
     expect(await saveTransaction(refund, mem)).toEqual({});
