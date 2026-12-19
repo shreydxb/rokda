@@ -79,6 +79,15 @@ describe('saveTransaction', () => {
     calls.list.length = 0;
     expect(await saveTransaction(step({ payload: { ...PAYLOAD, covers_months: 3 } }), mem)).toEqual({});
     expect(calls.list).toEqual([['update transactions', { ...PAYLOAD, covers_months: 3 }, 'draft-1']]);
+    // Sent once, then blanked: what the form now shows is written.
+    calls.list.length = 0;
+    expect(await saveTransaction(step({ payload: { ...PAYLOAD, covers_months: null } }), mem)).toEqual({});
+    expect(calls.list).toEqual([['update transactions', { ...PAYLOAD, covers_months: null }, 'draft-1']]);
+  });
+
+  it('an edit of a saved record that blanks its months covered clears them', async () => {
+    expect(await saveTransaction(step({ tx: { id: 't1' }, payload: { ...PAYLOAD, covers_months: null } }), memory())).toEqual({});
+    expect(calls.list).toEqual([['update transactions', { ...PAYLOAD, covers_months: null }, 't1']]);
   });
 
   it('still refuses a new record the database refused for another reason', async () => {

@@ -6147,7 +6147,10 @@ same entry (SHR-431, from the outside review's fourth pass).
   pair untouched was the smaller choice, but would silently drop anything
   changed between the error and the second save; the owner chose the
   rewrite. Like the record's retry, the rewrite adds no edit history: the
-  entry is still the one being created.
+  entry is still the one being created. A record's months covered, left
+  blank, keep what the database filled from a bill's schedule when it was
+  inserted ("A payment can cover several months"); blanked after a try that
+  sent a number, they are cleared.
 - **Not covered:** the bot's approvals, which already refuse the same Inbox
   entry twice, and the Inbox's batch approval (SHR-432).
 

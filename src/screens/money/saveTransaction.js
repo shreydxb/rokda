@@ -39,6 +39,9 @@ export async function saveTransaction(
   }
 
   const splitting = lines != null;
+  const { covers_months: covers, ...rest } = payload;
+  // Months covered sent with any try of a new record may be saved in it.
+  if (!tx && covers != null) memory.coversSent = true;
   let rewrite = !!tx || memory.saved;
   if (!rewrite) {
     const { error } = await supabase.from('transactions').insert({ ...payload, id: newId });
@@ -55,9 +58,9 @@ export async function saveTransaction(
   if (rewrite) {
     // A new record's months covered, left blank, were filled from a bill's
     // schedule when it was inserted (transactions_fill_covers_months), which
-    // an update doesn't do again: the rewrite leaves them be.
-    const { covers_months: covers, ...rest } = payload;
-    const row = !tx && covers == null ? rest : payload;
+    // an update doesn't do again: the rewrite leaves them be, unless a try
+    // before sent some, which blanking them now clears.
+    const row = !tx && covers == null && !memory.coversSent ? rest : payload;
     const { data, error } = await supabase.from('transactions').update(row).eq('id', id).select('id');
     if (error) return { error: error.message };
     if ((data?.length ?? 0) !== 1) return { error: "This record wasn't saved: it may have been deleted or changed elsewhere. Close it, refresh, and open it again." };
