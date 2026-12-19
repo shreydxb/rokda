@@ -150,6 +150,11 @@ plan holds.
   it makes (one record, a refund linked to its purchase, or a transfer's two
   sides). A new expense also says "Moved money between your own accounts?
   Choose Transfer."
+- **Saving again after no answer** (a dropped connection): a new record or
+  transfer is named when its editor opens, so saving it again finds the one
+  already saved and writes what the form now shows onto it, rather than
+  recording it twice. The same payment entered again as a new entry is a
+  record of its own.
 - **Transfers** between your own accounts (paying the card, saving): two
   sides, one out and one in, for the same amount, counted as neither income
   nor spending. Add one with Transfer on a new entry; an existing record whose

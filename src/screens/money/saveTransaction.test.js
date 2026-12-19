@@ -2,9 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // The database as the editor's save sees it: each call recorded, and a plain
 // insert answered as PostgREST answers one with no select, with no data.
-const calls = vi.hoisted(() => ({ list: [], fail: null }));
+// `failWith` is the error a failing step gives, when it isn't a refusal.
+const calls = vi.hoisted(() => ({ list: [], fail: null, failWith: null }));
 vi.mock('../../lib/supabaseClient', () => {
-  const answer = (step, data) => Promise.resolve(calls.fail === step ? { data: null, error: { message: `${step} refused` } } : { data, error: null });
+  const answer = (step, data) => Promise.resolve(calls.fail === step ? { data: null, error: calls.failWith ?? { message: `${step} refused` } } : { data, error: null });
   return {
     supabase: {
       rpc: (name, args) => {
@@ -14,9 +15,7 @@ vi.mock('../../lib/supabaseClient', () => {
       from: (table) => ({
         insert: (row) => {
           calls.list.push([`insert ${table}`, row]);
-          const done = answer(`insert ${table}`, null);
-          done.select = () => ({ single: () => answer(`insert ${table}`, { id: 'new-1' }) });
-          return done;
+          return answer(`insert ${table}`, null);
         },
         update: (row) => ({
           eq: (_, id) => ({
@@ -34,25 +33,56 @@ vi.mock('../../lib/supabaseClient', () => {
 import { saveTransaction } from './saveTransaction';
 
 const PAYLOAD = { household_id: 'h1', account_id: 'bank', category_id: 'food', amount: -100, kind: 'expense' };
-const step = (over) => ({ tx: null, householdId: 'h1', payload: PAYLOAD, lines: null, amountAed: 100, unlinkId: null, unsplit: false, linkTo: null, keptAlongside: null, edits: [], ...over });
-const memory = () => ({ savedNewId: null, stepsDone: new Set() });
+const step = (over) => ({ tx: null, newId: 'draft-1', householdId: 'h1', payload: PAYLOAD, lines: null, amountAed: 100, unlinkId: null, unsplit: false, linkTo: null, keptAlongside: null, edits: [], ...over });
+const memory = () => ({ saved: false, stepsDone: new Set() });
 
 beforeEach(() => {
   calls.list.length = 0;
   calls.fail = null;
+  calls.failWith = null;
 });
 
 describe('saveTransaction', () => {
-  it('inserts a plain new record once, reading nothing back', async () => {
+  it('inserts a plain new record once, under the id its editor gave it, reading nothing back', async () => {
     expect(await saveTransaction(step(), memory())).toEqual({});
-    expect(calls.list).toEqual([['insert transactions', PAYLOAD]]);
+    expect(calls.list).toEqual([['insert transactions', { ...PAYLOAD, id: 'draft-1' }]]);
+  });
+
+  // SHR-431: the first save went through but its answer was lost, so the
+  // editor stayed open. Saving again sends the same id, which the database
+  // refuses to insert twice: that refusal means the record is there, so the
+  // form as it now stands is written to it instead.
+  it('a save sent again after its answer was lost writes to the first record, not a second', async () => {
+    const mem = memory();
+    calls.fail = 'insert transactions';
+    calls.failWith = { message: 'TypeError: Failed to fetch' };
+    expect((await saveTransaction(step(), mem)).error).toBe('TypeError: Failed to fetch');
+    expect(mem.saved).toBe(false);
+    calls.list.length = 0;
+    calls.failWith = { code: '23505', message: 'duplicate key value violates unique constraint "transactions_pkey"' };
+    const changed = { ...PAYLOAD, amount: -120 };
+    expect(await saveTransaction(step({ payload: changed }), mem)).toEqual({});
+    expect(calls.list).toEqual([
+      ['insert transactions', { ...changed, id: 'draft-1' }],
+      ['update transactions', changed, 'draft-1'],
+    ]);
+    expect(mem.saved).toBe(true);
+  });
+
+  it('still refuses a new record the database refused for another reason', async () => {
+    calls.fail = 'insert transactions';
+    calls.failWith = { code: '42501', message: 'new row violates row-level security policy for table "transactions"' };
+    const mem = memory();
+    expect((await saveTransaction(step(), mem)).error).toMatch(/row-level security/);
+    expect(calls.list.map((c) => c[0])).toEqual(['insert transactions']);
+    expect(mem.saved).toBe(false);
   });
 
   it('saves a new split record, then its lines', async () => {
     const lines = [{ category_id: 'food', amount: 60 }, { category_id: 'fun', amount: 40 }];
     expect(await saveTransaction(step({ lines }), memory())).toEqual({});
     expect(calls.list.map((c) => c[0])).toEqual(['insert transactions', 'split_transaction']);
-    expect(calls.list[1][1]).toEqual({ p_transaction_id: 'new-1', p_lines: lines, p_amount: 100 });
+    expect(calls.list[1][1]).toEqual({ p_transaction_id: 'draft-1', p_lines: lines, p_amount: 100 });
   });
 
   it('writes a retried new record to the one already saved, and links a refund only once', async () => {
@@ -60,12 +90,12 @@ describe('saveTransaction', () => {
     calls.fail = 'insert transaction_links';
     const refund = step({ payload: { ...PAYLOAD, kind: 'refund', amount: 100 }, linkTo: 'purchase-1', keptAlongside: { id: 'other' } });
     expect((await saveTransaction(refund, mem)).error).toMatch(/^Saved, but "both are real" wasn't remembered/);
-    expect(mem).toEqual({ savedNewId: 'new-1', stepsDone: new Set(['link']) });
+    expect(mem).toEqual({ saved: true, stepsDone: new Set(['link']) });
     calls.list.length = 0;
     calls.fail = null;
     expect(await saveTransaction(refund, mem)).toEqual({});
     expect(calls.list.map((c) => c[0])).toEqual(['update transactions', 'insert transaction_links']);
-    expect(calls.list[0][2]).toBe('new-1');
+    expect(calls.list[0][2]).toBe('draft-1');
   });
 
   it('unlinks and unsplits first, and records the history last', async () => {

@@ -2306,7 +2306,7 @@ begin
 
   if (has_function_privilege('authenticated', 'check_transfer(uuid)', 'execute')
      or has_function_privilege('authenticated', 'set_transaction_link_author()', 'execute')
-     or has_function_privilege('anon', 'record_transfer(uuid, uuid, uuid, numeric, date, text, boolean, uuid, text, numeric)', 'execute')) is not false then
+     or has_function_privilege('anon', 'record_transfer(uuid, uuid, uuid, numeric, date, text, boolean, uuid, text, numeric, uuid)', 'execute')) is not false then
     raise exception 'transfers FAILED: an internal function is callable through the API';
   end if;
 
@@ -2315,6 +2315,63 @@ begin
   raise notice 'transfers ok: both sides, one link, equal amounts on two accounts, kept together through edit, unlink and delete';
 end $$;
 
+
+-- A new transfer saved again after its answer was lost (SHR-431): the app
+-- names it when its form opens, and a save sent again with that name writes
+-- the form as it now stands onto the pair already there. Another name, for
+-- the same money moved again, is a pair of its own.
+do $$
+declare
+  hh constant uuid := '11111111-1111-1111-1111-111111111111';
+  card constant uuid := '33333333-3333-3333-3333-333333333333';
+  savings constant uuid := '33333333-3333-3333-3333-33333333aaaa';
+  named constant uuid := '44444444-4444-4444-4444-4444444444d1';
+  first jsonb;
+  again jsonb;
+  other jsonb;
+  n int;
+begin
+  insert into accounts (id, household_id, name, type, balance, is_shared) values (savings, hh, 'Test savings', 'savings', 0, true);
+
+  first := record_transfer(hh, savings, card, 250, date '2026-10-01', 'Card payment', p_transfer_id => named);
+  if ((first ->> 'link_id')::uuid <> named) is not false then
+    raise exception 'transfer named on open FAILED: the link did not take the name it was given';
+  end if;
+  again := record_transfer(hh, savings, card, 260, date '2026-10-02', 'Card payment, corrected', p_transfer_id => named);
+  set constraints all immediate;
+  set constraints all deferred;
+  if (again <> first) is not false then
+    raise exception 'transfer named on open FAILED: the repeat answered % rather than the first pair %', again, first;
+  end if;
+  select count(*) into n from transactions where account_id = savings;
+  if (n <> 1) is not false then raise exception 'transfer named on open FAILED: the repeat left % records on the new account, not 1', n; end if;
+  if ((select amount from transactions where id = (first ->> 'from_transaction_id')::uuid) <> -260
+      or (select amount from transactions where id = (first ->> 'to_transaction_id')::uuid) <> 260
+      or (select occurred_at from transactions where id = (first ->> 'to_transaction_id')::uuid) <> date '2026-10-02'
+      or (select note from transactions where id = (first ->> 'from_transaction_id')::uuid) <> 'Card payment, corrected') is not false then
+    raise exception 'transfer named on open FAILED: the repeat did not write the form as it stood onto the first pair';
+  end if;
+
+  -- The repeat is checked as a first save is.
+  begin
+    perform record_transfer(hh, card, card, 260, date '2026-10-02', p_transfer_id => named);
+    raise exception 'transfer named on open FAILED: a repeat moved the pair onto one account';
+  exception when invalid_parameter_value then null;
+  end;
+
+  other := record_transfer(hh, savings, card, 260, date '2026-10-02', 'Card payment, corrected', p_transfer_id => '44444444-4444-4444-4444-4444444444d2');
+  set constraints all immediate;
+  set constraints all deferred;
+  select count(*) into n from transaction_links where kind = 'transfer' and id in (named, (other ->> 'link_id')::uuid);
+  if (n <> 2) is not false then raise exception 'transfer named on open FAILED: the same money moved again under a new name was not recorded'; end if;
+
+  perform delete_transfer(named);
+  perform delete_transfer((other ->> 'link_id')::uuid);
+  set constraints all immediate;
+  set constraints all deferred;
+  delete from accounts where id = savings;
+  raise notice 'transfer named on open ok: a repeat rewrites the first pair and adds nothing; a new name is a new pair';
+end $$;
 
 -- Splits: one transaction, several categories, lines that add up to it. The
 -- rules run at commit; `set constraints all immediate` runs them now.

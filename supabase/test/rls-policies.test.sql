@@ -164,7 +164,7 @@ insert into backup_records (id, household_id, kind, result, done_on) values
 insert into accounts (id, household_id, name, type, balance, is_shared) values
   ('f4000000-0000-0000-0000-000000000003', 'd1000000-0000-0000-0000-000000000001', 'Our savings', 'savings', 0, true),
   ('f4000000-0000-0000-0000-000000000004', 'd2000000-0000-0000-0000-000000000002', 'Their savings', 'savings', 0, true);
-do $$ begin perform record_transfer('d2000000-0000-0000-0000-000000000002', 'f4000000-0000-0000-0000-000000000002', 'f4000000-0000-0000-0000-000000000004', 50, '2026-10-01'); end $$;
+do $$ begin perform record_transfer('d2000000-0000-0000-0000-000000000002', 'f4000000-0000-0000-0000-000000000002', 'f4000000-0000-0000-0000-000000000004', 50, '2026-10-01', p_transfer_id => 'fa000000-0000-0000-0000-000000000002'); end $$;
 -- A purchase in the other household, which no member here may refund.
 insert into transactions (id, household_id, account_id, amount, kind, occurred_at, is_shared) values
   ('f8000000-0000-0000-0000-000000000002', 'd2000000-0000-0000-0000-000000000002', 'f4000000-0000-0000-0000-000000000002', -70, 'expense', '2026-10-01', true);
@@ -744,6 +744,14 @@ begin
     perform record_transfer('d1000000-0000-0000-0000-000000000001', 'f4000000-0000-0000-0000-000000000001', 'f4000000-0000-0000-0000-000000000002', 10, '2026-10-02');
     raise exception 'transfers FAILED: a member moved money to another household''s account';
   exception when insufficient_privilege then null;
+  end;
+  -- A transfer named with another household's transfer id (SHR-431) finds
+  -- nothing to rewrite, and its link can't take that id.
+  begin
+    perform record_transfer('d1000000-0000-0000-0000-000000000001', 'f4000000-0000-0000-0000-000000000001', 'f4000000-0000-0000-0000-000000000003', 10, '2026-10-02',
+                            p_transfer_id => 'fa000000-0000-0000-0000-000000000002');
+    raise exception 'transfers FAILED: a member''s transfer took another household''s transfer id';
+  exception when unique_violation then null;
   end;
   begin
     insert into transaction_links (household_id, kind, from_transaction_id, to_transaction_id)

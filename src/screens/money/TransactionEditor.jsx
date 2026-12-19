@@ -59,9 +59,11 @@ export default function TransactionEditor({ tx, household, householdId, accounts
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  // The id of a new record already saved, when a step after the save failed,
+  // A new record's id, given when the editor opens so a save sent again
+  // finds the first; whether it is saved, when a step after the save failed;
   // and which of those steps have been done (saveTransaction.js).
-  const saveMemory = useRef({ savedNewId: null, stepsDone: new Set() });
+  const [newId] = useState(() => (tx ? null : crypto.randomUUID()));
+  const saveMemory = useRef({ saved: false, stepsDone: new Set() });
   // The categories one record is split across (lib/splits.js): null when it
   // has one category, otherwise its lines as typed, amounts positive and AED.
   const [split, setSplit] = useState(() =>
@@ -201,6 +203,7 @@ export default function TransactionEditor({ tx, household, householdId, accounts
     const result = await saveTransaction(
       {
         tx,
+        newId,
         householdId,
         payload: transactionPayload(form, figures, { householdId, splitting, editing: !!tx, followsPurchase }),
         lines: splitting ? split.map((l) => ({ category_id: l.category_id, amount: Number(l.amount) })) : null,

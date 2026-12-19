@@ -3,13 +3,14 @@ import { screen, fireEvent, cleanup } from '@testing-library/react';
 import { act } from 'react';
 import { renderScreen } from '../../test/renderScreen';
 
-const calls = { inserts: [], updates: [], savedRows: [{ id: 'saved' }] };
+// `insertErrors` answers the inserts in turn; none left, an insert succeeds.
+const calls = { inserts: [], updates: [], savedRows: [{ id: 'saved' }], insertErrors: [] };
 vi.mock('../../lib/supabaseClient', () => ({
   supabase: {
     from: () => ({
       insert: (payload) => {
         calls.inserts.push(payload);
-        return Promise.resolve({ error: null });
+        return Promise.resolve({ error: calls.insertErrors.shift() ?? null });
       },
       update: (payload) => ({
         eq: () => {
@@ -40,6 +41,7 @@ beforeEach(() => {
   calls.inserts.length = 0;
   calls.updates.length = 0;
   calls.savedRows = [{ id: 'saved' }];
+  calls.insertErrors = [];
 });
 
 // SHR-252 (762a6c4 recheck): the manual editor never offered "Refund" and
@@ -178,6 +180,48 @@ describe('a save that changed no row', () => {
     expect(screen.getByRole('alert').textContent).toMatch(/This record wasn't saved/);
     expect(onSaved).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
+    cleanup();
+  });
+});
+
+// SHR-431: a save whose answer is lost leaves the editor open. Saving again
+// sends the id the record was given when the editor opened, so the database
+// finds the first rather than booking a second; a new entry gets its own.
+describe('a new record saved again after its answer was lost', () => {
+  const open = (onSaved = vi.fn()) =>
+    renderScreen(<TransactionEditor tx={null} householdId="hh" accounts={ACCOUNTS} categories={[]} members={[]} allTransactions={[]} onClose={() => {}} onSaved={onSaved} onOpenOther={null} />);
+  const save = async (amount) => {
+    fireEvent.change(document.querySelector('.te-hero-input'), { target: { value: amount } });
+    await act(async () => {
+      fireEvent.submit(document.querySelector('form'));
+    });
+  };
+
+  it('is written to the first record, under the same id', async () => {
+    calls.insertErrors = [{ message: 'TypeError: Failed to fetch' }, { code: '23505', message: 'duplicate key value violates unique constraint "transactions_pkey"' }];
+    const onSaved = vi.fn();
+    open(onSaved);
+    await save('40');
+    expect(screen.getByRole('alert').textContent).toBe('TypeError: Failed to fetch');
+    expect(onSaved).not.toHaveBeenCalled();
+    await save('45');
+    expect(calls.inserts).toHaveLength(2);
+    expect(calls.inserts[0].id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(calls.inserts[1].id).toBe(calls.inserts[0].id);
+    expect(calls.updates).toEqual([expect.objectContaining({ amount: -45 })]);
+    expect(onSaved).toHaveBeenCalled();
+    cleanup();
+  });
+
+  it('a new entry for the same payment is a record of its own', async () => {
+    open();
+    await save('40');
+    cleanup();
+    open();
+    await save('40');
+    expect(calls.inserts).toHaveLength(2);
+    expect(calls.inserts[1].id).not.toBe(calls.inserts[0].id);
+    expect(calls.updates).toEqual([]);
     cleanup();
   });
 });
