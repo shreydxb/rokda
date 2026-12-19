@@ -269,7 +269,7 @@ export default function Inbox({ household = null, members = [], accounts, catego
 
       {unchecked && pending.length > 0 && (
         <div className="ds-card ib-batch" role="status">
-          Couldn’t load transactions, so an entry already recorded can’t be spotted. Approving in bulk comes back once they load; one at a time, check it isn’t recorded already.
+          Couldn’t load transactions, so entries already recorded can’t be spotted. Approving in bulk comes back once they load.
         </div>
       )}
       {!unchecked && batches.map((batch) => <UndatedBatch key={batch.key} batch={batch} leftOut={recordedIn(batch)} disabled={bulkSaving} onApprove={approveBatch} />)}
@@ -348,6 +348,7 @@ export default function Inbox({ household = null, members = [], accounts, catego
               categories={categories}
               categoryRules={categoryRules}
               allTransactions={transactions ?? []}
+              recordsUnchecked={unchecked}
               rates={{ history: data.fxRateHistory ?? [], current: household?.inr_per_aed ?? null }}
               duplicatePending={findDuplicatePending(selected, pending)}
               recorded={recordedById.get(selected.id) ?? null}

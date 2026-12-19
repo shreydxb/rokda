@@ -338,7 +338,9 @@ describe('Inbox: the records never loaded', () => {
     expect(screen.queryByRole('button', { name: /read cleanly/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /on this date/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Set aside/ })).toBeNull();
-    expect(screen.getByText(/Couldn’t load transactions, so an entry already recorded can’t be spotted/)).toBeTruthy();
+    expect(screen.getByText(/Couldn’t load transactions, so entries already recorded can’t be spotted/)).toBeTruthy();
+    // Beside Approve too, which A presses without passing the note above.
+    expect(screen.getByText('Couldn’t check for a record like this')).toBeTruthy();
   });
 
   it('offers them again once the records have loaded, even if a later read failed', () => {
@@ -346,6 +348,7 @@ describe('Inbox: the records never loaded', () => {
     expect(screen.getByRole('button', { name: 'Approve 1 read cleanly' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Approve 2 on this date' })).toBeTruthy();
     expect(screen.queryByText(/already recorded can’t be spotted/)).toBeNull();
+    expect(screen.queryByText('Couldn’t check for a record like this')).toBeNull();
   });
 });
 

@@ -285,7 +285,7 @@ plan holds.
   that, and "Set aside N already recorded" rejects them together.
   Until the transactions have loaded once, nothing is approved or set
   aside in bulk: entries already recorded can't be spotted, and a note says
-  so. The page reads only the six tables the review uses.
+  so, above the list and beside the message chosen. The page reads only the six tables the review uses.
   "Remember this merchant" is offered, unticked, for an expense with a
   category chosen whose merchant no rule covers: the entry is approved,
   then the rule is added.

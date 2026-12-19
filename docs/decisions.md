@@ -6166,7 +6166,9 @@ the outside review's fourth and fifth passes).
 
 - **No bulk action until the records have loaded once.** One message at a
   time is still shown and can be approved, since a person looks at it; a
-  note in place of the batch says entries already recorded can't be spotted.
+  note in place of the batch says entries already recorded can't be spotted,
+  and another beside Approve says so for the message chosen, since A
+  approves without passing the first.
   Records that loaded before and failed on a refresh are still the
   household's own, so bulk approval stays.
 - **The Inbox reads its six tables:** accounts, categories, the Inbox

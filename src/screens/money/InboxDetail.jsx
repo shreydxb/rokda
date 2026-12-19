@@ -23,7 +23,7 @@ import { ago, readingChip } from './inboxText';
 //
 // household_id is taken from the intake row inside the RPC rather than passed
 // in, so an approval cannot be redirected to another household.
-export default function InboxDetail({ item, sender, accounts, members, categories, categoryRules, allTransactions, rates = { history: [], current: null }, duplicatePending, recorded = null, saving, setSaving, error, setError, onDone, actionsRef }) {
+export default function InboxDetail({ item, sender, accounts, members, categories, categoryRules, allTransactions, recordsUnchecked = false, rates = { history: [], current: null }, duplicatePending, recorded = null, saving, setSaving, error, setError, onDone, actionsRef }) {
   // A detected non-AED currency means the parsed amount is in that currency.
   // It is kept as that, and the AED that counts is the AED debited, or until
   // that is known an estimate at the payment date's rate, marked as one
@@ -344,6 +344,13 @@ export default function InboxDetail({ item, sender, accounts, members, categorie
             </div>
           )}
 
+          {/* Beside Approve, since A approves without passing the page's note (SHR-432). */}
+          {recordsUnchecked && (
+            <div className="te-duplicate" role="status">
+              <div className="te-duplicate-title">Couldn’t check for a record like this</div>
+              <div className="te-duplicate-body">Transactions didn’t load, so a payment already recorded can’t be spotted. Check Activity before approving.</div>
+            </div>
+          )}
           {recorded && (
             <div className="te-duplicate" role="status">
               <div className="te-duplicate-title">
