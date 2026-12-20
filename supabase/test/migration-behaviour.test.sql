@@ -7098,6 +7098,13 @@ begin
   set constraints all immediate;
   set constraints all deferred;
 
+  -- A link that isn't this record's is not removed through it.
+  begin
+    perform update_transaction(receipt, jsonb_build_object('note', 'x'), p_unlink_id => link);
+    raise exception 'one write FAILED: another record''s refund link was removed';
+  exception when no_data_found then null;
+  end;
+
   -- The refund made income, with the record's write refused: the link stays.
   begin
     perform update_transaction(refund, jsonb_build_object('kind', 'income', 'account_id', '4434aaaa-0000-0000-0000-0000000000ff'), p_unlink_id => link);
@@ -7220,6 +7227,12 @@ begin
   begin
     perform save_debt(debt, terms || jsonb_build_object('custom_rank', 1));
     raise exception 'one write FAILED: a field outside the editor''s was written';
+  exception when invalid_parameter_value then null;
+  end;
+  -- Every field is sent: one left out would be cleared, not kept.
+  begin
+    perform save_debt(debt, terms - 'note');
+    raise exception 'one write FAILED: a debt missing a field was saved';
   exception when invalid_parameter_value then null;
   end;
   begin

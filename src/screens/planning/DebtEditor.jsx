@@ -169,6 +169,7 @@ export default function DebtEditor({ debt, householdId, members, accounts = [], 
       p_balance: typedBalance ? Number(form.balance) : null,
       p_opened_balance: typedBalance ? openedBalance : null,
     });
+    if (saveError?.code === 'P0002') return fail("This debt wasn't saved: it may have been deleted elsewhere. Close it and open Goals & debts again.");
     if (saveError) return fail(saveError.message);
     if (!saved) return fail(`${linked.name}'s balance was changed after you opened this, so neither it nor the debt was saved. Cancel and open the debt again to see the new balance.`);
     setSaving(false);

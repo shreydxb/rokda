@@ -6225,7 +6225,7 @@ of its writes (SHR-434, from the outside review's fourth pass).
   found, so the editor still says it wasn't saved. Adding a split and linking
   a refund stay separate steps after the write: each is safe to try again,
   and the editor already says which is left.
-- **Save plan names the parts.** Its writes (each person's years, which
+- **Save plan names the parts.** Its writes (who it is for, which
   spending stops, and the stop year, spending and returns) stay separate:
   each is safe to send again. When one is refused the drawer says which were
   saved and which weren't, and Save plan sends them all again. One write
@@ -6234,7 +6234,9 @@ of its writes (SHR-434, from the outside review's fourth pass).
   exactly what is missing.
 - **Both functions run as the member**, so the tables' policies decide what
   they may touch, and each refuses a field its editor doesn't send rather
-  than dropping it.
+  than dropping it. `save_debt` also needs every field, since one left out
+  would be saved empty, and `update_transaction` removes only the record's
+  own refund link. A debt deleted elsewhere is said to be, in words.
 - **Not here:** a new debt whose save went through but whose answer was
   lost is added again by the next try, as a new record was before "A new
   record or transfer saved again is saved once".

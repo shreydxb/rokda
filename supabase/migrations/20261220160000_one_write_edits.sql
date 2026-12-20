@@ -9,9 +9,11 @@
 -- save one statement, so a refusal anywhere leaves everything as it was.
 --
 -- Both run as the caller, so the tables' policies decide what they may
--- touch, as they did for the requests these replace. Each writes only the
--- fields its editor sends, and refuses any other, so a field added to an
--- editor without being added here fails loudly rather than being dropped.
+-- touch, as they did for the requests these replace. Each refuses a field
+-- its editor doesn't send, so a field added to an editor without being
+-- added here fails loudly rather than being dropped. update_transaction
+-- leaves a field left out as it is; save_debt saves the whole debt, so it
+-- needs every field.
 
 -- The record as the editor sends it, after removing the refund link or the
 -- split the edit gives up, if any. A field left out is left as it is.
@@ -40,6 +42,10 @@ begin
   -- In the order the requests ran: the database refuses a linked refund's
   -- change of type, and a split record's category, until these are gone.
   if p_unlink_id is not null then
+    -- Only this record's own link, as the refund it returns.
+    if not exists (select 1 from transaction_links where id = p_unlink_id and kind = 'refund' and to_transaction_id = p_id) then
+      raise exception 'refund link % not found for transaction %', p_unlink_id, p_id using errcode = 'P0002';
+    end if;
     perform unlink_refund(p_unlink_id);
   end if;
   if p_unsplit then
@@ -78,16 +84,21 @@ security invoker
 set search_path = public
 as $$
 declare
+  v_fields constant text[] := array['household_id', 'name', 'note', 'balance', 'original_amount', 'apr_pct', 'minimum_payment',
+                                    'is_shared', 'owner_member_id', 'account_id', 'payment_category_id'];
   v_unknown text;
+  v_missing text;
   v_debt debts;
   v_account uuid;
 begin
-  select string_agg(k, ', ') into v_unknown
-  from jsonb_object_keys(p_debt) k
-  where k not in ('household_id', 'name', 'note', 'balance', 'original_amount', 'apr_pct', 'minimum_payment',
-                  'is_shared', 'owner_member_id', 'account_id', 'payment_category_id');
+  select string_agg(k, ', ') into v_unknown from jsonb_object_keys(p_debt) k where k <> all (v_fields);
   if v_unknown is not null then
     raise exception 'save_debt does not write %', v_unknown using errcode = '22023';
+  end if;
+  -- A field left out would be saved empty, so each is sent, null if it has none.
+  select string_agg(f, ', ') into v_missing from unnest(v_fields) f where not p_debt ? f;
+  if v_missing is not null then
+    raise exception 'save_debt needs %', v_missing using errcode = '22023';
   end if;
   v_debt := jsonb_populate_record(null::debts, p_debt);
 

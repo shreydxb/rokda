@@ -15,8 +15,9 @@ vi.mock('../../lib/supabaseClient', () => ({
     rpc: async (name, args) => {
       calls.writes.push({ rpc: name, debtId: args.p_debt_id, debt: args.p_debt, newAccount: args.p_new_account, balance: args.p_balance, openedBalance: args.p_opened_balance });
       if (calls.failDebt) {
+        const error = calls.failDebt === true ? { message: 'debt refused' } : calls.failDebt;
         calls.failDebt = false;
-        return { data: null, error: { message: 'debt refused' } };
+        return { data: null, error };
       }
       return { data: !calls.moved, error: null };
     },
@@ -73,6 +74,10 @@ describe('DebtEditor: where the balance lives', () => {
     expect(calls.writes).toEqual([
       { rpc: 'save_debt', debtId: null, debt: expect.objectContaining({ household_id: 'h', name: 'Car loan', balance: 40000, is_shared: true, account_id: null }), newAccount: true, balance: null, openedBalance: null },
     ]);
+    // save_debt saves the whole debt and refuses one missing a field.
+    expect(Object.keys(calls.writes[0].debt).sort()).toEqual(
+      ['account_id', 'apr_pct', 'balance', 'household_id', 'is_shared', 'minimum_payment', 'name', 'note', 'original_amount', 'owner_member_id', 'payment_category_id'],
+    );
   });
 
   // SHR-434: the account and the debt are one write, so a refused debt
@@ -213,6 +218,18 @@ describe('DebtEditor: a balance changed while it is open', () => {
       [36000, 38000],
       [36000, 38000],
     ]);
+  });
+});
+
+describe('DebtEditor: a debt deleted elsewhere', () => {
+  it('says it was not saved, in words, not the database\'s', async () => {
+    calls.failDebt = { code: 'P0002', message: 'debt d1 not found' };
+    const debt = { id: 'd1', name: 'Car loan', note: '', balance: 40000, apr_pct: 3.5, minimum_payment: 2193, is_shared: true, account_id: 'loan' };
+    const { onSaved } = renderEditor({ debt, debts: [debt] });
+    type(field('APR (%/yr)'), '3.9');
+    fireEvent.click(screen.getByText('Save changes'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe("This debt wasn't saved: it may have been deleted elsewhere. Close it and open Goals & debts again."));
+    expect(onSaved).not.toHaveBeenCalled();
   });
 });
 

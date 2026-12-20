@@ -1991,16 +1991,16 @@ begin
   exception when insufficient_privilege then null;
   end;
   begin
-    perform save_debt('f9000000-0000-0000-0000-000000000004', '{"household_id": "d1000000-0000-0000-0000-000000000001", "name": "Taken", "note": "", "balance": 1, "apr_pct": 1, "minimum_payment": 1, "is_shared": true}');
+    perform save_debt('f9000000-0000-0000-0000-000000000004', '{"household_id": "d1000000-0000-0000-0000-000000000001", "name": "Taken", "note": "", "balance": 1, "apr_pct": 1, "minimum_payment": 1, "is_shared": true, "original_amount": null, "owner_member_id": null, "account_id": null, "payment_category_id": null}');
     raise exception 'one write FAILED: a member edited another household''s debt';
   exception when no_data_found then null;
   end;
   begin
-    perform save_debt(null, '{"household_id": "d2000000-0000-0000-0000-000000000002", "name": "Planted", "note": "", "balance": 1, "apr_pct": 1, "minimum_payment": 1, "is_shared": true}', p_new_account => true);
+    perform save_debt(null, '{"household_id": "d2000000-0000-0000-0000-000000000002", "name": "Planted", "note": "", "balance": 1, "apr_pct": 1, "minimum_payment": 1, "is_shared": true, "original_amount": null, "owner_member_id": null, "account_id": null, "payment_category_id": null}', p_new_account => true);
     raise exception 'one write FAILED: a member made a loan account in another household';
   exception when insufficient_privilege then null;
   end;
-  ok := save_debt(null, '{"household_id": "d1000000-0000-0000-0000-000000000001", "name": "Our loan", "note": "", "balance": 900, "apr_pct": 4, "minimum_payment": 50, "is_shared": true}', p_new_account => true);
+  ok := save_debt(null, '{"household_id": "d1000000-0000-0000-0000-000000000001", "name": "Our loan", "note": "", "balance": 900, "apr_pct": 4, "minimum_payment": 50, "is_shared": true, "original_amount": null, "owner_member_id": null, "account_id": null, "payment_category_id": null}', p_new_account => true);
   if (not ok or not exists (select 1 from debts d join accounts a on a.id = d.account_id where d.name = 'Our loan' and a.balance = 900)) is not false then
     raise exception 'one write FAILED: a member couldn''t add a debt with its loan account';
   end if;
