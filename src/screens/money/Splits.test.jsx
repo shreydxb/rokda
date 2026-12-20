@@ -11,7 +11,9 @@ const failing = new Set();
 vi.mock('../../lib/supabaseClient', () => ({
   supabase: {
     rpc: (name, args) => {
-      calls.push({ rpc: name, args });
+      // The record's write, with the split it gives up, is one call.
+      if (name === 'update_transaction') calls.push({ update: 'transactions', payload: args.p_row, unsplit: args.p_unsplit });
+      else calls.push({ rpc: name, args });
       if (failing.delete(name)) return Promise.resolve({ error: { message: 'the connection dropped' } });
       return Promise.resolve({ error: null });
     },
@@ -20,15 +22,6 @@ vi.mock('../../lib/supabaseClient', () => ({
         calls.push({ insert: table, payload });
         return Promise.resolve({ data: null, error: null });
       },
-      update: (payload) => ({
-        eq: () => {
-          calls.push({ update: table, payload });
-          const done = Promise.resolve({ error: null });
-          // The editor reads back the row it changed.
-          done.select = () => Promise.resolve({ data: [{ id: 'saved' }], error: null });
-          return done;
-        },
-      }),
       select: () => ({ eq: () => ({ order: () => Promise.resolve({ data: [] }) }) }),
     }),
   },
@@ -135,7 +128,8 @@ describe('splitting a record across categories', () => {
     expect(calls).toEqual([]);
   });
 
-  it('turns a split record back into one category before saving the rest', async () => {
+  // SHR-434: with the record's write, so a refused write keeps the split.
+  it('turns a split record back into one category with the rest of its write', async () => {
     const tx = {
       id: 't1', amount: -500, kind: 'expense', occurred_at: '2026-10-05', account_id: 'card', is_shared: true, category_id: null, is_split: true, merchant: 'Grocer',
       transaction_splits: [{ category_id: 'groceries', amount: -400 }, { category_id: 'household', amount: -100 }],
@@ -144,8 +138,21 @@ describe('splitting a record across categories', () => {
     expect(screen.getByLabelText('Amount 1').value).toBe('400');
     fireEvent.click(screen.getByRole('button', { name: 'One category instead' }));
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
-    expect(calls[0]).toEqual({ rpc: 'unsplit_transaction', args: { p_transaction_id: 't1', p_category_id: null } });
-    expect(calls[1]).toMatchObject({ update: 'transactions', payload: { amount: -500 } });
+    expect(calls).toEqual([{ update: 'transactions', payload: expect.objectContaining({ amount: -500, category_id: null }), unsplit: true }]);
+  });
+
+  it('a refused write keeps the split, and saving again unsplits with it', async () => {
+    const tx = {
+      id: 't1', amount: -500, kind: 'expense', occurred_at: '2026-10-05', account_id: 'card', is_shared: true, category_id: null, is_split: true, merchant: 'Grocer',
+      transaction_splits: [{ category_id: 'groceries', amount: -400 }, { category_id: 'household', amount: -100 }],
+    };
+    renderEditor(tx);
+    fireEvent.click(screen.getByRole('button', { name: 'One category instead' }));
+    failing.add('update_transaction');
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
+    expect(screen.getByRole('alert').textContent).toBe('the connection dropped');
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
+    expect(calls.map((c) => c.unsplit)).toEqual([true, true]);
   });
 
   it('changes an existing split’s total and lines in one call, not through the update', async () => {

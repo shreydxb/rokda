@@ -4,23 +4,20 @@ import { act } from 'react';
 import { renderScreen } from '../../test/renderScreen';
 
 // `insertErrors` answers the inserts in turn; none left, an insert succeeds.
-const calls = { inserts: [], updates: [], savedRows: [{ id: 'saved' }], insertErrors: [] };
+// `updateError` answers the record's write (update_transaction).
+const calls = { inserts: [], updates: [], updateError: null, insertErrors: [] };
 vi.mock('../../lib/supabaseClient', () => ({
   supabase: {
+    rpc: (name, args) => {
+      if (name !== 'update_transaction') return Promise.resolve({ data: null, error: null });
+      calls.updates.push(args.p_row);
+      return Promise.resolve({ data: null, error: calls.updateError });
+    },
     from: () => ({
       insert: (payload) => {
         calls.inserts.push(payload);
         return Promise.resolve({ error: calls.insertErrors.shift() ?? null });
       },
-      update: (payload) => ({
-        eq: () => {
-          calls.updates.push(payload);
-          const done = Promise.resolve({ error: null });
-          // The editor reads back the row it changed.
-          done.select = () => Promise.resolve({ data: calls.savedRows, error: null });
-          return done;
-        },
-      }),
       // SHR-235: edit history is fetched on mount for an existing
       // transaction. No history rows are needed for these SHR-252 cases,
       // so this just resolves empty rather than exercising a real fetch.
@@ -40,7 +37,7 @@ const ACCOUNTS = [{ id: 'acc-1', name: 'ENBD Noon', type: 'credit_card', archive
 beforeEach(() => {
   calls.inserts.length = 0;
   calls.updates.length = 0;
-  calls.savedRows = [{ id: 'saved' }];
+  calls.updateError = null;
   calls.insertErrors = [];
 });
 
@@ -166,9 +163,10 @@ describe('SHR-252: the manual transaction editor persists kind explicitly', () =
 
 // QA re-review, 17 October: an update that matched no row (deleted or
 // changed elsewhere) returned no error, so the editor closed as if saved.
+// The write now says it found no record (SHR-434).
 describe('a save that changed no row', () => {
   it('stays open and says the record was not saved', async () => {
-    calls.savedRows = [];
+    calls.updateError = { code: 'P0002', message: 'transaction t1 not found' };
     const onClose = vi.fn();
     const onSaved = vi.fn();
     const tx = { id: 't1', amount: -50, kind: 'expense', merchant: 'Shop', occurred_at: '2026-08-06', account_id: 'acc-1', category_id: null, is_shared: true };

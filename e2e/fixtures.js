@@ -273,16 +273,29 @@ export async function stubSupabase(page, { empty = false, tables = {}, failReads
     const rest = url.pathname.split('/rest/v1/')[1] ?? '';
     const wantsObject = (request.headers()['accept'] ?? '').includes('vnd.pgrst.object+json');
 
-    if (rest.startsWith('rpc/')) return route.fulfill({ json: rpc[rest.slice(4).split('?')[0]] ?? null });
-
     // A failure the way PostgREST reports one: a status and a JSON error. The
     // app must say what it could not load or save, never show an empty list
     // or a saved state in its place.
+    const timeout = { status: 500, json: { code: '57014', message: 'canceling statement due to statement timeout', details: null, hint: null } };
+
+    if (rest.startsWith('rpc/')) {
+      const name = rest.slice(4).split('?')[0];
+      // The transaction editor's write is a write to transactions: refused
+      // as one is, and it finds only a record that is there, as the database
+      // function does.
+      if (name === 'update_transaction') {
+        if (failWrites.includes('transactions')) return route.fulfill(timeout);
+        const { p_id } = request.postDataJSON();
+        if (!(dataset.transactions ?? []).some((r) => r.id === p_id)) {
+          return route.fulfill({ status: 404, json: { code: 'P0002', message: `transaction ${p_id} not found`, details: null, hint: null } });
+        }
+      }
+      return route.fulfill({ json: rpc[name] ?? null });
+    }
+
     const table = rest.split('?')[0];
     const failing = request.method() === 'GET' ? failReads : failWrites;
-    if (failing.includes(table)) {
-      return route.fulfill({ status: 500, json: { code: '57014', message: 'canceling statement due to statement timeout', details: null, hint: null } });
-    }
+    if (failing.includes(table)) return route.fulfill(timeout);
 
     // Writes: acknowledge without persisting. These tests are about rendering,
     // and a stub that pretended to persist would invite tests that assert on a

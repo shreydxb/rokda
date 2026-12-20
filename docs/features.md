@@ -602,6 +602,8 @@ went: Overview's Plan strip and To do say what it said.
   which is a point below the return until one is set and moves with the
   scenario, and the return on cash, 3% until one is set. A cost or an income
   is added and edited in place inside its fold and saved as it is added.
+  If Save plan is refused for one part, the drawer says which parts were
+  saved and which weren't, and Save plan again saves the rest.
 - **Plan on a phone** stacks the stop year over the chart; the goal and
   debt tables scroll inside their cards.
 - **Goals & debts**, like the prototype (the revamp, phase 6b), in dirhams.

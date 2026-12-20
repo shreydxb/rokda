@@ -7068,4 +7068,170 @@ begin
   raise notice 'statement cash ok: dated the statement''s day, never over a newer balance';
 end $$;
 
+-- SHR-434: an edit that removes a refund's link or a record's split saves in
+-- one write with the record (update_transaction), and a debt's new balance
+-- or new loan account saves in one write with its terms (save_debt). Each
+-- is one statement, so one request's transaction: a step refused after the
+-- first raises, and nothing is kept. Here each call runs in a block of its
+-- own, which rolls back the same way; what the checks below prove is that
+-- the refusal is raised, not swallowed, and that the next try then works.
+do $$
+declare
+  hh constant uuid := '11111111-1111-1111-1111-111111111111';
+  card constant uuid := '33333333-3333-3333-3333-333333333333';
+  purchase constant uuid := '4434aaaa-0000-0000-0000-000000000001';
+  refund constant uuid := '4434aaaa-0000-0000-0000-000000000002';
+  receipt constant uuid := '4434aaaa-0000-0000-0000-000000000003';
+  food constant uuid := '4434aaaa-0000-0000-0000-0000000000c1';
+  home constant uuid := '4434aaaa-0000-0000-0000-0000000000c2';
+  link uuid;
+  n int;
+  t record;
+begin
+  insert into categories (id, household_id, name, kind) values (food, hh, 'One write food', 'expense'), (home, hh, 'One write home', 'expense');
+  insert into transactions (id, household_id, account_id, amount, kind, category_id, merchant, occurred_at, is_shared) values
+    (purchase, hh, card, -200, 'expense', food, 'Shop', '2026-09-20', true),
+    (refund, hh, card, 50, 'refund', null, 'Shop', '2026-10-02', true),
+    (receipt, hh, card, -100, 'expense', null, 'Shop', '2026-10-05', true);
+  link := (link_refund(purchase, refund) ->> 'link_id')::uuid;
+  perform split_transaction(receipt, jsonb_build_array(jsonb_build_object('category_id', food, 'amount', 60), jsonb_build_object('category_id', home, 'amount', 40)));
+  set constraints all immediate;
+  set constraints all deferred;
+
+  -- The refund made income, with the record's write refused: the link stays.
+  begin
+    perform update_transaction(refund, jsonb_build_object('kind', 'income', 'account_id', '4434aaaa-0000-0000-0000-0000000000ff'), p_unlink_id => link);
+    raise exception 'one write FAILED: a refused write still reported success';
+  exception when foreign_key_violation then null;
+  end;
+  if (not exists (select 1 from transaction_links where id = link)) is not false then
+    raise exception 'one write FAILED: the refund lost its link though its record wasn''t saved';
+  end if;
+  -- Tried again, the link goes and the record is written, together.
+  perform update_transaction(refund, jsonb_build_object('kind', 'income', 'category_id', home, 'note', 'Not a refund'), p_unlink_id => link);
+  set constraints all immediate;
+  set constraints all deferred;
+  select kind, category_id, note into t from transactions where id = refund;
+  if (exists (select 1 from transaction_links where id = link) or t.kind <> 'income' or t.category_id <> home or t.note <> 'Not a refund') is not false then
+    raise exception 'one write FAILED: unlinking and writing the refund gave %', t;
+  end if;
+
+  -- One category again, with the record's write refused: the split stays.
+  begin
+    perform update_transaction(receipt, jsonb_build_object('category_id', food, 'covers_months', 99), p_unsplit => true);
+    raise exception 'one write FAILED: a refused write still reported success';
+  exception when check_violation then null;
+  end;
+  select count(*) into n from transaction_splits where transaction_id = receipt;
+  if (n <> 2 or not (select is_split from transactions where id = receipt)) is not false then
+    raise exception 'one write FAILED: the record lost its split though it wasn''t saved (% lines)', n;
+  end if;
+  perform update_transaction(receipt, jsonb_build_object('category_id', food, 'merchant', 'Market'), p_unsplit => true);
+  set constraints all immediate;
+  set constraints all deferred;
+  select is_split, category_id, merchant into t from transactions where id = receipt;
+  if (t.is_split or t.category_id <> food or t.merchant <> 'Market' or exists (select 1 from transaction_splits where transaction_id = receipt)) is not false then
+    raise exception 'one write FAILED: unsplitting and writing the record gave %', t;
+  end if;
+
+  -- A field it doesn't write is refused before anything is changed, and a
+  -- record that isn't there (deleted, or another household's) is not found.
+  begin
+    perform update_transaction(receipt, jsonb_build_object('is_split', true));
+    raise exception 'one write FAILED: a field outside the editor''s was written';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform update_transaction('4434aaaa-0000-0000-0000-0000000000ee', jsonb_build_object('note', 'x'));
+    raise exception 'one write FAILED: a missing record was reported saved';
+  exception when no_data_found then null;
+  end;
+  -- A key the record has, left out, is left as it is.
+  perform update_transaction(receipt, jsonb_build_object('note', 'Kept'));
+  if ((select merchant from transactions where id = receipt) is distinct from 'Market') is not false then
+    raise exception 'one write FAILED: a field left out was changed';
+  end if;
+  if (has_function_privilege('anon', 'public.update_transaction(uuid, jsonb, uuid, boolean)', 'execute')
+      or not has_function_privilege('authenticated', 'public.update_transaction(uuid, jsonb, uuid, boolean)', 'execute')) is not false then
+    raise exception 'one write FAILED: update_transaction is callable by anyone, or not by a member';
+  end if;
+  raise notice 'one write ok: a refund''s link and a record''s split go only with the record';
+end $$;
+
+do $$
+declare
+  hh constant uuid := '11111111-1111-1111-1111-111111111111';
+  me constant uuid := '22222222-2222-2222-2222-222222222222';
+  loan constant uuid := '4434bbbb-0000-0000-0000-000000000001';
+  debt constant uuid := '4434bbbb-0000-0000-0000-000000000002';
+  terms jsonb := jsonb_build_object('household_id', hh, 'name', 'Car loan', 'note', '', 'balance', 36000, 'original_amount', null,
+    'apr_pct', 3.9, 'minimum_payment', 2000, 'is_shared', true, 'owner_member_id', null, 'account_id', loan, 'payment_category_id', null);
+  d record;
+  a record;
+  ok boolean;
+  n int;
+begin
+  insert into accounts (id, household_id, name, type, balance, is_shared) values (loan, hh, 'Car loan', 'loan', 40000, true);
+  insert into debts (id, household_id, name, balance, apr_pct, minimum_payment, account_id) values (debt, hh, 'Car loan', 40000, 3.5, 2193, loan);
+
+  -- A new balance with terms that are refused: neither is saved.
+  begin
+    perform save_debt(debt, terms || jsonb_build_object('apr_pct', 150), p_balance => 36000, p_opened_balance => 40000);
+    raise exception 'one write FAILED: refused terms still reported success';
+  exception when check_violation then null;
+  end;
+  select balance into a from accounts where id = loan;
+  select apr_pct into d from debts where id = debt;
+  if (a.balance <> 40000 or d.apr_pct <> 3.5) is not false then
+    raise exception 'one write FAILED: refused terms left the balance at % and the rate at %', a.balance, d.apr_pct;
+  end if;
+  -- Tried again from the same drawer, over the same balance, both are saved.
+  ok := save_debt(debt, terms, p_balance => 36000, p_opened_balance => 40000);
+  select balance, balance_as_of into a from accounts where id = loan;
+  select apr_pct, minimum_payment, balance into d from debts where id = debt;
+  if (not ok or a.balance <> 36000 or a.balance_as_of <> now() or d.apr_pct <> 3.9 or d.minimum_payment <> 2000 or d.balance <> 36000) is not false then
+    raise exception 'one write FAILED: saving again gave account % and debt %', a, d;
+  end if;
+  -- A balance changed since the drawer opened: nothing is written, and it says so.
+  ok := save_debt(debt, terms || jsonb_build_object('apr_pct', 4.5, 'balance', 30000), p_balance => 30000, p_opened_balance => 40000);
+  select balance into a from accounts where id = loan;
+  select apr_pct into d from debts where id = debt;
+  if (ok or a.balance <> 36000 or d.apr_pct <> 3.9) is not false then
+    raise exception 'one write FAILED: a balance changed elsewhere was written over (%, %, %)', ok, a.balance, d.apr_pct;
+  end if;
+
+  -- A new debt makes its loan account from its own name, balance and owner;
+  -- refused terms leave no account behind.
+  begin
+    perform save_debt(null, terms || jsonb_build_object('name', 'Card plan', 'balance', 5000, 'account_id', null, 'minimum_payment', -1, 'is_shared', false, 'owner_member_id', me), p_new_account => true);
+    raise exception 'one write FAILED: refused terms still reported success';
+  exception when check_violation then null;
+  end;
+  if (exists (select 1 from accounts where name = 'Card plan')) is not false then
+    raise exception 'one write FAILED: a refused new debt left its loan account';
+  end if;
+  ok := save_debt(null, terms || jsonb_build_object('name', 'Card plan', 'balance', 5000, 'account_id', null, 'is_shared', false, 'owner_member_id', me), p_new_account => true);
+  select a2.id, a2.type, a2.currency, a2.balance, a2.is_shared, a2.owner_member_id, a2.household_id into a from accounts a2 where a2.name = 'Card plan';
+  select d2.account_id, d2.balance into d from debts d2 where d2.name = 'Card plan';
+  if (not ok or a.type <> 'loan' or a.currency <> 'AED' or a.balance <> 5000 or a.is_shared or a.owner_member_id <> me or a.household_id <> hh or d.account_id <> a.id or d.balance <> 5000) is not false then
+    raise exception 'one write FAILED: a new debt''s loan account was % and the debt %', a, d;
+  end if;
+
+  begin
+    perform save_debt(debt, terms || jsonb_build_object('custom_rank', 1));
+    raise exception 'one write FAILED: a field outside the editor''s was written';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform save_debt('4434bbbb-0000-0000-0000-0000000000ee', terms);
+    raise exception 'one write FAILED: a missing debt was reported saved';
+  exception when no_data_found then null;
+  end;
+  if (has_function_privilege('anon', 'public.save_debt(uuid, jsonb, boolean, numeric, numeric)', 'execute')
+      or not has_function_privilege('authenticated', 'public.save_debt(uuid, jsonb, boolean, numeric, numeric)', 'execute')) is not false then
+    raise exception 'one write FAILED: save_debt is callable by anyone, or not by a member';
+  end if;
+  raise notice 'one write ok: a debt''s balance, its new account and its terms are saved together';
+end $$;
+
 rollback;

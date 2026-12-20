@@ -1970,6 +1970,43 @@ begin
   raise notice 'ppf writers ok: a member''s passbook, the daily touch and a new rupee rate each re-value a PPF account';
 end $$;
 
+-- SHR-434: the editors' one-write saves run as the member, so the policies
+-- decide what they touch: another household's record or debt isn't found,
+-- and nothing can be written into that household through them.
+set role authenticated;
+set request.jwt.claim.sub = '0a000000-0000-0000-0000-00000000000a';
+do $$
+declare ok boolean;
+begin
+  begin
+    perform update_transaction('f8000000-0000-0000-0000-000000000002', '{"note": "planted"}');
+    raise exception 'one write FAILED: a member edited another household''s record';
+  exception when no_data_found then null;
+  end;
+  insert into transactions (id, household_id, account_id, amount, kind, occurred_at, is_shared) values
+    ('f8000000-0000-0000-0000-000000000434', 'd1000000-0000-0000-0000-000000000001', 'f4000000-0000-0000-0000-000000000001', -5, 'expense', '2026-10-01', true);
+  begin
+    perform update_transaction('f8000000-0000-0000-0000-000000000434', '{"household_id": "d2000000-0000-0000-0000-000000000002", "account_id": "f4000000-0000-0000-0000-000000000002"}');
+    raise exception 'one write FAILED: a member moved a record into another household';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform save_debt('f9000000-0000-0000-0000-000000000004', '{"household_id": "d1000000-0000-0000-0000-000000000001", "name": "Taken", "note": "", "balance": 1, "apr_pct": 1, "minimum_payment": 1, "is_shared": true}');
+    raise exception 'one write FAILED: a member edited another household''s debt';
+  exception when no_data_found then null;
+  end;
+  begin
+    perform save_debt(null, '{"household_id": "d2000000-0000-0000-0000-000000000002", "name": "Planted", "note": "", "balance": 1, "apr_pct": 1, "minimum_payment": 1, "is_shared": true}', p_new_account => true);
+    raise exception 'one write FAILED: a member made a loan account in another household';
+  exception when insufficient_privilege then null;
+  end;
+  ok := save_debt(null, '{"household_id": "d1000000-0000-0000-0000-000000000001", "name": "Our loan", "note": "", "balance": 900, "apr_pct": 4, "minimum_payment": 50, "is_shared": true}', p_new_account => true);
+  if (not ok or not exists (select 1 from debts d join accounts a on a.id = d.account_id where d.name = 'Our loan' and a.balance = 900)) is not false then
+    raise exception 'one write FAILED: a member couldn''t add a debt with its loan account';
+  end if;
+  raise notice 'one write ok: a member''s one-write saves stay in their household';
+end $$;
+
 -- A household can still be deleted outright: the cascade takes the roster with
 -- it, and that is not "a household left without an owner".
 reset role;
