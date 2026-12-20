@@ -6236,7 +6236,8 @@ of its writes (SHR-434, from the outside review's fourth pass).
   they may touch, and each refuses a field its editor doesn't send rather
   than dropping it. `save_debt` also needs every field, since one left out
   would be saved empty, and `update_transaction` removes only the record's
-  own refund link. A debt deleted elsewhere is said to be, in words.
+  own refund link. A debt deleted elsewhere is reported in a plain sentence,
+  not the database's message.
 - **Not here:** a new debt whose save went through but whose answer was
   lost is added again by the next try, as a new record was before "A new
   record or transfer saved again is saved once".
