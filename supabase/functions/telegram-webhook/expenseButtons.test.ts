@@ -67,7 +67,7 @@ freshTest("an expense read in full is shown in two lines, with Record, Category,
 freshTest("a tap on Record records it, and the message becomes one line with Undo", async () => {
   const prompt = await capture(9602);
   await handler(tapUpdate(9603, prompt.id, tap(prompt, "Record")));
-  assertEquals(backend.rpcCalls.filter((c) => c.fn === "approve_intake").length, 1);
+  assertEquals(backend.rpcCalls.filter((c) => c.fn === "bot_record_intake").length, 1);
   assertEquals(capturedIntake()[0].status, "approved");
   const edit = lastCall("editMessageText")!;
   assertEquals(edit.text, "✓ Corner Bakery · AED 30 · Groceries");
@@ -110,7 +110,7 @@ freshTest("Discard sets it aside", async () => {
   const prompt = await capture(9611);
   await handler(tapUpdate(9612, prompt.id, tap(prompt, "Discard")));
   assertEquals(capturedIntake()[0].status, "rejected");
-  assertEquals(backend.rpcCalls.filter((c) => c.fn === "approve_intake").length, 0);
+  assertEquals(backend.rpcCalls.filter((c) => c.fn === "bot_record_intake").length, 0);
   const edit = lastCall("editMessageText")!;
   assertEquals(edit.text, "Cancelled · Corner Bakery · AED 30");
   assertEquals(buttonsOf(edit).length, 0);
@@ -127,7 +127,7 @@ freshTest("Category shows the usual ones; a tap changes it and nothing is record
   const edit = lastCall("editMessageText")!;
   assert(String(edit.text).startsWith("Corner Bakery · AED 30\nEating Out · "), String(edit.text));
   assertEquals(buttonsOf(edit).map((b) => b.text), ["Record", "Category", "Account", "Discard"]);
-  assertEquals(backend.rpcCalls.filter((c) => c.fn === "approve_intake").length, 0);
+  assertEquals(backend.rpcCalls.filter((c) => c.fn === "bot_record_intake").length, 0);
 });
 
 freshTest("Account lists the cards and accounts; Back returns to the entry as it is", async () => {
@@ -145,7 +145,7 @@ freshTest("Record looks for a repeat first: one found sends it to the Inbox inst
   const prompt = await capture(9620);
   backend.tables.transactions.push({ id: "t-dup", household_id: HOUSEHOLD, account_id: CARD.id, amount: -30, merchant: "Corner Bakery", occurred_at: dubaiToday() });
   await handler(tapUpdate(9621, prompt.id, tap(prompt, "Record")));
-  assertEquals(backend.rpcCalls.filter((c) => c.fn === "approve_intake").length, 0);
+  assertEquals(backend.rpcCalls.filter((c) => c.fn === "bot_record_intake").length, 0);
   assertEquals(capturedIntake()[0].status, "pending");
   assert(String(lastCall("editMessageText")?.text).startsWith("In the Inbox · looks like one recorded "), String(lastCall("editMessageText")?.text));
 });
@@ -155,7 +155,7 @@ freshTest("Record on a message that no longer shows the entry as it is records n
   // A correction sent since asked again in a newer message.
   Object.assign(capturedIntake()[0], { parsed_amount: 45, confirm_message_id: 5555 });
   await handler(tapUpdate(9623, prompt.id, tap(prompt, "Record")));
-  assertEquals(backend.rpcCalls.filter((c) => c.fn === "approve_intake").length, 0);
+  assertEquals(backend.rpcCalls.filter((c) => c.fn === "bot_record_intake").length, 0);
   assert(String(lastCall("editMessageText")?.text).startsWith("Corner Bakery · AED 45\n"), String(lastCall("editMessageText")?.text));
   assertEquals(lastToast(), "It changed since. Check it, then tap Record.");
 });
@@ -167,7 +167,7 @@ freshTest("Record on a message whose tie was never saved shows it again without 
   const prompt = await capture(9627);
   Object.assign(capturedIntake()[0], { confirm_chat_id: null, confirm_message_id: null });
   await handler(tapUpdate(9628, prompt.id, tap(prompt, "Record")));
-  assertEquals(backend.rpcCalls.filter((c) => c.fn === "approve_intake").length, 0);
+  assertEquals(backend.rpcCalls.filter((c) => c.fn === "bot_record_intake").length, 0);
   assertEquals(lastToast(), "Here it is as it stands. Tap Record to record it.");
   assertEquals(capturedIntake()[0].confirm_message_id, prompt.id);
   // Tied now, the next tap records.
@@ -182,7 +182,7 @@ freshTest("a single entry's Record on a pasted list's message records nothing", 
   const twin = { ...capturedIntake()[0], id: "99990000-0000-4000-8000-000000000631" };
   backend.tables.intake.push(twin);
   await handler(tapUpdate(9631, prompt.id, tap(prompt, "Record")));
-  assertEquals(backend.rpcCalls.filter((c) => c.fn === "approve_intake").length, 0);
+  assertEquals(backend.rpcCalls.filter((c) => c.fn === "bot_record_intake").length, 0);
   assertEquals(lastToast(), "Use the buttons on the list, or reply to it.");
   assertEquals(capturedIntake().map((r) => r.status), ["pending", "pending"]);
 });
@@ -206,12 +206,12 @@ freshTest("the other member's taps change nothing", async () => {
   const prompt = await capture(9624);
   for (const [n, label] of [[9625, "Record"], [9626, "Discard"]] as const) await handler(tapUpdate(n, prompt.id, tap(prompt, label), PARTNER_TELEGRAM));
   assertEquals(capturedIntake()[0].status, "pending");
-  assertEquals(backend.rpcCalls.filter((c) => c.fn === "approve_intake").length, 0);
+  assertEquals(backend.rpcCalls.filter((c) => c.fn === "bot_record_intake").length, 0);
 });
 
 freshTest("a failed recording says nothing was saved and keeps the buttons", async () => {
   const prompt = await capture(9627);
-  backend.failRpc = new Set(["approve_intake"]);
+  backend.failRpc = new Set(["bot_record_intake"]);
   await handler(tapUpdate(9628, prompt.id, tap(prompt, "Record")));
   assertEquals(capturedIntake()[0].status, "pending");
   assertEquals(lastToast(), "Couldn't record that. Nothing saved — try again in a minute.");
@@ -257,7 +257,7 @@ freshTest("a bare yes never records an entry no message offered Record for", asy
   Object.assign(capturedIntake()[0], { confirm_chat_id: null, confirm_message_id: null });
   await handler(textUpdate(9651, "yes"));
   assertEquals(capturedIntake()[0].status, "pending");
-  assertEquals(backend.rpcCalls.filter((c) => c.fn === "approve_intake").length, 0);
+  assertEquals(backend.rpcCalls.filter((c) => c.fn === "bot_record_intake").length, 0);
 });
 
 // The review of the whole revamp: a category chosen on an older message,

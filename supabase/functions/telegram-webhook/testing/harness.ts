@@ -649,17 +649,24 @@ export async function rpc(req: Request, fn: string): Promise<Response> {
     backend.applyCalls += 1;
     return json(applyProposal(String(args.p_proposal_id), String(args.p_member_id)));
   }
-  if (fn === "approve_intake") {
+  if (fn === "bot_record_intake") {
     backend.approveCalls += 1;
-    // As the real function: one transaction per entry, and an entry already
-    // approved answers with the one it made.
+    // As the real function (approve_intake, then the note for /undo, in one
+    // transaction): one transaction per entry, an entry already approved
+    // answers with the one it made, and a note that can't be saved records
+    // nothing.
     const row = backend.tables.intake.find((r) => r.id === args.p_intake_id);
     if (!row) return json({ code: "P0002", message: "intake row not found" }, 400);
     if (row.status === "rejected") return json({ code: "P0001", message: "intake row was already rejected" }, 400);
     if (row.status === "approved") return json({ transaction_id: row.transaction_id ?? null, already_approved: true });
+    if (backend.faults.failInserts?.includes("bot_recordings")) return json({ code: "57014", message: "canceling statement due to statement timeout" }, 500);
     const tx = { id: crypto.randomUUID(), household_id: row.household_id, account_id: args.p_account_id, amount: args.p_amount, kind: args.p_kind, merchant: args.p_merchant, occurred_at: args.p_occurred_at, category_id: args.p_category_id, created_at: new Date().toISOString() };
     backend.tables.transactions.push(tx);
     Object.assign(row, { status: "approved", transaction_id: tx.id });
+    const note = { household_id: row.household_id, intake_id: row.id, member_id: args.p_member_id, transaction_id: tx.id, undoable: args.p_undoable, recorded_at: new Date().toISOString() };
+    const noted = backend.tables.bot_recordings.find((r) => r.household_id === note.household_id && r.intake_id === note.intake_id);
+    if (noted) Object.assign(noted, note);
+    else backend.tables.bot_recordings.push(note);
     return json({ transaction_id: tx.id, already_approved: false });
   }
   // As the real function (the bot_undo migration): only the sender's entry,

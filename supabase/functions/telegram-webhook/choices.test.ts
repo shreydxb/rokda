@@ -94,9 +94,9 @@ freshTest("a tap saves the category and offers Record on the message; a yes to i
   assert(editOffersRecord(), String(lastEdit()?.text));
   assertEquals(row.confirm_message_id, prompt.id);
   assert(backend.telegramCalls.some((c) => c.method === "answerCallbackQuery"));
-  assertEquals(backend.rpcCalls.filter((c) => c.fn === "approve_intake").length, 0, "a tap recorded the expense");
+  assertEquals(backend.rpcCalls.filter((c) => c.fn === "bot_record_intake").length, 0, "a tap recorded the expense");
   await handler(replyUpdate(9520, "yes", prompt.id));
-  const approved = backend.rpcCalls.filter((c) => c.fn === "approve_intake");
+  const approved = backend.rpcCalls.filter((c) => c.fn === "bot_record_intake");
   assertEquals(approved.length, 1);
   assertEquals(approved[0].args.p_category_id, GROCERIES);
 });

@@ -6849,6 +6849,92 @@ begin
   raise notice 'bot recordings ok: the bot''s alone';
 end $$;
 
+-- The bot's Record and its note for /undo are one write
+-- (20261220100510_bot_record_intake, SHR-433): a note that can't be saved
+-- takes the Record with it, so /undo never reaches past an expense it has no
+-- note of to the one before.
+do $$
+declare
+  hh constant uuid := '11111111-1111-1111-1111-111111111111';
+  me constant uuid := '22222222-2222-2222-2222-222222222222';
+  other constant uuid := '99999999-9999-9999-9999-99999999000a';
+  card constant uuid := '33333333-3333-3333-3333-333333333333';
+  r jsonb;
+  t uuid;
+  before_count bigint;
+begin
+  insert into intake (id, household_id, member_id, source, raw_text, parsed_amount, parsed_merchant, parsed_date, status)
+  values ('dddd0000-0000-4000-8000-0000000000f1', hh, me, 'telegram', 'cafe 9', 9, 'Cafe', '2026-10-03', 'pending'),
+         ('dddd0000-0000-4000-8000-0000000000f2', hh, me, 'telegram', 'cafe 4', 4, 'Cafe', '2026-10-03', 'pending'),
+         ('dddd0000-0000-4000-8000-0000000000f3', hh, me, 'telegram', 'cafe 5', 5, 'Cafe', '2026-10-03', 'pending');
+
+  r := bot_record_intake('dddd0000-0000-4000-8000-0000000000f1', me, true, card, 9, date '2026-10-03', 'expense', null, 'Cafe');
+  t := (r ->> 'transaction_id')::uuid;
+  if ((r ->> 'already_approved')::boolean
+      or (select status from intake where id = 'dddd0000-0000-4000-8000-0000000000f1') <> 'approved'
+      or not exists (select 1 from bot_recordings where intake_id = 'dddd0000-0000-4000-8000-0000000000f1' and household_id = hh and member_id = me and transaction_id = t and undoable)) is not false then
+    raise exception 'bot record FAILED: the Record was not noted with its transaction (%)', r;
+  end if;
+
+  -- Recorded already (a second tap): the same transaction, the note as it was.
+  r := bot_record_intake('dddd0000-0000-4000-8000-0000000000f1', me, false, card, 9, date '2026-10-03', 'expense', null, 'Cafe');
+  if (not (r ->> 'already_approved')::boolean or (r ->> 'transaction_id')::uuid <> t
+      or not (select undoable from bot_recordings where intake_id = 'dddd0000-0000-4000-8000-0000000000f1')) is not false then
+    raise exception 'bot record FAILED: recording again changed the note (%)', r;
+  end if;
+
+  -- A list's Record all notes its entries as not undoable.
+  r := bot_record_intake('dddd0000-0000-4000-8000-0000000000f2', me, false, card, 4, date '2026-10-03', 'expense', null, 'Cafe');
+  if ((select undoable from bot_recordings where intake_id = 'dddd0000-0000-4000-8000-0000000000f2')) is not false then
+    raise exception 'bot record FAILED: a list''s entry was noted as undoable';
+  end if;
+
+  -- A note that can't be saved (here, naming a member of another household)
+  -- records nothing: the entry waits, and no transaction is left behind.
+  select count(*) into before_count from transactions where household_id = hh;
+  begin
+    r := bot_record_intake('dddd0000-0000-4000-8000-0000000000f3', other, true, card, 5, date '2026-10-03', 'expense', null, 'Cafe');
+    raise exception 'bot record FAILED: recorded without its note (%)', r;
+  exception
+    when foreign_key_violation then null;
+  end;
+  if ((select status from intake where id = 'dddd0000-0000-4000-8000-0000000000f3') <> 'pending'
+      or (select transaction_id from intake where id = 'dddd0000-0000-4000-8000-0000000000f3') is not null
+      or (select count(*) from transactions where household_id = hh) <> before_count) is not false then
+    raise exception 'bot record FAILED: a Record whose note failed was kept';
+  end if;
+
+  -- An entry whose date was guessed (a list's Record all on an undated
+  -- paste) is refused until the date is confirmed, then recorded in AED.
+  insert into intake (id, household_id, member_id, source, raw_text, parsed_amount, parsed_merchant, parsed_date, date_guessed, status)
+  values ('dddd0000-0000-4000-8000-0000000000f4', hh, me, 'telegram', 'cafe 7', 7, 'Cafe', '2026-10-03', true, 'pending');
+  begin
+    r := bot_record_intake('dddd0000-0000-4000-8000-0000000000f4', me, false, card, 7, date '2026-10-03', 'expense', null, 'Cafe');
+    raise exception 'bot record FAILED: a guessed date was recorded without being confirmed (%)', r;
+  exception
+    when invalid_parameter_value then null;
+  end;
+  r := bot_record_intake('dddd0000-0000-4000-8000-0000000000f4', me, false, card, 7, date '2026-10-03', 'expense', null, 'Cafe', true);
+  if ((select currency from transactions where id = (r ->> 'transaction_id')::uuid) <> 'AED'
+      or (select status from intake where id = 'dddd0000-0000-4000-8000-0000000000f4') <> 'approved') is not false then
+    raise exception 'bot record FAILED: a confirmed date was not recorded in AED (%)', r;
+  end if;
+
+  delete from transactions where id in (select transaction_id from intake where id in ('dddd0000-0000-4000-8000-0000000000f1', 'dddd0000-0000-4000-8000-0000000000f2', 'dddd0000-0000-4000-8000-0000000000f4'));
+  delete from intake where id in ('dddd0000-0000-4000-8000-0000000000f1', 'dddd0000-0000-4000-8000-0000000000f2', 'dddd0000-0000-4000-8000-0000000000f3', 'dddd0000-0000-4000-8000-0000000000f4');
+  raise notice 'bot record ok: the Record and its note are saved together or not at all';
+end $$;
+
+do $$
+begin
+  if (has_function_privilege('anon', 'public.bot_record_intake(uuid, uuid, boolean, uuid, numeric, date, text, uuid, text, boolean)', 'execute')
+     or has_function_privilege('authenticated', 'public.bot_record_intake(uuid, uuid, boolean, uuid, numeric, date, text, uuid, text, boolean)', 'execute')
+     or not has_function_privilege('service_role', 'public.bot_record_intake(uuid, uuid, boolean, uuid, numeric, date, text, uuid, text, boolean)', 'execute')) is not false then
+    raise exception 'bot record FAILED: bot_record_intake() is callable by someone other than the bot';
+  end if;
+  raise notice 'bot record ok: only service_role can record';
+end $$;
+
 -- What an AI call cost: as reported, or unknown; never below zero
 -- (20261213104553_telegram_call_cost).
 do $$

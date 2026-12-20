@@ -41,7 +41,7 @@ function answer(updateId: number, text: string, list: number) {
 }
 
 function approvals(): Row[] {
-  return backend.rpcCalls.filter((c) => c.fn === "approve_intake").map((c) => c.args);
+  return backend.rpcCalls.filter((c) => c.fn === "bot_record_intake").map((c) => c.args);
 }
 
 async function paste(items: Row[], updateId = 9101): Promise<number> {
@@ -157,7 +157,7 @@ freshTest("all on a date records every listed entry on it, each marked as confir
   for (const c of made) {
     assertEquals(c.p_occurred_at, day);
     assertEquals(c.p_date_confirmed, true);
-    assertEquals(c.p_currency, "AED");
+    assertEquals(c.p_undoable, false);
   }
   assertEquals(lastReply(), `Recorded 2 on ${dayWords(day)}.`);
   assertEquals(listNow(list).text.split("\n").slice(1), ["✓ City Taxi · AED 20 · Transport · Card •0004", "✓ Corner Shop · AED 45.50 · Groceries · Card •0004"]);
