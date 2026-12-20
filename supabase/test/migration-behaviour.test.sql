@@ -6904,8 +6904,24 @@ begin
     raise exception 'bot record FAILED: a Record whose note failed was kept';
   end if;
 
-  delete from transactions where id in (select transaction_id from intake where id in ('dddd0000-0000-4000-8000-0000000000f1', 'dddd0000-0000-4000-8000-0000000000f2'));
-  delete from intake where id in ('dddd0000-0000-4000-8000-0000000000f1', 'dddd0000-0000-4000-8000-0000000000f2', 'dddd0000-0000-4000-8000-0000000000f3');
+  -- An entry whose date was guessed (a list's Record all on an undated
+  -- paste) is refused until the date is confirmed, then recorded in AED.
+  insert into intake (id, household_id, member_id, source, raw_text, parsed_amount, parsed_merchant, parsed_date, date_guessed, status)
+  values ('dddd0000-0000-4000-8000-0000000000f4', hh, me, 'telegram', 'cafe 7', 7, 'Cafe', '2026-10-03', true, 'pending');
+  begin
+    r := bot_record_intake('dddd0000-0000-4000-8000-0000000000f4', me, false, card, 7, date '2026-10-03', 'expense', null, 'Cafe');
+    raise exception 'bot record FAILED: a guessed date was recorded without being confirmed (%)', r;
+  exception
+    when invalid_parameter_value then null;
+  end;
+  r := bot_record_intake('dddd0000-0000-4000-8000-0000000000f4', me, false, card, 7, date '2026-10-03', 'expense', null, 'Cafe', true);
+  if ((select currency from transactions where id = (r ->> 'transaction_id')::uuid) <> 'AED'
+      or (select status from intake where id = 'dddd0000-0000-4000-8000-0000000000f4') <> 'approved') is not false then
+    raise exception 'bot record FAILED: a confirmed date was not recorded in AED (%)', r;
+  end if;
+
+  delete from transactions where id in (select transaction_id from intake where id in ('dddd0000-0000-4000-8000-0000000000f1', 'dddd0000-0000-4000-8000-0000000000f2', 'dddd0000-0000-4000-8000-0000000000f4'));
+  delete from intake where id in ('dddd0000-0000-4000-8000-0000000000f1', 'dddd0000-0000-4000-8000-0000000000f2', 'dddd0000-0000-4000-8000-0000000000f3', 'dddd0000-0000-4000-8000-0000000000f4');
   raise notice 'bot record ok: the Record and its note are saved together or not at all';
 end $$;
 

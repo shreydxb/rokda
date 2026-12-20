@@ -487,9 +487,10 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
     // that's already fully resolved -- account, category, currency, date,
     // all matched with high confidence -- records it immediately via the
     // same approve_intake the Inbox itself calls when a human clicks approve
-    // there (through bot_record_intake, which also notes it for /undo). This still requires the member to explicitly confirm --
-    // it skips the Inbox screen, never the confirmation itself. No LLM call
-    // at all, so this costs nothing beyond a couple of small DB reads.
+    // there (through bot_record_intake, which also notes it for /undo). This
+    // still requires the member to explicitly confirm -- it skips the Inbox
+    // screen, never the confirmation itself. No LLM call at all, so this
+    // costs nothing beyond a couple of small DB reads.
     //
     // WHICH entry it confirms comes from resolveConfirmTarget, not from
     // recency: a "yes" sent as a Telegram reply names its prompt, and an
