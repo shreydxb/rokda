@@ -7,7 +7,7 @@ import { linkTokenDigest } from "../_shared/applib/telegramLink.js";
 import { backend, CARD, capturedIntake, dubaiToday, freshTest, handler, HOUSEHOLD, lastReply, MEMBER, PARTNER, reactionUpdate, replyUpdate, type Row, SECRET, tapUpdate, TELEGRAM_USER, textUpdate } from "./testing/harness.ts";
 // After the harness, which sets the environment env.ts reads.
 import { HELP_TEXT } from "./commands.ts";
-import { LIST_NO_UNDO } from "./choices.ts";
+import { LIST_NO_UNDO, RECORD_FAILED } from "./choices.ts";
 
 type Button = { text: string; url?: string; callback_data?: string };
 
@@ -205,15 +205,25 @@ freshTest("/undo too late says so and leaves it recorded", async () => {
   assertEquals(capturedIntake()[0].status, "approved");
 });
 
-freshTest("a Record whose note fails still records, with its Undo button; /undo then finds nothing", async () => {
-  const prompt = await capture(9985);
+// The Record and its note for /undo are one write (SHR-433): with the expense
+// saved and its note lost, /undo took back the expense before it.
+freshTest("a Record whose note can't be saved records nothing, and /undo never reaches past the latest expense", async () => {
+  await record(9985, await capture(9984, "Corner Bakery", 30));
+  const second = await capture(9986, "Fruit Stall", 12);
   backend.faults.failInserts = ["bot_recordings"];
-  await record(9986, prompt);
-  assertEquals(capturedIntake()[0].status, "approved");
-  assertEquals(buttonsOf(edits(prompt.id).at(-1)).map((b) => b.text), ["Undo"]);
-  await handler(textUpdate(9987, "/undo"));
-  assertEquals(lastReply(), NOTHING);
-  assertEquals(capturedIntake()[0].status, "approved");
+  await record(9987, second);
+  assertEquals(capturedIntake().map((r) => r.status), ["approved", "pending"]);
+  assertEquals(backend.tables.transactions.length, 1);
+  const told = backend.telegramCalls.filter((c) => c.method === "answerCallbackQuery").at(-1)!.body;
+  assertEquals(told.text, RECORD_FAILED);
+  assert(!buttonsOf(edits(second.id).at(-1)).some((b) => b.text === "Undo"), "a Record that saved nothing offered Undo");
+  // Recorded again once the note can be saved: /undo takes back that one, and
+  // the expense before it stays.
+  backend.faults.failInserts = [];
+  await record(9988, second);
+  await handler(textUpdate(9989, "/undo"));
+  assertEquals(capturedIntake().map((r) => r.status), ["approved", "pending"]);
+  assertEquals(backend.tables.transactions.map((t) => t.merchant), ["Corner Bakery"]);
 });
 
 freshTest("an /undo Telegram delivers again takes back the same Record, never the one before", async () => {

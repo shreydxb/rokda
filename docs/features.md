@@ -730,7 +730,9 @@ went: Overview's Plan strip and To do say what it said.
   as Undo does (sent as a reply, the one that message shows): only what the
   bot itself recorded, never an approval made in the app or the other
   member's. The line that said it was recorded says `Undone · …`, and the
-  entry comes back under the /undo with its buttons.
+  entry comes back under the /undo with its buttons. A Record is saved
+  together with what /undo needs, or not at all, so /undo never reaches past
+  the latest expense to one before it.
 - Records share trades from a message: "bought 10 ABC at 120.5", "sold 2 ABC
   at 150 on 24 Oct, brokerage 1", "Partner bought 3 XYZ at 600", "ABC split 10
   for 1". It asks one question at a time for whatever is missing (which

@@ -19,7 +19,7 @@ import { isConfirmable, isReadyForFastConfirm } from "../_shared/applib/telegram
 import { APP_URL, supabase } from "./env.ts";
 import { askText, cancelledText, type ExpenseView, inboxReason, inboxText, readyText, recordedText, undoneText } from "./expenseMessages.ts";
 import { type FileableCategory, findDuplicateTransaction, type IntakeKind, isSpendingAccount, loadCategoryKnowledge, loadFileableCategories } from "./intake.ts";
-import { logFailure, recordAnswerTarget, recordedAnswerTarget, reply, tgCall } from "./transport.ts";
+import { recordAnswerTarget, recordedAnswerTarget, reply, tgCall } from "./transport.ts";
 
 // c and a fill a missing category or card, k and m change one; i leaves the
 // entry in the Inbox; r records, d discards; u undoes the transaction it
@@ -294,14 +294,17 @@ export async function recordEntry(householdId: string, memberId: string, row: En
   }
   // An entry the parser never classified is an expense, as it always was.
   const kind = (row.parsed_kind as IntakeKind | null) ?? "expense";
-  const { data, error } = await supabase.rpc("approve_intake", {
+  // Recorded and noted for /undo in one write (SHR-433): a note that can't be
+  // saved fails the Record, so /undo never reaches past it to the one before.
+  const { data, error } = await supabase.rpc("bot_record_intake", {
     p_intake_id: row.id,
+    p_member_id: memberId,
+    p_undoable: true,
     p_account_id: row.parsed_account_id,
     p_amount: row.parsed_amount,
     p_occurred_at: row.parsed_date,
     p_kind: kind,
     p_category_id: row.parsed_category_id,
-    p_currency: "AED",
     p_merchant: row.parsed_merchant,
   });
   if (error || !data) return { kind: "failed" };
@@ -309,7 +312,6 @@ export async function recordEntry(householdId: string, memberId: string, row: En
   // already (in the app, or by a tap a moment earlier) is not offered Undo.
   const result = data as { already_approved?: boolean; transaction_id?: string | null };
   if (result.already_approved || !result.transaction_id) return { kind: "already" };
-  await noteRecording(householdId, memberId, row.id, result.transaction_id);
   return { kind: "recorded", transactionId: result.transaction_id };
 }
 
@@ -332,19 +334,6 @@ export async function ownRecentRecord(householdId: string, intakeId: string, tra
     .gte("recorded_at", new Date(Date.now() - UNDO_WINDOW_MS).toISOString())
     .maybeSingle();
   return (data as { transaction_id?: string } | null)?.transaction_id ?? null;
-}
-
-// Notes what this Record made, for /undo (undoLatest, below): only a row
-// written here is the bot's to take back. A pasted list's Record all notes
-// its entries as not undoable (batchReview.ts), so /undo stops at them. A
-// row that fails to save costs /undo, never the Record or its Undo button,
-// and is logged. The daily job clears rows older than a day
-// (pruneTelegramUpdateLog), which /undo never reaches.
-export async function noteRecording(householdId: string, memberId: string, intakeId: string, transactionId: string, undoable = true): Promise<void> {
-  const { error } = await supabase
-    .from("bot_recordings")
-    .upsert({ household_id: householdId, intake_id: intakeId, member_id: memberId, transaction_id: transactionId, undoable, recorded_at: new Date().toISOString() }, { onConflict: "household_id,intake_id" });
-  if (error) logFailure("noteRecording", null, error);
 }
 
 const TAP_UNCHECKED = "Couldn't check that just now. Try again in a minute.";
@@ -598,7 +587,7 @@ async function notedFor(member: { id: string; household_id: string }, intakeId: 
 // /undo (commands.ts): the member's latest Record from the last ten minutes,
 // or, sent as a reply, the Record that message shows, taken back through the
 // same database check as the Undo button. Only what the bot's own Record
-// noted is looked for (noteRecording), so an approval made in the app, or the
+// noted is looked for (bot_record_intake), so an approval made in the app, or the
 // other member's Record, is never taken back. Undone, the line that said it
 // was recorded says Undone and loses its button, and the entry is sent again
 // under the /undo with its buttons, as a typed "yes" gets its answer as a new
