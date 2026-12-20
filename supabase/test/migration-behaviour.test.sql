@@ -6850,7 +6850,7 @@ begin
 end $$;
 
 -- The bot's Record and its note for /undo are one write
--- (20261220090000_bot_record_intake, SHR-433): a note that can't be saved
+-- (20261220100510_bot_record_intake, SHR-433): a note that can't be saved
 -- takes the Record with it, so /undo never reaches past an expense it has no
 -- note of to the one before.
 do $$

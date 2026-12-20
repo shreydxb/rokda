@@ -821,5 +821,12 @@
   "fingerprint": "504cf91d14ff8fd995faccf1acd1dad5",
   "framingFingerprint": "e0e9bf63cc75c73ca92406f2af7af007",
   "fingerprintVersion": 2
+ },
+ {
+  "version": "20261220100510",
+  "name": "bot_record_intake",
+  "fingerprint": "72edb6a49a7c32ddace878525baf09a0",
+  "framingFingerprint": "8076db05edc34d642a220538a7e8005b",
+  "fingerprintVersion": 2
  }
 ]
