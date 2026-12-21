@@ -44,6 +44,18 @@ function parts(amount, n) {
   return Array.from({ length: n }, (_, i) => (i === 0 ? cents - each * (n - 1) : each) / 100);
 }
 
+// A split record's lines divided the same way. Each line but the last is
+// divided on its own; the last takes what each month's share of the lines'
+// total leaves, so a month's lines add up to that month's share of the
+// payment and each line's months add up to the line.
+function lineParts(lines, n) {
+  if (!lines.length) return [];
+  const own = lines.slice(0, -1).map((line) => parts(line.amount, n));
+  const total = parts(lines.reduce((sum, line) => sum + Math.round(Number(line.amount) * 100), 0) / 100, n);
+  const last = total.map((month, i) => (Math.round(month * 100) - own.reduce((sum, p) => sum + Math.round(p[i] * 100), 0)) / 100);
+  return [...own, last];
+}
+
 /**
  * @template {{ id: string, amount: number|string, occurred_at: string, covers_months?: number|string|null, transaction_splits?: Array<{ amount: number|string }> }} T
  * @param {T[]} transactions
@@ -58,7 +70,7 @@ export function spreadForMonths(transactions) {
       continue;
     }
     const amounts = parts(t.amount, n);
-    const lines = (t.transaction_splits ?? []).map((line) => parts(line.amount, n));
+    const lines = lineParts(t.transaction_splits ?? [], n);
     for (let i = 0; i < n; i++) {
       out.push({
         ...t,
