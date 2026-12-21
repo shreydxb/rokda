@@ -2,7 +2,7 @@
 // The fake backend these drive the real handler against is testing/harness.ts.
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { linkTokenDigest } from "../_shared/applib/telegramLink.js";
-import { assertNoTokenLeaked, backend, capturedIntake, freshTest, handler, HOUSEHOLD, lastReply, LEASE_MS, logged, photoUpdate, replyUpdate, SECRET, TELEGRAM_USER, textUpdate, transferDraftFrom } from "./testing/harness.ts";
+import { assertNoTokenLeaked, backend, capturedIntake, figuresUnavailableMessage, freshTest, handler, HOUSEHOLD, lastReply, LEASE_MS, logged, photoUpdate, replyUpdate, SECRET, TELEGRAM_USER, textUpdate, transferDraftFrom } from "./testing/harness.ts";
 
 // ---------------------------------------------------------------------------
 // The acceptance cases
@@ -331,6 +331,16 @@ freshTest("a rejected transfer reads the accounts once, and the reply is given t
   await handler(textUpdate(7106, "moved 100 to somewhere else"));
   backend.onRead = undefined;
   assertEquals(accountReads, 1, "the draft was built twice");
+  const given = backend.phrasePrompts.join("\n");
+  assert(given.includes("to_account_not_found"), given);
+});
+
+freshTest("a rejected transfer is answered with its own error, even with a partner scope and the roster unreadable", async () => {
+  backend.tables.accounts.push({ id: "acc-current", household_id: HOUSEHOLD, name: "Current account", archived_at: null });
+  backend.faults.failRosterReads = true;
+  backend.route = { tool: "log_transfer", args: { from_account: "current account", to_account: "somewhere else", amount: 100, scope: "partner" } };
+  await handler(textUpdate(7108, "moved 100 to somewhere else"));
+  assert(lastReply() !== figuresUnavailableMessage(), lastReply());
   const given = backend.phrasePrompts.join("\n");
   assert(given.includes("to_account_not_found"), given);
 });

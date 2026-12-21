@@ -694,8 +694,8 @@ export async function rpc(req: Request, fn: string): Promise<Response> {
     }
     return json(null);
   }
-  // Mirrors merchant_category_counts in the statement_reconciliations
-  // migration; its order is tested in migration-behaviour.test.sql.
+  // Mirrors merchant_category_counts (the merchant_history_order migration),
+  // but not its order, which is tested in migration-behaviour.test.sql.
   if (fn === "merchant_category_counts") {
     const tally = new Map<string, Row>();
     for (const t of backend.tables.transactions) {
