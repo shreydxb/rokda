@@ -68,11 +68,12 @@ export function splitsWithTrades(splits, trades, holdings) {
 }
 
 // What a past amount per share is divided by to put it on today's basis:
-// the ratios of the share's splits after its ex-date. A split taking effect
-// on the ex-date itself is that ex-date's own basis.
-export function todayFactor(symbol, exDate, splits) {
+// the ratios of the share's splits after its ex-date and in effect by today.
+// A split taking effect on the ex-date itself is that ex-date's own basis; one
+// announced for later has not changed the units held yet (SHR-423).
+export function todayFactor(symbol, exDate, splits, today) {
   return (splits ?? [])
-    .filter((s) => s.symbol === symbol && s.effective_date > exDate)
+    .filter((s) => s.symbol === symbol && s.effective_date > exDate && s.effective_date <= today)
     .reduce((factor, s) => factor * Number(s.ratio), 1);
 }
 
@@ -90,7 +91,7 @@ export function sharePayments(events, symbol, { splits = [], specialParts = [], 
   const out = [];
   for (const e of listed) {
     const amount = Number(e.amount);
-    const factor = todayFactor(symbol, e.ex_date, splits);
+    const factor = todayFactor(symbol, e.ex_date, splits, today);
     const todayAmount = round6(amount / factor);
     let special = 0;
     let oneOff = null;

@@ -53,6 +53,8 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const checkedAt = (ts) =>
   `${shortDate(householdToday(new Date(ts)))}, ${new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: HOUSEHOLD_TIME_ZONE }).format(new Date(ts))}`;
 
+const dayOf = (ts) => shortDate(householdToday(new Date(ts)));
+
 export default function Dividends({ household, members, me, data, loading }) {
   const { scope } = useScope();
   const scopeMemberId = resolveScopeMemberId(scope, me, members);
@@ -134,13 +136,14 @@ export default function Dividends({ household, members, me, data, loading }) {
   );
 }
 
-// When the feed last checked, amber naming a share while its check fails;
-// behind it each market's last check and how far back its history goes.
+// When the feed last checked, amber naming a share while its dividend or split
+// check fails; behind it each market's last check and how far back its history
+// goes, and each failing check's last success and latest failure.
 function FeedChip({ stamp }) {
   const label = stamp.failing.length
     ? `Feed: ${stamp.failing[0].symbol} failing`
     : stamp.checkedAt
-      ? `Feed: checked ${shortDate(householdToday(new Date(stamp.checkedAt)))}`
+      ? `Feed: checked ${dayOf(stamp.checkedAt)}`
       : 'Feed: not checked yet';
   return (
     <Popover label={label} className={`ds-chip dv-feed${stamp.failing.length ? ' ds-chip-warn' : ''}`} chevron={false}>
@@ -150,7 +153,7 @@ function FeedChip({ stamp }) {
         ))}
         {stamp.failing.map((f) => (
           <p key={`${f.market}-${f.symbol}`} className="dv-warn">
-            {`Checks failing for ${f.symbol} since ${f.since ? shortDate(householdToday(new Date(f.since))) : 'it was added'}`}
+            {`${f.kind === 'splits' ? 'Split' : 'Dividend'} check failing for ${f.symbol}: ${f.lastSuccessAt ? `last worked ${dayOf(f.lastSuccessAt)}` : 'never worked'}${f.lastFailureAt ? `, last tried ${dayOf(f.lastFailureAt)}` : ''}`}
           </p>
         ))}
         <p className="dv-ink3">{stamp.neverRun ? "The dividend feed hasn't run yet. It checks each night." : 'It checks each night.'}</p>

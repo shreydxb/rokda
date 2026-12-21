@@ -322,12 +322,20 @@ describe('Dividends: the Feed chip', () => {
 
   it('turns amber naming the share whose check fails', () => {
     const d = data();
-    d.dividendFeedStatus = [{ ...d.dividendFeedStatus[0], fail_count: 2, last_success_at: '2026-10-30T01:30:00Z' }, d.dividendFeedStatus[1]];
+    d.dividendFeedStatus = [{ ...d.dividendFeedStatus[0], fail_count: 2, last_success_at: '2026-10-30T01:30:00Z', last_failure_at: '2026-11-02T01:30:00Z' }, d.dividendFeedStatus[1]];
     open(d);
     const chip = screen.getByRole('button', { name: 'Feed: ABC failing' });
     expect(chip.className).toContain('ds-chip-warn');
     fireEvent.click(chip);
-    expect(screen.getByText(/^Checks failing for ABC since /)).toBeTruthy();
+    expect(screen.getByText(`Dividend check failing for ABC: last worked ${shortDate('2026-10-30')}, last tried ${shortDate('2026-11-02')}`)).toBeTruthy();
+  });
+
+  it('turns amber for a failed split check behind a good dividend check', () => {
+    const d = data();
+    d.dividendFeedStatus = [...d.dividendFeedStatus, { symbol: 'XYZ.NS', provider: 'yahoo', kind: 'splits', last_success_at: null, last_failure_at: '2026-11-02T01:30:00Z', fail_count: 1, covered_from: null }];
+    open(d);
+    fireEvent.click(screen.getByRole('button', { name: 'Feed: XYZ.NS failing' }));
+    expect(screen.getByText(`Split check failing for XYZ.NS: never worked, last tried ${shortDate('2026-11-02')}`)).toBeTruthy();
   });
 
   it("says when the feed hasn't run yet", () => {

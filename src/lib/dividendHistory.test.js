@@ -20,13 +20,23 @@ describe("today's basis", () => {
   const splits = [{ symbol: 'ABC', effective_date: '2026-06-01', ratio: 10 }, { symbol: 'XYZ', effective_date: '2026-07-01', ratio: 2 }];
 
   it("a past amount is put on today's basis by the splits after it", () => {
-    expect(todayFactor('ABC', '2026-03-01', splits)).toBe(10);
+    expect(todayFactor('ABC', '2026-03-01', splits, '2026-11-03')).toBe(10);
     // A split taking effect on the ex-date itself is the ex-date's own basis.
-    expect(todayFactor('ABC', '2026-06-01', splits)).toBe(1);
-    expect(todayFactor('ABC', '2026-07-01', splits)).toBe(1);
+    expect(todayFactor('ABC', '2026-06-01', splits, '2026-11-03')).toBe(1);
+    expect(todayFactor('ABC', '2026-07-01', splits, '2026-11-03')).toBe(1);
     const [p] = sharePayments([event('ABC', '2026-03-01', 10)], 'ABC', { splits, specialParts: [], today: '2026-11-03' });
     expect(p.todayAmount).toBe(1);
     expect(p.ordinaryToday).toBe(1);
+  });
+
+  it('counts only splits in effect by today: one announced for tomorrow leaves past amounts as they are', () => {
+    const tomorrow = [{ symbol: 'ABC', effective_date: '2026-11-04', ratio: 10 }];
+    const todaySplit = [{ symbol: 'ABC', effective_date: '2026-11-03', ratio: 10 }];
+    expect(todayFactor('ABC', '2026-03-01', tomorrow, '2026-11-03')).toBe(1);
+    expect(todayFactor('ABC', '2026-03-01', todaySplit, '2026-11-03')).toBe(10);
+    const amount = (splits) => sharePayments([event('ABC', '2026-03-01', 10)], 'ABC', { splits, specialParts: [], today: '2026-11-03' })[0].todayAmount;
+    expect(amount(tomorrow)).toBe(10);
+    expect(amount(todaySplit)).toBe(1);
   });
 
   it('leaves out events the source replaced, dropped or has not yet paid', () => {
