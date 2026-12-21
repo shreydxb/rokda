@@ -152,7 +152,7 @@ function FeedChip({ stamp }) {
           <p key={m.market}>{`${MARKET_NAMES[m.market]}: ${m.checkedAt ? `checked ${checkedAt(m.checkedAt)}` : 'not checked yet'}${m.coveredFrom ? ` · history from ${shortDate(m.coveredFrom)}` : ''}`}</p>
         ))}
         {stamp.failing.map((f) => (
-          <p key={`${f.market}-${f.symbol}`} className="dv-warn">
+          <p key={`${f.market}-${f.symbol}-${f.kind}`} className="dv-warn">
             {`${f.kind === 'splits' ? 'Split' : 'Dividend'} check failing for ${f.symbol}: ${f.lastSuccessAt ? `last worked ${dayOf(f.lastSuccessAt)}` : 'never worked'}${f.lastFailureAt ? `, last tried ${dayOf(f.lastFailureAt)}` : ''}`}
           </p>
         ))}

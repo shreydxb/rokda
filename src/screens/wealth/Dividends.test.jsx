@@ -338,6 +338,22 @@ describe('Dividends: the Feed chip', () => {
     expect(screen.getByText(`Split check failing for XYZ.NS: never worked, last tried ${shortDate('2026-11-02')}`)).toBeTruthy();
   });
 
+  it('gives each failing check of one share its own line', () => {
+    const d = data();
+    d.dividendFeedStatus = [
+      { ...d.dividendFeedStatus[0], fail_count: 2, last_success_at: '2026-10-30T01:30:00Z', last_failure_at: '2026-11-02T01:30:00Z' },
+      { symbol: 'ABC', provider: 'alphavantage', kind: 'splits', last_success_at: '2026-10-30T01:30:00Z', last_failure_at: '2026-11-02T01:30:00Z', fail_count: 2, covered_from: null },
+      d.dividendFeedStatus[1],
+    ];
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    open(d);
+    fireEvent.click(screen.getByRole('button', { name: 'Feed: ABC failing' }));
+    expect(screen.getByText(/^Dividend check failing for ABC: /)).toBeTruthy();
+    expect(screen.getByText(/^Split check failing for ABC: /)).toBeTruthy();
+    expect(errors.mock.calls.flat().join(' ')).not.toMatch(/same key/);
+    errors.mockRestore();
+  });
+
   it("says when the feed hasn't run yet", () => {
     open(data({ dividendFeedStatus: [] }));
     expect(screen.getByRole('button', { name: 'Feed: not checked yet' })).toBeTruthy();
