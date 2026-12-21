@@ -57,18 +57,6 @@ export async function reply(chatId: number, text: string, replyMarkup: unknown =
 }
 
 
-// What became of a scheduled reminder sent to one chat. Telegram can refuse a
-// send (ok:false) without anything throwing, and a reminder recorded as sent
-// after that was never sent again (round 2 of the outside review). A refusal
-// is for now (a 429, a 5xx, the network) or for good: a member who blocked
-// the bot (403), a chat that is gone or a message it will never take (400).
-// Only one for now is worth trying again: trying one refused for good sent
-// the reminder again to everyone else on every run (the fresh review of
-// round 2).
-// A message carrying a button that Telegram refuses (400: an app address it
-// will not take) is sent again without it: refused for good, the morning's
-// nudges in it would be recorded as sent and never sent (the fresh review of
-// 8c).
 // Refused for good: trying again would only be refused again.
 function refusedForGood(res: { error_code?: number } | undefined): boolean {
   return res?.error_code === 400 || res?.error_code === 403;
@@ -86,6 +74,19 @@ export async function replyOrRetry(chatId: number, text: string, replyMarkup: un
   throw new Error(`telegram refused an answer (${res?.error_code ?? "no code"})`);
 }
 
+
+// What became of a scheduled reminder sent to one chat. Telegram can refuse a
+// send (ok:false) without anything throwing, and a reminder recorded as sent
+// after that was never sent again (round 2 of the outside review). A refusal
+// is for now (a 429, a 5xx, the network) or for good: a member who blocked
+// the bot (403), a chat that is gone or a message it will never take (400).
+// Only one for now is worth trying again: trying one refused for good sent
+// the reminder again to everyone else on every run (the fresh review of
+// round 2).
+// A message carrying a button that Telegram refuses (400: an app address it
+// will not take) is sent again without it: refused for good, the morning's
+// nudges in it would be recorded as sent and never sent (the fresh review of
+// 8c).
 export async function sendReminder(chatId: number, text: string, replyMarkup?: unknown): Promise<"sent" | "retry" | "final"> {
   let res: { ok?: boolean; error_code?: number } | undefined;
   try {

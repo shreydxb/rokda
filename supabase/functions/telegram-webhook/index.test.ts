@@ -117,7 +117,7 @@ freshTest("details that fail to save are named, not offered with buttons", async
   assertEquals(capturedIntake().length, 1);
   assertEquals(capturedIntake()[0].parsed_amount ?? null, null);
   assert(backend.telegramSent.every((m) => !m.body.reply_markup), JSON.stringify(backend.telegramSent));
-  assert(lastReply().includes("couldn't fill in Noon · AED 40"), lastReply());
+  assertEquals(lastReply(), "I couldn't fill in Noon · AED 40: it waits in the Inbox as you sent it.");
 });
 
 freshTest("a message's first item that fails to save is named beside the saved ones", async () => {
@@ -129,7 +129,7 @@ freshTest("a message's first item that fails to save is named beside the saved o
   const res = await handler(textUpdate(7024, "Noon 40, Bakery 70"));
   assertEquals(res.status, 200);
   const said = backend.telegramSent.map((m) => String(m.body.text)).find((t) => t.startsWith("In the Inbox ·")) ?? "";
-  assert(said.startsWith("In the Inbox · 1 to check\nBakery · AED 70"), said);
+  assert(said.startsWith("In the Inbox · 2 to check\nBakery · AED 70"), said);
   assert(said.includes("couldn't fill in Noon · AED 40"), said);
 });
 

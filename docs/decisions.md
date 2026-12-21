@@ -3422,7 +3422,7 @@ retry, and a retry repeats nothing and decides nothing afresh.
   their receipt never reached the Inbox. A message or a reaction is handed
   back; a tap says it couldn't check, as the other taps do.
 - **A command's answer is sent, or tried again** (SHR-436). Telegram can
-  refuse a send without anything failing, so a /brief refused for now was
+  refuse a send without anything failing, so a brief (typed or /brief) refused for now was
   marked done with no answer. A refusal for now hands the update back; one
   for good (the member blocked the bot) does not, as with reminders.
 - **Record is offered only for details that were saved** (SHR-436). The

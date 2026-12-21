@@ -78,7 +78,7 @@ import { BRIEF_TRIGGERS, buildBriefMessage, figuresUnavailableMessage, goalContr
 import { answerTradeQuestion, FILE_TOO_BIG, FILE_TOO_BIG_CAPTION_KEPT, handleTradeMessage, handleUndoTrade, householdMembers } from "./tradeMessages.ts";
 import { goalLine } from "./proposalWords.ts";
 import { asMorning, messageEvent, pruneTranscript, reactionEmoji, recordEvent, tapLabel } from "./transcript.ts";
-import { type AnswerTarget, bytesToBase64, claimUpdate, clearLinkFailures, getTelegramWebhookSecret, linkAttemptBlocked, logFailure, pruneTelegramUpdateLog, recordAnswerTarget, recordedAnswerTarget, recordLinkFailure, reply, sendReminder, settleUpdate, telegramFetch, tgCall } from "./transport.ts";
+import { type AnswerTarget, bytesToBase64, claimUpdate, clearLinkFailures, getTelegramWebhookSecret, linkAttemptBlocked, logFailure, pruneTelegramUpdateLog, recordAnswerTarget, recordedAnswerTarget, recordLinkFailure, reply, replyOrRetry, sendReminder, settleUpdate, telegramFetch, tgCall } from "./transport.ts";
 
 // Exported for the tests, which import them from here.
 export { accountsForCheckin, balanceFigure, buildBalanceCheckinMessage, pickCheckinAccount } from "./checks/balanceCheckin.ts";
@@ -426,8 +426,8 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
   // else touches `intake` since it's never a question about a specific
   // entry.
   if (rawText && !fileId && BRIEF_TRIGGERS.has(rawText.trim().toLowerCase())) {
-    const brief = await buildBriefMessage(member.household_id);
-    await reply(chatId, brief);
+    // As /brief is answered: a refusal for now goes back for a retry (SHR-436).
+    await replyOrRetry(chatId, await buildBriefMessage(member.household_id));
     return new Response("ok");
   }
 
@@ -1289,11 +1289,14 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
     // or card gets its own message, as a lone entry does. It said "Got it — 2
     // expenses captured (AED 20.00 at …)" and offered neither (the review of
     // the whole revamp).
-    const several = n > 1 || (n === 1 && unsavedItems.length + unfilledItems.length > 0);
+    // An item whose details could not be filled in waits in the Inbox too,
+    // so it is counted; alone, its own note says where it is (SHR-436).
+    const waiting = n + unfilledItems.length;
+    const several = waiting > 1 || (waiting === 1 && unsavedItems.length > 0);
     const shown = multiItemSummaries.slice(0, 5);
     const head = several
-      ? [`In the Inbox · ${n} to check`, ...shown, ...(n > shown.length ? [`and ${n - shown.length} more`] : [])].join("\n")
-      : "In the Inbox · to check and approve";
+      ? [`In the Inbox · ${waiting} to check`, ...shown, ...(n > shown.length ? [`and ${n - shown.length} more`] : [])].join("\n")
+      : n === 0 && unfilledItems.length ? "" : "In the Inbox · to check and approve";
     const notes = (unsavedNote + undatedNote(guessedDates, n > 1 ? n : 1) + recordedNote + dividendNote).trim();
     await reply(chatId, [head, notes].filter(Boolean).join("\n"));
     let asked = 0;

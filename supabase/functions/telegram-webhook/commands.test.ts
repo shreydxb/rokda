@@ -294,7 +294,7 @@ freshTest("a failed member lookup on a tap says so, not that the entry isn't the
 
 // A command whose answer Telegram refuses for now (a 429) was marked done
 // with no answer sent.
-for (const command of ["/brief", "/inbox", "/help"]) {
+for (const command of ["/brief", "/inbox", "/help", "brief"]) {
   freshTest(`${command} refused by Telegram goes back for a retry, and the redelivery answers once`, async () => {
     backend.faults.refuseFirstSends = 1;
     const refused = await handler(textUpdate(9910, command));
