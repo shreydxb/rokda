@@ -86,7 +86,7 @@ export function netWorthBridge({ snapshot, liveParts, accounts = [], holdings = 
   const loanCategories = new Set(debts.map((d) => d.payment_category_id).filter(Boolean));
   let loanPaid = 0;
   for (const categoryId of loanCategories) {
-    for (const p of debtPayments(transactions, categoryId)) if (inPeriod(p.date) && parseDay(p.date) <= today) loanPaid += p.amount;
+    for (const p of debtPayments(transactions, categoryId, now)) if (inPeriod(p.date) && parseDay(p.date) <= today) loanPaid += p.amount;
   }
   const loansFell = Math.max(0, Number(snapshot.parts.loans ?? 0) - Number(liveParts.loans ?? 0));
   const principal = Math.min(loanPaid, loansFell);

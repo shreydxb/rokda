@@ -1,20 +1,23 @@
-import { parseDay } from './day';
+import { isPosted, parseDay } from './day';
 
 // What has been paid on a debt (its drawer's Payments tab). A loan's
 // instalments are ordinary expenses filed under the category the household
 // keeps for them (debts.payment_category_id), so a debt's payments are the
 // money that went out under that category: a whole record filed there, or a
 // split record's line filed there. Money coming back into it is not a payment
-// and is left out. Amounts are dirhams, as every record's amount is.
+// and is left out, and so is an instalment dated after today: it is planned,
+// not paid, until its day. Amounts are dirhams, as every record's amount is.
 
 /**
  * @param {Array<{ id: string, amount: number|string, occurred_at: string, account_id?: string, merchant?: string|null, category_id?: string|null, is_split?: boolean, transaction_splits?: Array<{ category_id: string, amount: number|string }> }>} transactions
  * @param {string|null|undefined} categoryId
+ * @param {Date} [now]
  */
-export function debtPayments(transactions, categoryId) {
+export function debtPayments(transactions, categoryId, now = new Date()) {
   if (!categoryId) return [];
   const rows = [];
   for (const t of transactions ?? []) {
+    if (!isPosted(t, now)) continue;
     let paid = 0;
     if (t.is_split) {
       // A split record's lines carry its categories, positive as typed.

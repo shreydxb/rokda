@@ -656,7 +656,9 @@ went: Overview's Plan strip and To do say what it said.
     split record's line included), newest first, with the date, the account
     it came from and the amount; above them, what has been paid so far, how
     many payments, the last one, and where Rokda's record starts; and a link
-    to them in Activity. Until a category is chosen it asks for one.
+    to them in Activity. An instalment dated after today is left out of
+    the list and the totals until its day. Until a category is chosen it
+    asks for one.
 - **Notes**: the household plan in words, private to the household. The
   list of notes sits beside the chosen one, due checks first, then yearly
   notes, then the rest; the chosen note is in the address
