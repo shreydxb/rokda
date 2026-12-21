@@ -262,16 +262,24 @@ function LinkDrawer({ member, allowed, fresh = true, onLinked, onClose }) {
   // open (a reload): a new code would stop the one already made.
   const [attempt, setAttempt] = useState(member.telegram_user_id || !fresh ? 0 : 1);
   // What became of the code: 'used' once a Telegram sent it, 'replaced'
-  // once a newer one was made elsewhere. Either way it no longer works, and
-  // the drawer stopped showing it as if it did (SHR-387).
+  // once a newer one was made elsewhere, 'expired' past its 15 minutes
+  // (SHR-415). Any of these means it no longer works, and the drawer stopped
+  // showing it as if it did (SHR-387).
   const [spent, setSpent] = useState(null);
   const [copied, setCopied] = useState(null); // null, 'yes' or 'no'
   const bot = botName();
 
+  // The request for each attempt, made once: development's Strict Mode runs
+  // the effect below twice, and a second code would stop the first (SHR-415).
+  const asked = useRef(null);
+
   useEffect(() => {
     if (!allowed || attempt === 0) return undefined;
     let cancelled = false;
-    supabase.rpc('generate_telegram_link_code', { p_member_id: member.id }).then(({ data, error: rpcError }) => {
+    // Promise.resolve runs the query once; a query is sent each time it is
+    // awaited.
+    if (asked.current?.attempt !== attempt) asked.current = { attempt, request: Promise.resolve(supabase.rpc('generate_telegram_link_code', { p_member_id: member.id })) };
+    asked.current.request.then(({ data, error: rpcError }) => {
       if (cancelled) return;
       if (rpcError) setError(rpcError.message);
       // A code that never came would leave the drawer waiting for good.
@@ -302,6 +310,8 @@ function LinkDrawer({ member, allowed, fresh = true, onLinked, onClose }) {
         setSpent('used');
         onLinked?.();
       } else if (expires !== first) setSpent('replaced');
+      // The bot takes a code no longer once it has expired (SHR-415).
+      else if (expires !== null && Date.parse(expires) <= Date.now()) setSpent('expired');
     };
     look();
     const timer = setInterval(look, LINK_CHECK_MS);
@@ -335,12 +345,14 @@ function LinkDrawer({ member, allowed, fresh = true, onLinked, onClose }) {
           <p className="st-note" role="status">
             {`Linked. ${member.display_name}'s Telegram sent the code, so it no longer works.`}
           </p>
-        ) : attempt === 0 || spent === 'replaced' ? (
+        ) : attempt === 0 || spent === 'replaced' || spent === 'expired' ? (
           <>
             <p className="ds-muted st-note">
               {spent === 'replaced'
                 ? 'A newer code was made elsewhere, so this one no longer works.'
-                : member.telegram_user_id
+                : spent === 'expired'
+                  ? 'This code has expired. A code works for 15 minutes.'
+                  : member.telegram_user_id
                   ? 'Linked. A new code moves the link to whichever Telegram sends it.'
                   : 'A code made before this page was reloaded still works for 15 minutes. A new one stops it.'}
             </p>

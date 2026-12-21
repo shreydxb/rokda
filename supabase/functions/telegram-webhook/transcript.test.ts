@@ -1,7 +1,7 @@
 // What was said in Telegram, kept for 90 days (docs/decisions.md, "The bot
 // keeps 90 days of what was said"; transcript.ts).
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { backend, BANK, dailyCheck, dubaiDaysAgo, freshTest, handler, HOUSEHOLD, photoUpdate, reactionUpdate, textUpdate, transcript } from "./testing/harness.ts";
+import { backend, BANK, dailyCheck, documentUpdate, dubaiDaysAgo, freshTest, handler, HOUSEHOLD, photoUpdate, reactionUpdate, tapUpdate, textUpdate, transcript } from "./testing/harness.ts";
 import { messageEvent, pruneTranscript, reactionEmoji, tapLabel } from "./transcript.ts";
 
 freshTest("a message and the reply to it are recorded in order", async () => {
@@ -30,6 +30,36 @@ freshTest("a link code sent from a linked account is never recorded", async () =
   await handler(textUpdate(8104, `my code is ${code}`));
   assertEquals(transcript().filter(([direction]) => direction === "in"), []);
   assert(!JSON.stringify(backend.tables.telegram_events).includes(code));
+});
+
+// A file's name is recorded too, so a code in it is answered like one in the
+// text (SHR-415).
+freshTest("a link code in a file's name is never recorded", async () => {
+  const code = "0123456789abcdef0123456789abcdef";
+  await handler(documentUpdate(8106, `${code}.csv`));
+  await handler(documentUpdate(8110, `code_${code}_v2.csv`));
+  assertEquals(transcript().filter(([direction]) => direction === "in"), []);
+  assert(!JSON.stringify(backend.tables.telegram_events).includes(code));
+});
+
+// The same tap or reaction, moved to a group the member is in.
+async function inGroup(req: Request): Promise<Request> {
+  const body = await req.json();
+  const chat = body.callback_query?.message?.chat ?? body.message_reaction?.chat;
+  Object.assign(chat, { id: -1001, type: "group" });
+  return new Request(req.url, { method: "POST", headers: req.headers, body: JSON.stringify(body) });
+}
+
+// What happens in a group is not the household's to keep (SHR-415).
+freshTest("a linked member's tap or reaction in a group is not recorded", async () => {
+  await handler(await inGroup(tapUpdate(8107, 77, "x", undefined, "")));
+  await handler(await inGroup(reactionUpdate(8108, 77, "👍")));
+  assertEquals(transcript().filter(([direction]) => direction === "in"), []);
+});
+
+freshTest("a tap in the member's own chat is recorded", async () => {
+  await handler(tapUpdate(8109, 77, "x"));
+  assertEquals(transcript().filter(([direction]) => direction === "in").map(([, kind]) => kind), ["button"]);
 });
 
 freshTest("nothing is recorded for a Telegram account no member has linked", async () => {

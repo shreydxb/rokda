@@ -5497,7 +5497,12 @@ it under Messages, newest first, a hundred at a time.
   bot answered. Only the bot writes it: members can read it and nothing else.
 - **A link code is never kept.** A message is recorded only after the bot has
   checked it for a link code and answered one, and a message from a Telegram
-  account that isn't linked is not recorded at all.
+  account that isn't linked is not recorded at all. The check reads exactly
+  what would be recorded, so a code in a file's name counts too (SHR-415).
+- **Only the member's own chat is kept.** A tap or a reaction is recorded
+  only when it comes from the member's private chat with the bot, the check
+  every button already makes before acting: what happens in a group is not
+  the household's to keep (SHR-415).
 - **What is recorded**: text, a photo's caption, a file's name and caption,
   the label of a tapped button, a reaction's emoji, and every message the bot
   sent or changed (an answered question becomes `✓ …`, recorded as Edited).
@@ -5714,8 +5719,10 @@ under a category no longer offered names it. These were choices:
   had used it. While a code shows it reads the member's row every 4 seconds:
   the bot clears the code's expiry when it is used, and a newer code
   changes it. A used code says the member is linked and reads the household
-  again; a replaced one offers a new code. Nothing is read once the drawer
-  closes.
+  again; a replaced one offers a new code, as does one past its 15 minutes,
+  which the bot no longer takes (SHR-415). Nothing is read once the drawer
+  closes. Each Link, Make a new code or Try again asks for one code, even
+  where development's Strict Mode opens the drawer twice.
 - **A switch saving is busy, not disabled.** Disabling it dropped the
   keyboard to the page. The kit's switch takes `busy`: it says so to a
   screen reader, ignores a second press, and keeps focus. Every switch can

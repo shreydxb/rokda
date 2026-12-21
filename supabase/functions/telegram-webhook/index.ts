@@ -237,6 +237,12 @@ async function handleRequest(req: Request): Promise<Response> {
 }
 
 
+// A tap or reaction in the sender's own chat with the bot, where the chat's
+// id is theirs: the check every tap handler makes before acting.
+function inOwnChat(chat: unknown, fromId: unknown): boolean {
+  return isPrivateChat(chat) && typeof fromId === "number" && (chat as { id?: unknown }).id === fromId;
+}
+
 // Everything a claimed update does. Lifted out of the request handler so that
 // one wrapper decides the claim's outcome: an early `return` in here is a
 // completed update, and a throw is a failed one.
@@ -245,14 +251,18 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
   if (!message) {
     const tap = update?.callback_query as Record<string, unknown> | undefined;
     if (tap) {
-      // Recorded only for a linked member (record_telegram_event).
-      await recordEvent((tap.from as Record<string, unknown> | undefined)?.id, "in", "button", tapLabel(tap), update.update_id);
+      // Recorded only for a linked member (record_telegram_event), and only
+      // from their own chat with the bot: a tap in a group isn't the
+      // household's to keep (SHR-415). The handlers make the same check.
+      const fromId = (tap.from as Record<string, unknown> | undefined)?.id;
+      if (inOwnChat((tap.message as Record<string, unknown> | undefined)?.chat, fromId)) await recordEvent(fromId, "in", "button", tapLabel(tap), update.update_id);
       return await handleTap(tap, update.update_id);
     }
     const reaction = update?.message_reaction as Record<string, unknown> | undefined;
     if (reaction) {
+      const fromId = (reaction.user as Record<string, unknown> | undefined)?.id;
       const emoji = reactionEmoji(reaction);
-      if (emoji) await recordEvent((reaction.user as Record<string, unknown> | undefined)?.id, "in", "reaction", emoji, update.update_id);
+      if (emoji && inOwnChat(reaction.chat, fromId)) await recordEvent(fromId, "in", "reaction", emoji, update.update_id);
       return await handleReaction(reaction, update.update_id);
     }
     return new Response("ok");
@@ -364,8 +374,12 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
   // the other member could redeem a live code (round 2 of the outside review).
   // Anywhere in the text or a caption, not only alone: "my code is …" is the
   // same code (the fresh review of round 2).
-  const said = typeof message.text === "string" ? message.text : typeof message.caption === "string" ? message.caption : "";
-  if (looksLikeLinkToken(linkTokenFromMessage(said)) || /\b[0-9a-f]{32}\b/i.test(said)) {
+  // Checked on what would be recorded, so a code in a file's name is caught
+  // too (SHR-415); a caption on what isn't recorded is still checked. Bounded
+  // by what isn't hex, not \b, since a file name puts `_` next to it.
+  const event = messageEvent(message);
+  const said = event?.body ?? (typeof message.caption === "string" ? message.caption : "");
+  if (looksLikeLinkToken(linkTokenFromMessage(said)) || /(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])/i.test(said)) {
     await reply(
       chatId,
       `This Telegram account is already linked, as ${member.display_name}. A link code is for an account that isn't linked yet: send it from that one. I haven't kept this one.`
@@ -375,7 +389,6 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
 
   // What was said, for the record (transcript.ts): only now, after a link
   // code has been answered, so a code is never kept.
-  const event = messageEvent(message);
   if (event) await recordEvent(fromId, "in", event.kind, event.body, updateId);
 
   // A command (commands.ts): /help, /brief, /inbox, /undo, and /start from

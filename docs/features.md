@@ -700,7 +700,8 @@ went: Overview's Plan strip and To do say what it said.
   already linked, or a drawer opened by its address (a reload), a new code
   is made only on "Make a new code". While a code shows, the drawer looks
   every few seconds for it being used (it then says so and reads the
-  household again) or replaced by a newer one. A switch keeps the keyboard
+  household again) or replaced by a newer one; once its 15 minutes are up it
+  says the code has expired and offers a new one. A switch keeps the keyboard
   while it saves. Diagnostics,
   folded, count the bot's AI calls over 30 days, how many ended without
   error and what they cost in US dollars as the AI service reported it, with
@@ -720,7 +721,8 @@ went: Overview's Plan strip and To do say what it said.
 
 - Keeps what was said for 90 days (`telegram_events`, read in Settings →
   Telegram): every message in from a linked member, after any link code in
-  it has been answered (a code is never kept), and every message the bot
+  it or in a file's name has been answered (a code is never kept), taps and
+  reactions in the member's own chat only, and every message the bot
   sends or changes. The morning run deletes what is older.
 - Linking: the code (or the link, or the QR code) from Settings → Telegram,
   sent to the bot, links the account and is answered `Linked as Alex. Send a
