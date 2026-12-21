@@ -538,6 +538,14 @@ describe('Activity: Merchants', () => {
     expect(merchants()).toEqual(['September']);
   });
 
+  // Budget's links give a whole month as a range; it opens as that month.
+  it("keeps a link's whole month when a merchant is chosen", () => {
+    renderActivity(ROWS, { url: '/money?view=merchants&from=2026-09-01&to=2026-09-30' });
+    fireEvent.click(screen.getByRole('button', { name: /^September/ }));
+    expect(currentSearch()).toBe('?q=September&month=2026-09');
+    expect(merchants()).toEqual(['September']);
+  });
+
   it('keeps the month shown when a merchant is chosen', () => {
     renderActivity(ROWS, { url: '/money?view=merchants&month=2026-09' });
     fireEvent.click(screen.getByRole('button', { name: /^September/ }));
