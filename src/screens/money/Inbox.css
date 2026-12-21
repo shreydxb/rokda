@@ -161,6 +161,13 @@
   display: block;
   margin-bottom: 8px;
 }
+.ib-photo-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 8px;
+}
 .ib-read-head {
   display: flex;
   justify-content: space-between;

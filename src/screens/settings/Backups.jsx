@@ -38,21 +38,24 @@ export default function Backups({ household, members = [], data, loading }) {
 
   async function record(e) {
     e.preventDefault();
-    if (ahead) return;
+    if (ahead || !household) return;
     setSaving(true);
     setError(null);
-    // Who recorded it is set by the database, from the signed-in member.
-    const { error: insertError } = await supabase.from('backup_records').insert({
-      household_id: household.id,
-      kind: form.kind,
-      result: form.result,
-      done_on: form.done_on,
-      note: form.note.trim() || null,
-    });
-    setSaving(false);
-    if (insertError) {
-      setError(insertError.message);
+    try {
+      // Who recorded it is set by the database, from the signed-in member.
+      const { error: insertError } = await supabase.from('backup_records').insert({
+        household_id: household.id,
+        kind: form.kind,
+        result: form.result,
+        done_on: form.done_on,
+        note: form.note.trim() || null,
+      });
+      if (insertError) throw insertError;
+    } catch (err) {
+      setError(`Couldn’t record the backup: ${err.message}. Press Record to try again.`);
       return;
+    } finally {
+      setSaving(false);
     }
     setForm((f) => ({ ...f, note: '' }));
     await reload();
@@ -146,13 +149,14 @@ export default function Backups({ household, members = [], data, loading }) {
               </label>
               <input id={`${uid}-note`} className="ds-select st-input" type="text" maxLength={2000} placeholder="Where it is kept, or what went wrong" value={form.note} onChange={(e) => set('note', e.target.value)} />
             </div>
+            {!household && <p className="ds-warn-ink st-note">Your household didn’t load. Try again above, then record the backup.</p>}
             {error && (
               <p className="ds-warn-ink st-note" role="alert">
                 {error}
               </p>
             )}
             <div>
-              <button type="submit" className="ds-btn ds-btn-primary" disabled={saving || !form.done_on || ahead}>
+              <button type="submit" className="ds-btn ds-btn-primary" disabled={saving || !household || !form.done_on || ahead}>
                 {saving ? 'Saving…' : 'Record'}
               </button>
             </div>

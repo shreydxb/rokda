@@ -7,12 +7,13 @@ import { renderScreen } from '../../test/renderScreen';
 // test sees exactly what it sends.
 const inserts = [];
 let insertError = null;
+let insertThrows = null;
 vi.mock('../../lib/supabaseClient', () => ({
   supabase: {
     from: (table) => ({
       insert: (row) => {
         inserts.push({ table, row });
-        return Promise.resolve({ error: insertError });
+        return insertThrows ? Promise.reject(insertThrows) : Promise.resolve({ error: insertError });
       },
     }),
   },
@@ -22,9 +23,9 @@ const { default: Backups } = await import('./Backups');
 
 const MEMBERS = [{ id: 'm1', display_name: 'Alex' }];
 
-function renderBackups(records = []) {
+function renderBackups(records = [], household = { id: 'h1' }) {
   const reload = vi.fn().mockResolvedValue(undefined);
-  renderScreen(<Backups household={{ id: 'h1' }} members={MEMBERS} loading={false} data={{ backupRecords: records, reload }} />);
+  renderScreen(<Backups household={household} members={MEMBERS} loading={false} data={{ backupRecords: records, reload }} />);
   return { reload };
 }
 const latest = () => screen.getByRole('region', { name: 'Latest' });
@@ -38,6 +39,7 @@ describe('Settings -> Backups', () => {
   beforeEach(() => {
     inserts.length = 0;
     insertError = null;
+    insertThrows = null;
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-10-15T10:00:00'));
   });
@@ -131,7 +133,31 @@ describe('Settings -> Backups', () => {
     await act(async () => {
       fireEvent.click(within(form()).getByRole('button', { name: 'Record' }));
     });
-    expect(within(form()).getByRole('alert').textContent).toBe('permission denied');
+    expect(within(form()).getByRole('alert').textContent).toBe('Couldn’t record the backup: permission denied. Press Record to try again.');
     expect(reload).not.toHaveBeenCalled();
+  });
+
+  // SHR-439: the button stayed at "Saving…" for good.
+  it('comes back from a save that fails outright, keeping what was typed', async () => {
+    insertThrows = new Error('Failed to fetch');
+    renderBackups();
+    fireEvent.change(within(form()).getByLabelText('Note'), { target: { value: 'Kept offline' } });
+    await act(async () => {
+      fireEvent.click(within(form()).getByRole('button', { name: 'Record' }));
+    });
+    expect(within(form()).getByRole('alert').textContent).toBe('Couldn’t record the backup: Failed to fetch. Press Record to try again.');
+    expect(within(form()).getByRole('button', { name: 'Record' }).disabled).toBe(false);
+    expect(within(form()).getByLabelText('Note').value).toBe('Kept offline');
+  });
+
+  it('will not record while the household has not loaded, and says what to retry', async () => {
+    renderBackups([], null);
+    expect(within(form()).getByRole('button', { name: 'Record' }).disabled).toBe(true);
+    expect(within(form()).getByText('Your household didn’t load. Try again above, then record the backup.')).toBeTruthy();
+    await act(async () => {
+      fireEvent.submit(form().querySelector('form'));
+    });
+    expect(inserts).toEqual([]);
+    expect(within(form()).getByRole('button', { name: 'Record' })).toBeTruthy();
   });
 });
