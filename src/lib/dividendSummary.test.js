@@ -86,6 +86,15 @@ describe('the headline', () => {
     expect(h.expected.notCounted).toBe(1);
   });
 
+  // A dividend stores its own currency; the holding's is what it says now
+  // (SHR-420). 20 + 20 dollars stay dollars even if the holding read rupees.
+  it("counts each dividend in its own currency, not the holding's", () => {
+    const relabelled = { ...US, currency: 'INR' };
+    const h = dividendHeadline(input({ holdings: [relabelled, IN] }));
+    expect(h.received.aed).toBeCloseTo(166.9, 2);
+    expect(comingUp(input({ holdings: [relabelled, IN] })).find((c) => c.dividendId === 'd5').currency).toBe('USD');
+  });
+
   it("a shared holding counts half in one member's scope", () => {
     const h = dividendHeadline(input({ scopeMemberId: 'm1' }));
     expect(h.received.aed).toBeCloseTo(10, 2);

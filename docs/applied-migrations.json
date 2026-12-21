@@ -835,5 +835,12 @@
   "fingerprint": "6050e7911cc165eef958a5897d3b2b3d",
   "framingFingerprint": "a5eff4263645efae0810f17023862e0b",
   "fingerprintVersion": 2
+ },
+ {
+  "version": "20261221112938",
+  "name": "holding_currency_fixed",
+  "fingerprint": "40011ed39f44469a1af937a74547d890",
+  "framingFingerprint": "05ba838a37b8c443c53d3c1a60f9184b",
+  "fingerprintVersion": 2
  }
 ]

@@ -477,7 +477,8 @@ Net worth, which holds the accounts.
   sectors is tagged so, and counts in no sector. Each holding's buys, sells
   and splits are kept as dated trades from its fresh start
   (`holding_trades`); its units and average price are worked out from them,
-  and read-only in its details once it has them. A trade moves the broker's
+  and read-only in its details once it has them. Its currency is read-only
+  too once it has a trade or a dividend, which are recorded in it. A trade moves the broker's
   funds account and the holding's value together. The Trades tab lists a
   traded holding's trades, newest first, with brokerage, tax, what each
   sale made and "from a statement" on one the bot read off a broker's

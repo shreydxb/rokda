@@ -131,6 +131,15 @@ export default function HoldingEditor({
   // received ones moved money (round 2 of the outside review). Dividends that
   // never loaded can't show whether there are any, so no Delete then either.
   const receivedDividends = holding && dividends.some((d) => d.holding_id === holding.id && (d.status === 'received' || d.status === 'presumed'));
+  // Its trades and dividends are in its currency, so the database refuses to
+  // change it once there are any (SHR-420). Dividends that never loaded
+  // can't show whether there are any, so the currency is held then too.
+  const currencyFixed =
+    traded || (!!holding && dividends.some((d) => d.holding_id === holding.id))
+      ? 'Fixed: this holding’s trades and dividends are recorded in it.'
+      : holding && dividendsFailed
+        ? 'Can’t be changed until this holding’s dividends load.'
+        : null;
   const deletable = holding && !gone && !(traded && tradesFailed) && !buysOrSales && !dividendsFailed && !receivedDividends;
   // A holding deleted elsewhere is only shown, to copy from: a save, a
   // trade or a dividend would act on nothing (the fresh review of PR 5).
@@ -331,6 +340,7 @@ export default function HoldingEditor({
             members={members}
             problems={problems}
             traded={traded}
+            currencyFixed={currencyFixed}
             autoValued={autoValued}
             pendingValuation={pendingValuation}
             repricing={repricing}

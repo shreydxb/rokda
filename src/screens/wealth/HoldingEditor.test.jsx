@@ -343,6 +343,33 @@ describe('a traded holding', () => {
     renderScreen(<HoldingEditor holding={{ ...traded, trades_version: 0 }} householdId="hh" members={[]} onClose={() => {}} onSaved={async () => {}} />);
     expect(screen.getByLabelText('Units').readOnly).toBe(false);
     expect(screen.queryByText("Units and average price come from this holding’s trades.")).toBeNull();
+    expect(screen.getByLabelText('Native currency').readOnly).toBe(false);
+    expect(screen.queryByText(CURRENCY_FIXED)).toBeNull();
+    cleanup();
+  });
+
+  // Its trades and dividends are in its currency, and the database refuses
+  // to change it once there are any (SHR-420).
+  const CURRENCY_FIXED = 'Fixed: this holding’s trades and dividends are recorded in it.';
+  it('shows the currency read-only once there are trades', async () => {
+    renderScreen(<HoldingEditor holding={traded} householdId="hh" members={[]} onClose={() => {}} onSaved={async () => {}} />);
+    expect(screen.getByLabelText('Native currency').readOnly).toBe(true);
+    expect(screen.getByText(CURRENCY_FIXED)).toBeTruthy();
+    cleanup();
+  });
+
+  it('holds the currency when its dividends could not be loaded', async () => {
+    renderScreen(<HoldingEditor holding={{ ...traded, trades_version: 0 }} dividendsFailed householdId="hh" members={[]} onClose={() => {}} onSaved={async () => {}} />);
+    expect(screen.getByLabelText('Native currency').readOnly).toBe(true);
+    expect(screen.getByText('Can’t be changed until this holding’s dividends load.')).toBeTruthy();
+    cleanup();
+  });
+
+  it('shows the currency read-only once there are dividends, even without trades', async () => {
+    const earned = { id: 'd-9', holding_id: 'h3', status: 'earned', ex_date: '2026-06-01', expected_net: 7 };
+    renderScreen(<HoldingEditor holding={{ ...traded, trades_version: 0 }} dividends={[earned]} householdId="hh" members={[]} onClose={() => {}} onSaved={async () => {}} />);
+    expect(screen.getByLabelText('Native currency').readOnly).toBe(true);
+    expect(screen.getByText(CURRENCY_FIXED)).toBeTruthy();
     cleanup();
   });
 });
