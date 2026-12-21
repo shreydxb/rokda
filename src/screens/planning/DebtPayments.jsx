@@ -29,7 +29,7 @@ export default function DebtPayments({ debt, categoryId, transactions = NONE, ac
   const accountName = (id) => accounts.find((a) => a.id === id)?.name ?? '—';
   const inActivity = activityHref({ categoryId: category.id, allDates: true, who: 'both' });
   if (!rows.length) {
-    return <EmptyState title="No payments recorded yet" body={`Nothing has been filed under ${category.name}. Payments filed there are listed here.`} />;
+    return <EmptyState title="No payments recorded yet" body={`Nothing filed under ${category.name} has gone out yet. Payments filed there are listed here once their day comes.`} />;
   }
   return (
     <div className="gd-payments">

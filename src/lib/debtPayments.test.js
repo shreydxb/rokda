@@ -23,6 +23,16 @@ describe('debtPayments', () => {
     expect(debtPayments([tx('r', '2026-10-03', 100, { kind: 'refund' })], EMI)).toEqual([]);
   });
 
+  it('leaves out an instalment dated after today, whole or split, until its day', () => {
+    const now = new Date(2026, 10, 10);
+    const future = tx('f', '2026-12-03', -2000);
+    const futureSplit = tx('fs', '2026-11-11', -2500, { category_id: null, is_split: true, transaction_splits: [{ category_id: EMI, amount: 2000 }, { category_id: 'fees', amount: 500 }] });
+    const rows = debtPayments([tx('a', '2026-10-03', -2000), tx('b', '2026-11-10', -2000), future, futureSplit], EMI, now);
+    expect(rows.map((r) => r.id)).toEqual(['b', 'a']);
+    expect(paymentSummary(rows)).toEqual({ count: 2, total: 4000, first: '2026-10-03', last: '2026-11-10' });
+    expect(debtPayments([future, futureSplit], EMI, new Date(2026, 11, 3)).map((r) => r.id)).toEqual(['f', 'fs']);
+  });
+
   it('lists nothing until the debt has a category', () => {
     expect(debtPayments([tx('a', '2026-09-03', -2000)], null)).toEqual([]);
   });

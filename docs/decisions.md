@@ -5095,6 +5095,10 @@ paid on it, and its drawer could not say how much had gone in.
   starts: a loan paid for months before the household started recording is
   not read as paid only since then. The bank's own balance stays the debt's
   balance; the payments are not subtracted from it.
+- **An instalment dated after today is planned, not paid** (SHR-421). It is
+  left out of the list and the totals until its day, rather than listed as
+  Scheduled: the tab says what has been paid, and Activity's Scheduled view
+  already lists what is coming.
 - **In the drawer, not a row that expands.** The drawer already opens from
   the row, and a table that grows under one debt would push the others down.
 - **Each tab starts at its top.** The drawer's tabs share one scrolling body,
