@@ -361,6 +361,7 @@ describe('a traded holding', () => {
   it('holds the currency when its dividends could not be loaded', async () => {
     renderScreen(<HoldingEditor holding={{ ...traded, trades_version: 0 }} dividendsFailed householdId="hh" members={[]} onClose={() => {}} onSaved={async () => {}} />);
     expect(screen.getByLabelText('Native currency').readOnly).toBe(true);
+    expect(screen.getByText('Can’t be changed until this holding’s dividends load.')).toBeTruthy();
     cleanup();
   });
 

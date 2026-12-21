@@ -123,10 +123,10 @@ export default function HoldingFields({
         </div>
         <div className="te-fieldcell">
           <span className="te-fieldlabel">Native currency</span>
-          <input aria-label="Native currency" className="te-fieldvalue" type="text" value={form.currency} onChange={(e) => set('currency', e.target.value.toUpperCase())} maxLength={3} readOnly={currencyFixed} aria-describedby={currencyFixed ? 'holding-currency-fixed' : undefined} />
+          <input aria-label="Native currency" className="te-fieldvalue" type="text" value={form.currency} onChange={(e) => set('currency', e.target.value.toUpperCase())} maxLength={3} readOnly={!!currencyFixed} aria-describedby={currencyFixed ? 'holding-currency-fixed' : undefined} />
           {currencyFixed && (
             <span id="holding-currency-fixed" className="ov-muted" style={{ fontSize: 11.5 }}>
-              Fixed: this holding&rsquo;s trades and dividends are recorded in it.
+              {currencyFixed}
             </span>
           )}
         </div>
