@@ -322,12 +322,36 @@ describe('Dividends: the Feed chip', () => {
 
   it('turns amber naming the share whose check fails', () => {
     const d = data();
-    d.dividendFeedStatus = [{ ...d.dividendFeedStatus[0], fail_count: 2, last_success_at: '2026-10-30T01:30:00Z' }, d.dividendFeedStatus[1]];
+    d.dividendFeedStatus = [{ ...d.dividendFeedStatus[0], fail_count: 2, last_success_at: '2026-10-30T01:30:00Z', last_failure_at: '2026-11-02T01:30:00Z' }, d.dividendFeedStatus[1]];
     open(d);
     const chip = screen.getByRole('button', { name: 'Feed: ABC failing' });
     expect(chip.className).toContain('ds-chip-warn');
     fireEvent.click(chip);
-    expect(screen.getByText(/^Checks failing for ABC since /)).toBeTruthy();
+    expect(screen.getByText(`Dividend check failing for ABC: last worked ${shortDate('2026-10-30')}, last tried ${shortDate('2026-11-02')}`)).toBeTruthy();
+  });
+
+  it('turns amber for a failed split check behind a good dividend check', () => {
+    const d = data();
+    d.dividendFeedStatus = [...d.dividendFeedStatus, { symbol: 'XYZ.NS', provider: 'yahoo', kind: 'splits', last_success_at: null, last_failure_at: '2026-11-02T01:30:00Z', fail_count: 1, covered_from: null }];
+    open(d);
+    fireEvent.click(screen.getByRole('button', { name: 'Feed: XYZ.NS failing' }));
+    expect(screen.getByText(`Split check failing for XYZ.NS: never worked, last tried ${shortDate('2026-11-02')}`)).toBeTruthy();
+  });
+
+  it('gives each failing check of one share its own line', () => {
+    const d = data();
+    d.dividendFeedStatus = [
+      { ...d.dividendFeedStatus[0], fail_count: 2, last_success_at: '2026-10-30T01:30:00Z', last_failure_at: '2026-11-02T01:30:00Z' },
+      { symbol: 'ABC', provider: 'alphavantage', kind: 'splits', last_success_at: '2026-10-30T01:30:00Z', last_failure_at: '2026-11-02T01:30:00Z', fail_count: 2, covered_from: null },
+      d.dividendFeedStatus[1],
+    ];
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    open(d);
+    fireEvent.click(screen.getByRole('button', { name: 'Feed: ABC failing' }));
+    expect(screen.getByText(/^Dividend check failing for ABC: /)).toBeTruthy();
+    expect(screen.getByText(/^Split check failing for ABC: /)).toBeTruthy();
+    expect(errors.mock.calls.flat().join(' ')).not.toMatch(/same key/);
+    errors.mockRestore();
   });
 
   it("says when the feed hasn't run yet", () => {

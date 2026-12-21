@@ -506,7 +506,9 @@ Net worth, which holds the accounts.
 - **Dividends**: dividends as passive income, in dirhams and in the scope
   chosen, with **Income** and **Tax years** as two views in the header
   beside the Feed chip (when the feed last checked, amber naming a share
-  whose check fails; behind it each market's last check). **Income**:
+  whose dividend or split check fails; behind it each market's last check,
+  and for each failing check when it last worked and was last tried).
+  **Income**:
   "Needs you", a boxed card only while something waits (the flagged
   dividends, opening their holding to review; the one-off questions, "Yes,
   part was a one-off" / "No, all ordinary"; splits the trades don't show,

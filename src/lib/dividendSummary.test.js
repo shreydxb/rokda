@@ -319,16 +319,21 @@ describe('needs you', () => {
 });
 
 describe('freshness', () => {
-  it('per market: the last success, failing shares and since when, and whether the feed has run', () => {
+  it('per market: the last success, failing checks of either kind with their last success and last failure, and whether the feed has run', () => {
     const OTHER = { ...US, id: 'h-other', price_symbol: 'BROKEN' };
     const feedStatus = [
       { symbol: 'ABC', provider: 'alphavantage', kind: 'dividends', last_success_at: '2026-11-02T01:30:00Z', fail_count: 0, covered_from: '2012-01-01' },
-      { symbol: 'BROKEN', provider: 'alphavantage', kind: 'dividends', last_success_at: '2026-10-30T01:30:00Z', fail_count: 3, covered_from: '2014-01-01' },
+      // A failed split check shows behind a good dividend check.
+      { symbol: 'ABC', provider: 'alphavantage', kind: 'splits', last_success_at: null, last_failure_at: '2026-11-02T01:30:00Z', fail_count: 1, covered_from: null },
+      { symbol: 'BROKEN', provider: 'alphavantage', kind: 'dividends', last_success_at: '2026-10-30T01:30:00Z', last_failure_at: '2026-11-02T01:30:00Z', fail_count: 3, covered_from: '2014-01-01' },
       { symbol: 'XYZ.NS', provider: 'yahoo', kind: 'dividends', last_success_at: '2026-11-03T01:30:00Z', fail_count: 0, covered_from: '2005-04-01' },
     ];
     expect(feedFreshness(input({ holdings: [US, OTHER, IN], feedStatus }))).toEqual([
       { market: 'IN', lastSuccessAt: '2026-11-03T01:30:00Z', coveredFrom: '2005-04-01', failing: [], neverRun: false },
-      { market: 'US', lastSuccessAt: '2026-11-02T01:30:00Z', coveredFrom: '2014-01-01', failing: [{ symbol: 'BROKEN', since: '2026-10-30T01:30:00Z' }], neverRun: false },
+      { market: 'US', lastSuccessAt: '2026-11-02T01:30:00Z', coveredFrom: '2014-01-01', neverRun: false, failing: [
+        { symbol: 'ABC', kind: 'splits', lastSuccessAt: null, lastFailureAt: '2026-11-02T01:30:00Z' },
+        { symbol: 'BROKEN', kind: 'dividends', lastSuccessAt: '2026-10-30T01:30:00Z', lastFailureAt: '2026-11-02T01:30:00Z' },
+      ] },
     ]);
     expect(feedFreshness(input()).map((m) => m.neverRun)).toEqual([true, true]);
   });
@@ -340,13 +345,13 @@ describe('the feed stamp', () => {
   it('gives the latest check across the markets, and the symbols failing', () => {
     const feedStatus = [
       { symbol: 'ABC', provider: 'alphavantage', kind: 'dividends', last_success_at: '2026-11-02T01:30:00Z', fail_count: 0, covered_from: '2012-01-01' },
-      { symbol: 'XYZ.NS', provider: 'yahoo', kind: 'dividends', last_success_at: '2026-11-03T01:30:00Z', fail_count: 2, covered_from: '2005-04-01' },
+      { symbol: 'XYZ.NS', provider: 'yahoo', kind: 'dividends', last_success_at: '2026-11-03T01:30:00Z', last_failure_at: null, fail_count: 2, covered_from: '2005-04-01' },
     ];
     expect(feedStamp(input({ feedStatus }))).toEqual({
       checkedAt: '2026-11-03T01:30:00Z', neverRun: false,
       // With how far back each market's history goes (the fresh review of 5c).
       markets: [{ market: 'IN', checkedAt: '2026-11-03T01:30:00Z', coveredFrom: '2005-04-01' }, { market: 'US', checkedAt: '2026-11-02T01:30:00Z', coveredFrom: '2012-01-01' }],
-      failing: [{ market: 'IN', symbol: 'XYZ.NS', since: '2026-11-03T01:30:00Z' }],
+      failing: [{ market: 'IN', symbol: 'XYZ.NS', kind: 'dividends', lastSuccessAt: '2026-11-03T01:30:00Z', lastFailureAt: null }],
     });
     expect(feedStamp(input())).toMatchObject({ checkedAt: null, neverRun: true, failing: [] });
   });

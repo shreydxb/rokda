@@ -28,9 +28,9 @@ export function feedProvider(holding) {
   return null;
 }
 
-function statusOf(input, holding) {
+function statusOf(input, holding, kind = 'dividends') {
   const provider = feedProvider(holding);
-  return (input.feedStatus ?? []).find((s) => s.symbol === holding.price_symbol && s.provider === provider && s.kind === 'dividends') ?? null;
+  return (input.feedStatus ?? []).find((s) => s.symbol === holding.price_symbol && s.provider === provider && s.kind === kind) ?? null;
 }
 
 // Where a fund's dividends land: the account it names, while open, else the
@@ -454,24 +454,25 @@ export function needsYou(input) {
   return out.filter((x) => byId.has(x.holdingId));
 }
 
-// How fresh each market's feed is: its last success, its shares failing and
-// since when, the date from which all its shares are covered, and whether it
-// has ever run.
+// How fresh each market's feed is: its last success, its checks failing
+// (dividends or splits, each with its last success and latest failure; the
+// first failure isn't kept), the date from which all its shares are covered,
+// and whether it has ever run. Freshness and coverage are the dividend check's.
 export function feedFreshness(input) {
   return marketsPresent(input).map((market) => {
-    const statuses = input.holdings
-      .filter((h) => marketOf(h) === market && feedProvider(h))
-      .map((h) => statusOf(input, h))
-      .filter(Boolean);
+    const followed = input.holdings.filter((h) => marketOf(h) === market && feedProvider(h));
+    const statuses = followed.map((h) => statusOf(input, h)).filter(Boolean);
     const unique = [...new Map(statuses.map((s) => [s.symbol, s])).values()];
+    const checks = followed.flatMap((h) => [statusOf(input, h), statusOf(input, h, 'splits')]).filter(Boolean);
+    const failing = [...new Map(checks.filter((s) => Number(s.fail_count) > 0).map((s) => [`${s.symbol} ${s.kind}`, s])).values()];
     const successes = unique.map((s) => s.last_success_at).filter(Boolean).sort();
     const covered = unique.map((s) => s.covered_from).filter(Boolean).sort();
     return {
       market,
       lastSuccessAt: successes.at(-1) ?? null,
       coveredFrom: covered.at(-1) ?? null,
-      failing: unique.filter((s) => Number(s.fail_count) > 0).map((s) => ({ symbol: s.symbol, since: s.last_success_at ?? null })),
       neverRun: successes.length === 0,
+      failing: failing.map((s) => ({ symbol: s.symbol, kind: s.kind, lastSuccessAt: s.last_success_at ?? null, lastFailureAt: s.last_failure_at ?? null })),
     };
   });
 }
