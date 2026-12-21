@@ -694,8 +694,8 @@ export async function rpc(req: Request, fn: string): Promise<Response> {
     }
     return json(null);
   }
-  // Mirrors merchant_category_counts (the merchant_history_order migration),
-  // order included.
+  // Mirrors merchant_category_counts in the statement_reconciliations
+  // migration; its order is tested in migration-behaviour.test.sql.
   if (fn === "merchant_category_counts") {
     const tally = new Map<string, Row>();
     for (const t of backend.tables.transactions) {
@@ -706,10 +706,7 @@ export async function rpc(req: Request, fn: string): Promise<Response> {
       if (String(t.occurred_at) > String(seen.last_used)) seen.last_used = t.occurred_at;
       tally.set(key, seen);
     }
-    const text = (r: Row, k: string) => String(r[k]);
-    return json([...tally.values()].sort((a, b) =>
-      text(b, "last_used").localeCompare(text(a, "last_used")) || text(a, "merchant").localeCompare(text(b, "merchant")) || text(a, "category_id").localeCompare(text(b, "category_id"))
-    ));
+    return json([...tally.values()]);
   }
   // As the real function: a row for a linked member only, and a message in
   // once however often Telegram delivers it.

@@ -75,7 +75,7 @@ import { DIVIDEND_CLASSES, DIVIDEND_GUARD_REPLY, readsAsDividend } from "./divid
 import { APP_URL, OPENROUTER_API_KEY, supabase, SUPABASE_URL, TELEGRAM_BOT_TOKEN } from "./env.ts";
 import { alreadyRecordedNote, categoryByName, datedItems, forwardedDay, loadCategoryKnowledge, loadFileableCategories, matchAccountByCardLast4, matchAccountByNameHint, matchCategoryFromMerchantHistory, parseIntakeWithAI, QUESTION_TOOLS, undatedNote } from "./intake.ts";
 import { BRIEF_TRIGGERS, buildBriefMessage, figuresUnavailableMessage, goalContributionDraft, ReadFailed, toolGetAccountBalance, toolGetBudgetStatus, toolGetCategorySpend, toolGetHoldings, toolGetNetWorth, toolGetTradeProfit, toolGetUpcomingBills, transferDraft, transferPrompt } from "./tools.ts";
-import { answerTradeQuestion, FILE_TOO_BIG, FILE_TOO_BIG_CAPTION_KEPT, handleTradeMessage, handleUndoTrade } from "./tradeMessages.ts";
+import { answerTradeQuestion, FILE_TOO_BIG, FILE_TOO_BIG_CAPTION_KEPT, handleTradeMessage, handleUndoTrade, householdMembers } from "./tradeMessages.ts";
 import { goalLine } from "./proposalWords.ts";
 import { asMorning, messageEvent, pruneTranscript, reactionEmoji, recordEvent, tapLabel } from "./transcript.ts";
 import { type AnswerTarget, bytesToBase64, claimUpdate, clearLinkFailures, getTelegramWebhookSecret, linkAttemptBlocked, logFailure, pruneTelegramUpdateLog, recordAnswerTarget, recordedAnswerTarget, recordLinkFailure, reply, sendReminder, settleUpdate, telegramFetch, tgCall } from "./transport.ts";
@@ -909,17 +909,13 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
           result = draft;
         }
 
-        try {
+        // A rejected draft above is already the answer.
+        if (result === undefined) try {
           // Only the partner's figures need the roster. One that could not be
           // read is not taken as "no partner": that answer would be stated
           // from the joint accounts alone (SHR-435).
           const scope = args.scope ?? "me";
-          let members: Array<{ id: string; display_name: string }> = [];
-          if (scope === "partner") {
-            const { data, error } = await supabase.from("household_members").select("id, display_name").eq("household_id", member.household_id);
-            if (error) throw new ReadFailed("household_members");
-            members = data ?? [];
-          }
+          const members = scope === "partner" ? await householdMembers(member.household_id) : [];
           const scopeMemberId = resolveScopeMemberId(scope, member, members);
           switch (toolCall.function.name) {
             case "get_category_spend":
