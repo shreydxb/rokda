@@ -63,6 +63,9 @@ export type Backend = {
     failProposalReads?: boolean;
     // Reading any of these tables fails.
     failReads?: string[];
+    // Reading the household's roster (its members, by household) fails; the
+    // linked member's own lookup still works.
+    failRosterReads?: boolean;
     // Reading these tables fails once an Undo has gone through.
     failReadsAfterUndo?: string[];
     // Writing to any of these tables fails.
@@ -322,7 +325,7 @@ export async function postgrest(req: Request, url: URL): Promise<Response> {
     if (table === "bot_proposals" && backend.faults.failProposalReads) {
       return json({ code: "57014", message: "canceling statement due to statement timeout" }, 500);
     }
-    if (backend.faults.failReads?.includes(table)) {
+    if (backend.faults.failReads?.includes(table) || (table === "household_members" && backend.faults.failRosterReads && url.searchParams.has("household_id"))) {
       return json({ code: "57014", message: "canceling statement due to statement timeout" }, 500);
     }
     // Claims live in backend.log (see PATCH below).
@@ -691,7 +694,8 @@ export async function rpc(req: Request, fn: string): Promise<Response> {
     }
     return json(null);
   }
-  // Mirrors merchant_category_counts in the statement_reconciliations migration.
+  // Mirrors merchant_category_counts (the merchant_history_order migration),
+  // order included.
   if (fn === "merchant_category_counts") {
     const tally = new Map<string, Row>();
     for (const t of backend.tables.transactions) {
@@ -702,7 +706,10 @@ export async function rpc(req: Request, fn: string): Promise<Response> {
       if (String(t.occurred_at) > String(seen.last_used)) seen.last_used = t.occurred_at;
       tally.set(key, seen);
     }
-    return json([...tally.values()]);
+    const text = (r: Row, k: string) => String(r[k]);
+    return json([...tally.values()].sort((a, b) =>
+      text(b, "last_used").localeCompare(text(a, "last_used")) || text(a, "merchant").localeCompare(text(b, "merchant")) || text(a, "category_id").localeCompare(text(b, "category_id"))
+    ));
   }
   // As the real function: a row for a linked member only, and a message in
   // once however often Telegram delivers it.

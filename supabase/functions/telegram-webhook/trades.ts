@@ -6,6 +6,7 @@
 // works out a figure the member is asked to confirm: every number in a
 // confirmation is the database's.
 import { day, money } from "../_shared/applib/botFormat.js";
+import { warningLines } from "../_shared/applib/trades.js";
 
 export type Field = "holding" | "units" | "price" | "currency";
 
@@ -295,7 +296,8 @@ function tradeDay(date: string, today?: string | null): string {
 
 // The confirmation of a trade, from the preview's figures: what was traded,
 // the holding before and after, the profit and the fund's movement, then any
-// warning the preview raised, each on a line starting ⚠. Save and Cancel
+// warning the preview raised, each on a line starting ⚠ and worded as the
+// trade form words it. Save and Cancel
 // answer it (proposalWords.ts); a typed "yes" or "no" still does.
 export function tradeConfirmation(
   draft: TradeDraft,
@@ -304,6 +306,9 @@ export function tradeConfirmation(
     holdingName: string;
     ownerName: string | null;
     fundName: string;
+    // Whether anyone has confirmed the fund's balance: an unconfirmed fund
+    // is not said to go below zero, as the trade form says (SHR-435).
+    fundConfirmed: boolean;
     currency: string;
     newHolding: NewHolding | null;
     lastPrice?: number | null;
@@ -339,18 +344,8 @@ export function tradeConfirmation(
   if (draft.side !== "split" && delta !== 0) moneyLine.push(`${ctx.fundName} ${signed(delta, cur)}`);
   if (moneyLine.length) lines.push(moneyLine.join(" · "));
   if (draft.side === "sell" && cur === "INR" && !draft.tax) lines.push("Tax: not known yet");
-  const warnings = Array.isArray(effect.warnings) ? effect.warnings.map(String) : [];
-  if (warnings.includes("possible_duplicate")) {
-    lines.push("⚠ Looks like a trade already saved: same stock, units and price within two days.");
-  }
-  if (warnings.includes("fund_below_zero")) {
-    lines.push(`⚠ ${ctx.fundName} would go to ${money(Number(effect.funds_balance_after), cur)}. If you added money, record that too.`);
-  }
-  if (warnings.includes("price_off_market") && ctx.lastPrice) {
-    lines.push(`⚠ Check the price: ${name} was last ${money(ctx.lastPrice, cur)}.`);
-  }
-  if (warnings.includes("fund_confirmed_after")) {
-    lines.push(`⚠ ${ctx.fundName} stays as it is: its balance was confirmed after this trade.`);
+  for (const line of warningLines(effect, { holdingName: name, fundName: ctx.fundName, fundConfirmed: ctx.fundConfirmed, currency: cur, lastPrice: ctx.lastPrice ?? null })) {
+    lines.push(`⚠ ${line}`);
   }
   return lines.join("\n");
 }

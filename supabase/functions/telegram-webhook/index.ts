@@ -836,8 +836,6 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
       if (toolCall && QUESTION_TOOLS.has(toolCall.function?.name)) {
         committedElsewhere = true;
         const args = JSON.parse(toolCall.function.arguments || "{}");
-        const { data: members } = await supabase.from("household_members").select("id, display_name").eq("household_id", member.household_id);
-        const scopeMemberId = resolveScopeMemberId(args.scope ?? "me", member, members ?? []);
 
         if (toolCall.function.name === "update_account_balances") {
           // Proposed in exact figures rather than paraphrased; written only on a "yes".
@@ -845,6 +843,12 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
           return new Response("ok");
         }
 
+        // A goal contribution or a transfer is drafted once: a draft that
+        // holds is proposed, and one that does not (no such goal or account,
+        // no amount) is the answer, phrased for the member. It used to be
+        // built again for the reply, and a second read that found a match
+        // answered without Record and Cancel (SHR-435).
+        let result: unknown;
         if (toolCall.function.name === "log_goal_contribution") {
           let draft: Awaited<ReturnType<typeof goalContributionDraft>>;
           try {
@@ -853,7 +857,6 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
             // The goals could not be read: said plainly, and the message is
             // not captured into the Inbox as an expense by the catch below.
             if (!(err instanceof ReadFailed)) throw err;
-            committedElsewhere = true;
             await reply(chatId, "Couldn't read your goals. Nothing saved — send again in a minute.");
             return new Response("ok");
           }
@@ -869,10 +872,20 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
             );
             return new Response("ok");
           }
+          result = draft;
         }
 
         if (toolCall.function.name === "log_transfer") {
-          const draft = await transferDraft(member.household_id, args);
+          let draft: Awaited<ReturnType<typeof transferDraft>>;
+          try {
+            draft = await transferDraft(member.household_id, args);
+          } catch (err) {
+            // Unread accounts used to read as none, and the reply said the
+            // account named did not exist.
+            if (!(err instanceof ReadFailed)) throw err;
+            await reply(chatId, "Couldn't read your accounts. Nothing saved — send again in a minute.");
+            return new Response("ok");
+          }
           if (!("error" in draft)) {
             await sendProposal(
               chatId,
@@ -893,10 +906,21 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
             );
             return new Response("ok");
           }
+          result = draft;
         }
 
-        let result: unknown;
         try {
+          // Only the partner's figures need the roster. One that could not be
+          // read is not taken as "no partner": that answer would be stated
+          // from the joint accounts alone (SHR-435).
+          const scope = args.scope ?? "me";
+          let members: Array<{ id: string; display_name: string }> = [];
+          if (scope === "partner") {
+            const { data, error } = await supabase.from("household_members").select("id, display_name").eq("household_id", member.household_id);
+            if (error) throw new ReadFailed("household_members");
+            members = data ?? [];
+          }
+          const scopeMemberId = resolveScopeMemberId(scope, member, members);
           switch (toolCall.function.name) {
             case "get_category_spend":
               result = await toolGetCategorySpend(member.household_id, scopeMemberId, args);
@@ -918,16 +942,6 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
               break;
             case "get_trade_profit":
               result = await toolGetTradeProfit(member.household_id, scopeMemberId, args);
-              break;
-            case "log_goal_contribution":
-              // Only a draft that failed reaches here (above): the goal or the
-              // amount could not be read, which the reply explains.
-              result = await goalContributionDraft(member.household_id, args);
-              break;
-            case "log_transfer":
-              // Likewise: an account that matched nothing (or two), the same
-              // account twice, or no amount, which the reply explains.
-              result = await transferDraft(member.household_id, args);
               break;
           }
         } catch (err) {

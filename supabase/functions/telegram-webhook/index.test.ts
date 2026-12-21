@@ -304,6 +304,47 @@ freshTest("a transfer naming an account that matches nothing proposes nothing an
   assertEquals(capturedIntake().length, 0, "a transfer that could not be matched was captured as an expense");
 });
 
+// A rejected draft used to be built a second time for the reply, reading the
+// goals or accounts again; a second read that found a match answered without
+// Record and Cancel (SHR-435).
+freshTest("a rejected goal contribution reads the goals once, and the reply is given the rejection", async () => {
+  let goalReads = 0;
+  backend.onRead = (table) => {
+    if (table === "goals") goalReads += 1;
+  };
+  backend.route = { tool: "log_goal_contribution", args: { goal_name: "boat", amount: 500 } };
+  await handler(textUpdate(7105, "put 500 toward the boat"));
+  backend.onRead = undefined;
+  assertEquals(goalReads, 1, "the draft was built twice");
+  assertEquals(backend.tables.bot_proposals.length, 0);
+  const given = backend.phrasePrompts.join("\n");
+  assert(given.includes("goal_not_found"), given);
+});
+
+freshTest("a rejected transfer reads the accounts once, and the reply is given the rejection", async () => {
+  backend.tables.accounts.push({ id: "acc-current", household_id: HOUSEHOLD, name: "Current account", archived_at: null });
+  let accountReads = 0;
+  backend.onRead = (table) => {
+    if (table === "accounts") accountReads += 1;
+  };
+  backend.route = { tool: "log_transfer", args: { from_account: "current account", to_account: "somewhere else", amount: 100 } };
+  await handler(textUpdate(7106, "moved 100 to somewhere else"));
+  backend.onRead = undefined;
+  assertEquals(accountReads, 1, "the draft was built twice");
+  const given = backend.phrasePrompts.join("\n");
+  assert(given.includes("to_account_not_found"), given);
+});
+
+freshTest("an account list that could not be read proposes no transfer and says so", async () => {
+  backend.tables.accounts.push({ id: "acc-current", household_id: HOUSEHOLD, name: "Current account", archived_at: null });
+  backend.faults.failReads = ["accounts"];
+  backend.route = { tool: "log_transfer", args: { from_account: "current account", to_account: "card", amount: 100 } };
+  await handler(textUpdate(7107, "moved 100 to the card"));
+  assertEquals(backend.tables.bot_proposals.length, 0);
+  assertEquals(capturedIntake().length, 0, "an unreadable account list sent the message to the Inbox");
+  assertEquals(lastReply(), "Couldn't read your accounts. Nothing saved — send again in a minute.");
+});
+
 Deno.test("a transfer is drafted only when each side names exactly one open account", () => {
   const accounts = [
     { id: "a", name: "Current account" },
