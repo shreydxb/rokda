@@ -80,6 +80,14 @@ begin
     problems := problems + 1;
   end if;
 
+  -- The secret the bill check sends and Telegram sends back. Unset or empty,
+  -- and the webhook answers 401 to every reminder and every incoming message
+  -- (SHR-437). Only the length is read here too.
+  if coalesce(length(get_telegram_webhook_secret()), 0) = 0 then
+    raise warning 'NO TELEGRAM SECRET: the vault has no telegram_webhook_secret; the bot will reject every reminder and every message';
+    problems := problems + 1;
+  end if;
+
   -- A job nobody expected, pointed anywhere, is worth seeing too.
   for name in select j.jobname from cron.job j where not (j.jobname = any(expected)) loop
     raise warning 'UNEXPECTED: % is scheduled and is in no migration', name;
@@ -91,5 +99,5 @@ begin
       using hint = 'Retarget with: select schedule_all_jobs(''<https://project-ref.supabase.co>''); create the scheduler secret as docs/backup-restore.md §5 says.';
   end if;
 
-  raise notice 'verify-cron-targets: ok — all four jobs are active, authenticated, and aimed at %, and the scheduler secret is set', v_base;
+  raise notice 'verify-cron-targets: ok — all four jobs are active, authenticated, and aimed at %, and the scheduler and Telegram secrets are set', v_base;
 end $$;
