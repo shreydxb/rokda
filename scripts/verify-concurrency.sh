@@ -133,8 +133,8 @@ psql -d "$DB" -v ON_ERROR_STOP=1 -q <<'SQL'
 set client_min_messages = warning;
 truncate household_members, households, accounts, categories, transactions, intake cascade;
 SQL
-overlap "set local request.jwt.claim.sub = '0a000000-0000-4000-8000-00000000000a'; select create_household('Race household', 'First');" &
-overlap "set local request.jwt.claim.sub = '0b000000-0000-4000-8000-00000000000b'; select create_household('Race household', 'Second');" &
+overlap "set local request.jwt.claim.sub = '0a000000-0000-4000-8000-00000000000a'; set local request.jwt.claim.aal = 'aal2'; select create_household('Race household', 'First');" &
+overlap "set local request.jwt.claim.sub = '0b000000-0000-4000-8000-00000000000b'; set local request.jwt.claim.aal = 'aal2'; select create_household('Race household', 'Second');" &
 wait
 founded=$(psql -At -d "$DB" -c "select count(*) from households")
 if [ "$founded" = "1" ]; then
