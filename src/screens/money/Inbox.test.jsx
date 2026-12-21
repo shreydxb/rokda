@@ -5,8 +5,18 @@ import { renderScreen } from '../../test/renderScreen';
 
 const calls = [];
 const stored = { rules: [] };
+// What each request for a receipt photo's link answers, in order.
+const links = [];
 vi.mock('../../lib/supabaseClient', () => ({
   supabase: {
+    storage: {
+      from: () => ({
+        createSignedUrl: (path) => {
+          calls.push({ kind: 'link', path });
+          return links.shift()();
+        },
+      }),
+    },
     rpc: (name, args) => {
       calls.push({ kind: 'rpc', name, args });
       return Promise.resolve({ data: { transaction_id: 'tx-1', already_approved: false }, error: null });
@@ -750,5 +760,49 @@ describe('Inbox: working the list safely', () => {
     );
     expect(screen.queryByText('Check the marked fields')).toBeNull();
     expect(screen.getByText('Not sure it read this right')).toBeTruthy();
+  });
+});
+
+// SHR-439: a photo whose link couldn't be fetched said "Loading photo…" for
+// good, and one whose link had expired showed a broken image.
+describe('A receipt photo that fails to load', () => {
+  const good = (url) => () => Promise.resolve({ data: { signedUrl: url }, error: null });
+  const PHOTO = { ...ITEM, photo_path: 'hh/receipt.jpg' };
+  const renderPhoto = () =>
+    act(async () => {
+      renderScreen(<Inbox members={MEMBERS} accounts={ACCOUNTS} categories={[]} loading={false} data={{ intake: [PHOTO], categoryRules: [], reload: vi.fn() }} />);
+    });
+  const tryAgain = () =>
+    act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    });
+
+  beforeEach(() => {
+    calls.length = 0;
+    links.length = 0;
+  });
+
+  it.each([
+    ['is refused', () => Promise.resolve({ data: null, error: { message: 'Object not found' } })],
+    ['fails outright', () => Promise.reject(new Error('Failed to fetch'))],
+  ])('says so when the link %s, and Try again fetches another', async (_, failure) => {
+    links.push(failure, good('https://x.test/second'));
+    await renderPhoto();
+    expect(screen.getByRole('alert').textContent).toContain('Couldn’t load the receipt');
+    expect(screen.queryByText('Loading photo…')).toBeNull();
+    await tryAgain();
+    expect(screen.getByAltText('Receipt').getAttribute('src')).toBe('https://x.test/second');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says so when the image itself fails, as on an expired link, and Try again fetches a fresh link', async () => {
+    links.push(good('https://x.test/first'), good('https://x.test/second'));
+    await renderPhoto();
+    fireEvent.error(screen.getByAltText('Receipt'));
+    expect(screen.getByRole('alert').textContent).toContain('Couldn’t load the receipt');
+    expect(screen.queryByAltText('Receipt')).toBeNull();
+    await tryAgain();
+    expect(screen.getByAltText('Receipt').getAttribute('src')).toBe('https://x.test/second');
+    expect(calls.filter((c) => c.kind === 'link')).toHaveLength(2);
   });
 });

@@ -296,6 +296,8 @@ plan holds.
   Until the transactions have loaded once, nothing is approved or set
   aside in bulk: entries already recorded can't be spotted, and a note says
   so, above the list and beside the message chosen. The page reads only the six tables the review uses.
+  A receipt photo that can't be loaded, or whose link has expired, says
+  "Couldn't load the receipt" with Try again, which fetches a fresh link.
   "Remember this merchant" is offered, unticked, for an expense with a
   category chosen whose merchant no rule covers: the entry is approved,
   then the rule is added.
@@ -729,7 +731,9 @@ went: Overview's Plan strip and To do say what it said.
   folded to four lines with Show all.
 - **Backups**: when the data was last exported and last restored from an
   export, each with a chip (OK, Late, Failed or Missing), a form to record
-  one (`backup_records`), and the history as a table. Needs attention says
+  one (`backup_records`; not while the household hasn't loaded, and a
+  failed save says so and can be pressed again), and the history as a
+  table. Needs attention says
   when an export is more than 35 days old or the last one failed.
 
 ## Telegram bot (`supabase/functions/telegram-webhook`)

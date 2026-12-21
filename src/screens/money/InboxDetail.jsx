@@ -424,20 +424,47 @@ export default function InboxDetail({ item, sender, accounts, members, categorie
 
 function ReceiptPhoto({ photoPath }) {
   const [url, setUrl] = useState(null);
+  const [failed, setFailed] = useState(false);
+  // Counted up by Try again, to ask for a fresh link.
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     supabase.storage
       .from('telegram-receipts')
       .createSignedUrl(photoPath, 300)
-      .then(({ data }) => {
-        if (!cancelled) setUrl(data?.signedUrl ?? null);
-      });
+      .then(
+        ({ data }) => {
+          if (cancelled) return;
+          setUrl(data?.signedUrl ?? null);
+          setFailed(!data?.signedUrl);
+        },
+        () => {
+          if (!cancelled) setFailed(true);
+        },
+      );
     return () => {
       cancelled = true;
     };
-  }, [photoPath]);
+  }, [photoPath, attempt]);
 
+  function retry() {
+    setUrl(null);
+    setFailed(false);
+    setAttempt((n) => n + 1);
+  }
+
+  if (failed) {
+    return (
+      <div className="ib-photo-failed" role="alert">
+        <div className="ib-note ib-warn">Couldn’t load the receipt</div>
+        <button type="button" className="ds-btn ds-btn-sm" onClick={retry}>
+          Try again
+        </button>
+      </div>
+    );
+  }
   if (!url) return <div className="ib-note">Loading photo…</div>;
-  return <img src={url} alt="Receipt" className="ib-photo" />;
+  // The link lasts five minutes, so an image fetched again later can fail too.
+  return <img src={url} alt="Receipt" className="ib-photo" onError={() => setFailed(true)} />;
 }
