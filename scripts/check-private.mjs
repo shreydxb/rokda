@@ -13,6 +13,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
 // Each rule names what it found without printing the match whole, so a real
 // secret is not copied into the CI log.
@@ -108,4 +109,6 @@ function main(argv) {
   console.log(`check-private: ok, ${lines.length} added line(s) checked.`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main(process.argv.slice(2));
+// pathToFileURL, not file:// plus the path: on Windows the two never matched, so
+// the check exited without scanning anything (SHR-425).
+if (import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2));

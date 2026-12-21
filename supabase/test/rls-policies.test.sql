@@ -34,6 +34,15 @@ set request.jwt.claim.role = 'authenticated';
 set request.jwt.claim.sub = '0f000000-0000-0000-0000-00000000000f';
 -- Every session below has passed its second step unless a case says
 -- otherwise: a password alone reads nothing (two-step sign-in, below).
+-- A password alone founds nothing either (SHR-425).
+set request.jwt.claim.aal = 'aal1';
+do $$
+begin
+  perform create_household('First household', 'Founder');
+  raise exception 'one-household FAILED: a password alone founded the household';
+exception when insufficient_privilege then
+  raise notice 'one-household ok: a password alone cannot found the household';
+end $$;
 set request.jwt.claim.aal = 'aal2';
 
 do $$
@@ -1552,7 +1561,12 @@ begin
   if ((r ->> 'ok')::boolean is not true) is not false then raise exception 'trade functions FAILED: a member could not record on their own holding: %', r; end if;
   r := record_trade('fb000000-0000-0000-0000-000000000002', 'buy', '2026-10-02', 1, 100, 0,
     p_funds_account_id => 'fb200000-0000-0000-0000-000000000002');
-  if (r ->> 'error' is distinct from 'not_member') is not false then raise exception 'trade functions FAILED: another household''s holding gave %', r; end if;
+  if (r ->> 'error' is distinct from 'holding_not_found') is not false then raise exception 'trade functions FAILED: another household''s holding gave %', r; end if;
+  -- Another household's trade answers as a missing one (SHR-425).
+  r := fix_trade('fb100000-0000-0000-0000-000000000002', '2026-10-02', 1, 100, 0, 0, null, null, false, null, null);
+  if (r ->> 'error' is distinct from 'trade_not_found') is not false then raise exception 'trade functions FAILED: fixing another household''s trade gave %', r; end if;
+  r := delete_trade('fb100000-0000-0000-0000-000000000002', null);
+  if (r ->> 'error' is distinct from 'trade_not_found') is not false then raise exception 'trade functions FAILED: deleting another household''s trade gave %', r; end if;
   -- Only the bot marks a trade as the bot's, or ties it to a bot proposal
   -- (M5): a member's own call is an app trade.
   r := record_trade('fb000000-0000-0000-0000-000000000001', 'buy', '2026-10-02', 1, 100, 0,
@@ -1575,7 +1589,7 @@ begin
     'asset_class', 'us_equity', 'currency', 'USD'), '2026-10-02', 1, 10, p_funds_account_id => 'fb200000-0000-0000-0000-000000000002');
   if (r ->> 'error' is distinct from 'not_member') is not false then raise exception 'bot trades FAILED: recording in another household gave %', r; end if;
   r := preview_delete_trade('fb100000-0000-0000-0000-000000000002');
-  if (r ->> 'error' is distinct from 'not_member') is not false then raise exception 'bot trades FAILED: previewing another household''s undo gave %', r; end if;
+  if (r ->> 'error' is distinct from 'trade_not_found') is not false then raise exception 'bot trades FAILED: previewing another household''s undo gave %', r; end if;
   r := record_new_holding_trade(jsonb_build_object('owner_member_id', 'e1000000-0000-0000-0000-00000000000b', 'name', 'XYZ',
     'asset_class', 'us_equity', 'currency', 'USD'), '2026-10-02', 1, 10, p_funds_account_id => 'fb200000-0000-0000-0000-000000000001',
     p_source => 'bot');
@@ -1610,19 +1624,22 @@ begin
 end $$;
 reset role;
 
--- Dividends (SHR-366): the feed's reference data is readable by every member;
+-- Dividends (SHR-366): the feed's reference data is readable by a member for
+-- the shares their household holds (SHR-425);
 -- a household's dividends and one-off answers only by its own; the feed's
 -- bookkeeping by nobody signed in. Nobody writes any of it directly.
 reset role;
 insert into dividend_events (id, symbol, ex_date, amount, source_amount, currency, source, first_seen_at, last_seen_at) values
-  ('fd000000-0000-0000-0000-000000000001', 'ABC', '2026-10-10', 0.5, 0.5, 'USD', 'alphavantage', now(), now());
+  ('fd000000-0000-0000-0000-000000000001', 'ABC', '2026-10-10', 0.5, 0.5, 'USD', 'alphavantage', now(), now()),
+  ('fd000000-0000-0000-0000-000000000009', 'THEIRS', '2026-10-10', 0.5, 0.5, 'USD', 'alphavantage', now(), now());
 insert into dividend_splits (symbol, effective_date, ratio, source, first_seen_at, last_seen_at) values
-  ('ABC', '2026-06-10', 2, 'alphavantage', now(), now());
+  ('ABC', '2026-06-10', 2, 'alphavantage', now(), now()),
+  ('THEIRS', '2026-06-10', 2, 'alphavantage', now(), now());
 insert into dividend_feed_state (symbol, provider, kind, last_attempt_at, last_success_at) values
   ('ABC', 'alphavantage', 'dividends', now(), now());
-insert into holdings (id, household_id, name, asset_class, currency, quantity, avg_price, value_aed) values
-  ('fd200000-0000-0000-0000-000000000001', 'd1000000-0000-0000-0000-000000000001', 'Our payer', 'us_equity', 'USD', 10, 100, 0),
-  ('fd200000-0000-0000-0000-000000000002', 'd2000000-0000-0000-0000-000000000002', 'Their payer', 'us_equity', 'USD', 10, 100, 0);
+insert into holdings (id, household_id, name, asset_class, currency, quantity, avg_price, value_aed, price_symbol) values
+  ('fd200000-0000-0000-0000-000000000001', 'd1000000-0000-0000-0000-000000000001', 'Our payer', 'us_equity', 'USD', 10, 100, 0, 'ABC'),
+  ('fd200000-0000-0000-0000-000000000002', 'd2000000-0000-0000-0000-000000000002', 'Their payer', 'us_equity', 'USD', 10, 100, 0, 'THEIRS');
 -- Our row lands in our broker fund, so the household-deletion case below also
 -- proves a household with dividends can still be deleted.
 insert into holding_dividends (id, household_id, holding_id, event_id, ex_date, currency, units, units_basis, per_share, tax_pct,
@@ -1640,9 +1657,9 @@ do $$
 declare n int;
 begin
   select count(*) into n from dividend_events;
-  if (n <> 1) is not false then raise exception 'dividends RLS FAILED: a member sees % dividend events, expected 1', n; end if;
+  if (n <> 1) is not false then raise exception 'dividends RLS FAILED: a member sees % dividend events, expected their share''s 1', n; end if;
   select count(*) into n from dividend_splits;
-  if (n <> 1) is not false then raise exception 'dividends RLS FAILED: a member sees % splits, expected 1', n; end if;
+  if (n <> 1) is not false then raise exception 'dividends RLS FAILED: a member sees % splits, expected their share''s 1', n; end if;
   select count(*) into n from holding_dividends;
   if (n <> 1) is not false then raise exception 'dividends RLS FAILED: a member sees % dividends, expected their household''s 1', n; end if;
   select count(*) into n from dividend_special_parts;
@@ -1695,9 +1712,9 @@ begin
   r := save_dividend('fd100000-0000-0000-0000-000000000001', '{"action": "record", "credited_on": "2026-10-20"}', (p ->> 'version')::int, p -> 'confirmations');
   if ((r ->> 'ok')::boolean is not true) is not false then raise exception 'dividend receipts RLS FAILED: a member could not save their own: %', r; end if;
   p := preview_dividend('fd100000-0000-0000-0000-000000000002', '{"action": "record"}');
-  if (p ->> 'error' is distinct from 'not_member') is not false then raise exception 'dividend receipts RLS FAILED: another household''s dividend gave %', p; end if;
+  if (p ->> 'error' is distinct from 'dividend_not_found') is not false then raise exception 'dividend receipts RLS FAILED: another household''s dividend gave %', p; end if;
   r := save_dividend('fd100000-0000-0000-0000-000000000002', '{"action": "record"}', 1, '{}'::jsonb);
-  if (r ->> 'error' is distinct from 'not_member') is not false then raise exception 'dividend receipts RLS FAILED: saving another household''s gave %', r; end if;
+  if (r ->> 'error' is distinct from 'dividend_not_found') is not false then raise exception 'dividend receipts RLS FAILED: saving another household''s gave %', r; end if;
   -- Adding to another household's holding, whether or not the call also
   -- names one of our own dividends, is refused before anything is read.
   p := preview_dividend('fd100000-0000-0000-0000-000000000001',
@@ -1707,9 +1724,9 @@ begin
     '{"action": "add", "holding_id": "fd200000-0000-0000-0000-000000000002", "ex_date": "2026-09-01", "units": 1000, "per_share": 5}', 0, '{}'::jsonb);
   if ((r ->> 'ok')::boolean is not false) is not false then raise exception 'dividend receipts RLS FAILED: an add to another household''s holding, named with our dividend, saved: %', r; end if;
   p := preview_dividend(null, '{"action": "add", "holding_id": "fd200000-0000-0000-0000-000000000002", "ex_date": "2026-09-01", "units": 1000, "per_share": 5}');
-  if (p ->> 'error' is distinct from 'not_member') is not false then raise exception 'dividend receipts RLS FAILED: an add to another household''s holding previewed: %', p; end if;
+  if (p ->> 'error' is distinct from 'holding_not_found') is not false then raise exception 'dividend receipts RLS FAILED: an add to another household''s holding previewed: %', p; end if;
   r := save_dividend(null, '{"action": "add", "holding_id": "fd200000-0000-0000-0000-000000000002", "ex_date": "2026-09-01", "units": 1000, "per_share": 5}', 0, '{}'::jsonb);
-  if (r ->> 'error' is distinct from 'not_member') is not false then raise exception 'dividend receipts RLS FAILED: an add to another household''s holding saved: %', r; end if;
+  if (r ->> 'error' is distinct from 'holding_not_found') is not false then raise exception 'dividend receipts RLS FAILED: an add to another household''s holding saved: %', r; end if;
 end $$;
 reset role;
 do $$
@@ -1748,9 +1765,9 @@ begin
   r := keep_dividend('fd100000-0000-0000-0000-000000000001', (select version from holding_dividends where id = 'fd100000-0000-0000-0000-000000000001'));
   if ((r ->> 'ok')::boolean is not true) is not false then raise exception 'dividend review RLS FAILED: a member could not keep their own: %', r; end if;
   r := keep_dividend('fd100000-0000-0000-0000-000000000002', 1);
-  if (r ->> 'error' is distinct from 'not_member') is not false then raise exception 'dividend review RLS FAILED: keeping another household''s gave %', r; end if;
+  if (r ->> 'error' is distinct from 'dividend_not_found') is not false then raise exception 'dividend review RLS FAILED: keeping another household''s gave %', r; end if;
   r := link_dividend('fd100000-0000-0000-0000-000000000002', 'fd000000-0000-0000-0000-000000000001', 1);
-  if (r ->> 'error' is distinct from 'not_member') is not false then raise exception 'dividend review RLS FAILED: linking another household''s gave %', r; end if;
+  if (r ->> 'error' is distinct from 'dividend_not_found') is not false then raise exception 'dividend review RLS FAILED: linking another household''s gave %', r; end if;
   r := set_special_part('fd000000-0000-0000-0000-000000000001', 0.3);
   if ((r ->> 'ok')::boolean is not true) is not false then raise exception 'dividend review RLS FAILED: a member could not answer for their own: %', r; end if;
   raise notice 'dividend review RLS ok: members keep, link and answer for their own household only';
@@ -1903,7 +1920,7 @@ begin
   r := set_dividend_tax_year('fe400000-0000-0000-0000-000000000001', 2025, 'declared', 1);
   if ((r ->> 'ok')::boolean is not true) is not false then raise exception 'dividend tax year RLS FAILED: a member could not set their own: %', r; end if;
   r := set_dividend_tax_year('fe400000-0000-0000-0000-000000000002', 2025, 'declared', 1);
-  if (r ->> 'error' is distinct from 'not_member') is not false then raise exception 'dividend tax year RLS FAILED: another household''s gave %', r; end if;
+  if (r ->> 'error' is distinct from 'dividend_not_found') is not false then raise exception 'dividend tax year RLS FAILED: another household''s gave %', r; end if;
   raise notice 'dividend tax year RLS ok: a member sets their own household''s, nobody else''s';
 end $$;
 reset role;
