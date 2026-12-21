@@ -82,12 +82,13 @@ const inScope = (input) => {
 };
 
 // A dividend's net in dirhams, scoped: received ones at the credit date's
-// rate (a presumed one at its expected figure), others at the ex-date's.
+// rate (a presumed one at its expected figure), others at the ex-date's. In
+// the dividend's own currency, which it stores, not the holding's (SHR-420).
 function rowAed(input, d, holding, basis = 'received') {
   const received = basis === 'received' && RECEIVED.has(d.status);
   const amount = d.status === 'received' ? d.received_net : d.expected_net;
   const day = received ? d.credited_on : d.ex_date ?? d.credited_on;
-  const value = estimateAed(Number(amount), holding.currency, day, input.fx.fxHistory, input.fx.inrPerAed);
+  const value = estimateAed(Number(amount), d.currency, day, input.fx.fxHistory, input.fx.inrPerAed);
   return value ? scopedValue(value.aed, holding, input.scopeMemberId) : null;
 }
 
@@ -190,7 +191,7 @@ export function comingUp(input) {
     const h = byId.get(d.holding_id);
     out.push({
       kind: 'earned', holdingId: h.id, dividendId: d.id, day: d.pay_date ?? null, month: d.pay_date ? null : (d.ex_date ?? '').slice(0, 7) || null,
-      net: scopedValue(Number(d.expected_net), h, input.scopeMemberId), currency: h.currency, netAed: rowAed(input, d, h, 'earned'),
+      net: scopedValue(Number(d.expected_net), h, input.scopeMemberId), currency: d.currency, netAed: rowAed(input, d, h, 'earned'),
       destinationAccountId: d.paid_into_account_id ?? null,
       canRecord: accounts.get(d.paid_into_account_id)?.type === 'broker_funds',
     });

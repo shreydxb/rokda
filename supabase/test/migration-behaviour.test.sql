@@ -5183,9 +5183,13 @@ declare t date := household_today(); bad uuid := 'd1b40000-0000-0000-0000-000000
 begin
   perform pg_temp.d1_holding(bad, 'D34.NS', 'india_equity', 'INR', 'd1a00000-0000-0000-0000-000000000002', t - 40, 100, 'yahoo');
   perform pg_temp.d1_holding(good, 'D34US', 'us_equity', 'USD', 'd1a00000-0000-0000-0000-000000000001', t - 40, 100);
-  -- A currency typed wrongly in the editor: its dividends would land in an
-  -- account of another currency, which the database refuses.
+  -- A currency that disagrees with its fund: its dividends would land in an
+  -- account of another currency, which the database refuses. The editor can
+  -- no longer change a traded holding's currency (SHR-420), so the bad row is
+  -- made with that check off, as a holding saved before it would be.
+  alter table holdings disable trigger holdings_currency_fixed;
   update holdings set currency = 'USD' where id = bad;
+  alter table holdings enable trigger holdings_currency_fixed;
   perform pg_temp.d1_events('D34.NS', 'yahoo', jsonb_build_array(jsonb_build_object('ex_date', t - 20, 'amount', 5, 'currency', 'INR')));
   perform pg_temp.d1_events('D34US', 'alphavantage', jsonb_build_array(jsonb_build_object('ex_date', t - 20, 'amount', 0.5)));
   r := earn_dividends();
@@ -5196,7 +5200,9 @@ begin
      or not exists (select 1 from jsonb_array_elements(r -> 'failures') f where f ->> 'holding_id' = bad::text)) is not false then
     raise exception 'D1-34 FAILED: the run did not report the holding it could not do: %', r;
   end if;
+  alter table holdings disable trigger holdings_currency_fixed;
   update holdings set currency = 'INR' where id = bad;
+  alter table holdings enable trigger holdings_currency_fixed;
   raise notice 'D1-34 ok: one holding''s error is reported and the others are earned';
 end $$;
 
@@ -7245,6 +7251,45 @@ begin
     raise exception 'one write FAILED: save_debt is callable by anyone, or not by a member';
   end if;
   raise notice 'one write ok: a debt''s balance, its new account and its terms are saved together';
+end $$;
+
+-- SHR-420: a holding's trades and dividends are in its currency, so once it
+-- has any, the currency can't change: a change would re-read every past sale
+-- and receipt in another currency. Other edits, and resending the same
+-- currency, still save; a holding with no history can still be corrected.
+do $$
+declare c text;
+begin
+  insert into holdings (id, household_id, owner_member_id, is_shared, name, asset_class, currency, quantity, avg_price, value_aed, funds_account_id) values
+    ('42000000-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222', false, 'C1 sold', 'us_equity', 'USD', 10, 100, 0, 'd1a00000-0000-0000-0000-000000000001'),
+    ('42000000-0000-0000-0000-000000000002', '11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222', false, 'C1 paid', 'us_equity', 'USD', 10, 100, 0, null),
+    ('42000000-0000-0000-0000-000000000003', '11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222', false, 'C1 new', 'us_equity', 'USD', 10, 100, 0, null);
+  insert into holding_trades (household_id, holding_id, member_id, kind, trade_date, units, price, source)
+  values ('11111111-1111-1111-1111-111111111111', '42000000-0000-0000-0000-000000000001', '22222222-2222-2222-2222-222222222222', 'opening', '2026-10-01', 10, 100, 'opening');
+  insert into holding_trades (household_id, holding_id, member_id, kind, trade_date, units, price, funds_account_id, source)
+  values ('11111111-1111-1111-1111-111111111111', '42000000-0000-0000-0000-000000000001', '22222222-2222-2222-2222-222222222222', 'sell', '2026-10-02', 1, 120, 'd1a00000-0000-0000-0000-000000000001', 'app');
+  insert into holding_dividends (household_id, holding_id, ex_date, currency, units, units_basis, per_share, tax_pct,
+    expected_gross, expected_tax, expected_fees, expected_net, status, source)
+  values ('11111111-1111-1111-1111-111111111111', '42000000-0000-0000-0000-000000000002', '2026-10-10', 'USD', 10, 'trades', 0.5, 30,
+    5, 1.5, 0, 3.5, 'earned', 'feed');
+
+  begin
+    update holdings set currency = 'INR' where id = '42000000-0000-0000-0000-000000000001';
+    raise exception 'SHR-420 FAILED: a sold holding''s currency changed';
+  exception when check_violation then null;
+  end;
+  begin
+    update holdings set currency = 'AED' where id = '42000000-0000-0000-0000-000000000002';
+    raise exception 'SHR-420 FAILED: the currency of a holding with a dividend changed';
+  exception when check_violation then null;
+  end;
+  update holdings set name = 'C1 sold, renamed', currency = 'USD' where id = '42000000-0000-0000-0000-000000000001';
+  select currency into c from holdings where id = '42000000-0000-0000-0000-000000000001';
+  if (c <> 'USD') is not false then raise exception 'SHR-420 FAILED: a sold holding is in %', c; end if;
+  update holdings set currency = 'INR' where id = '42000000-0000-0000-0000-000000000003';
+  select currency into c from holdings where id = '42000000-0000-0000-0000-000000000003';
+  if (c <> 'INR') is not false then raise exception 'SHR-420 FAILED: a holding with no history could not be corrected (%)', c; end if;
+  raise notice 'SHR-420 ok: a holding''s currency is fixed once it has trades or dividends';
 end $$;
 
 rollback;
