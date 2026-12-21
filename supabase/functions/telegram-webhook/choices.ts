@@ -369,7 +369,13 @@ export async function handleChoiceTap(callback: Record<string, unknown>): Promis
     await answer();
     return new Response("ok");
   }
-  const { data: member } = await supabase.from("household_members").select("id, household_id").eq("telegram_user_id", from.id).maybeSingle();
+  const { data: member, error: memberError } = await supabase.from("household_members").select("id, household_id").eq("telegram_user_id", from.id).maybeSingle();
+  // Said as the other taps say it (confirmations.ts), not "isn't one of your
+  // entries" (SHR-436).
+  if (memberError) {
+    await answer("Couldn't check that just now. Nothing changed — try again in a minute.");
+    return new Response("ok");
+  }
   const { data: found } = member
     ? await supabase.from("intake").select(INTAKE_COLUMNS).eq("id", choice.intakeId).eq("household_id", member.household_id).eq("member_id", member.id).maybeSingle()
     : { data: null };

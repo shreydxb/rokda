@@ -794,7 +794,10 @@ went: Overview's Plan strip and To do say what it said.
   (`merchant_category_counts`), and only then the model's guess. Anything
   uncertain goes to the Inbox. A message read in full that holds no
   expense, income or refund is answered and not kept there, nor is one with
-  no amount and no photo that the AI service could not read.
+  no amount and no photo that the AI service could not read. An item of a
+  message whose details could not be saved is named in the reply: the first
+  waits in the Inbox as sent ("I couldn't fill in …"), a later one is to be
+  sent again ("I couldn't save …"). Neither is shown with Record.
 - An expense read in full is shown in two lines (`Bakery · AED 42`, then
   `Groceries · Bank card · 3 Oct`) with Record, Category, Account and
   Discard. Record records it, after a last look for the same expense

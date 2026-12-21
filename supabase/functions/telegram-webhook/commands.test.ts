@@ -259,3 +259,57 @@ freshTest("/undo after a list's Record all says a list has no undo, and never re
   assertEquals(capturedIntake().map((r) => r.status), ["approved", "approved", "approved"]);
   assertEquals(backend.rpcCalls.filter((c) => c.fn === "undo_intake_approval").length, 0);
 });
+
+// SHR-436: an update does its whole job or goes back for Telegram to send
+// again. A member lookup that fails is not "no such member": the bot used to
+// send a linked member the linking instructions, and a receipt sent in that
+// moment never reached the Inbox.
+freshTest("a failed member lookup sends the update back, and the redelivery captures it once", async () => {
+  backend.faults.failReads = ["household_members"];
+  const failed = await handler(textUpdate(9901, "42 groceries"));
+  assertEquals(failed.status, 500);
+  assertEquals(capturedIntake().length, 0);
+  assertEquals(backend.telegramSent.length, 0, "a linked member was told how to link");
+
+  backend.faults.failReads = [];
+  const again = await handler(textUpdate(9901, "42 groceries"));
+  assertEquals(again.status, 200);
+  assertEquals(capturedIntake().length, 1);
+});
+
+freshTest("a failed member lookup on a reaction sends the update back", async () => {
+  backend.faults.failReads = ["household_members"];
+  const res = await handler(reactionUpdate(9902, 1001, "👍"));
+  assertEquals(res.status, 500);
+});
+
+freshTest("a failed member lookup on a tap says so, not that the entry isn't theirs", async () => {
+  const prompt = await capture(9903);
+  backend.faults.failReads = ["household_members"];
+  await handler(tapUpdate(9904, prompt.id, prompt.buttons.find((b) => b.text === "Record")!.callback_data!));
+  const toast = backend.telegramCalls.filter((c) => c.method === "answerCallbackQuery").at(-1)?.body.text;
+  assertEquals(toast, "Couldn't check that just now. Nothing changed — try again in a minute.");
+  assertEquals(backend.tables.intake[0].status, "pending");
+});
+
+// A command whose answer Telegram refuses for now (a 429) was marked done
+// with no answer sent.
+for (const command of ["/brief", "/inbox", "/help"]) {
+  freshTest(`${command} refused by Telegram goes back for a retry, and the redelivery answers once`, async () => {
+    backend.faults.refuseFirstSends = 1;
+    const refused = await handler(textUpdate(9910, command));
+    assertEquals(refused.status, 500);
+    assertEquals(backend.telegramSent.length, 0);
+
+    const again = await handler(textUpdate(9910, command));
+    assertEquals(again.status, 200);
+    assertEquals(backend.telegramSent.length, 1);
+  });
+}
+
+// Refused for good (the member blocked the bot): trying again would not help.
+freshTest("a command answer refused for good is not retried", async () => {
+  backend.faults.blockedChats = [TELEGRAM_USER];
+  const res = await handler(textUpdate(9911, "/brief"));
+  assertEquals(res.status, 200);
+});
