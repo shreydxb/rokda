@@ -249,7 +249,8 @@ from the owner, and returns its review in this form for the owner to paste.
 - Pure logic goes in `src/lib/*.js` with a `*.test.js` beside it. Screens in
   `src/screens/**` get a `*.test.jsx` for behaviour that matters.
 - Anything the bot shares with the app lives in both `src/lib/` and
-  `supabase/functions/_shared/applib/`, identical
+  `supabase/functions/_shared/applib/`. The bot's copy may be trimmed to
+  what it uses; each declaration both files have is identical
   (`scripts/applib-parity.test.mjs`).
 - `design/prototype/` is the authority on look (graphite and iris, Geist;
   `design/README.md`).

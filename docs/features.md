@@ -92,6 +92,10 @@ plan holds.
   opening in its editor, with a link to every record in Activity (All dates).
 - The Both / Me / Partner scope in the sidebar applies throughout (shared rows
   split evenly between the two individual scopes).
+- **First run**: a household with nothing recorded yet sees one card,
+  "Figures appear with the first record.", with **+ Transaction** and
+  **+ Account**, in place of the figures, which stay blank rather than
+  reading as zero.
 
 ## Money (`/money`)
 
@@ -509,7 +513,7 @@ Net worth, which holds the accounts.
   fund is confirmed again before the answer); "Add a dividend"
   adds one the feed missed. A flagged one can be kept as it is or linked to
   the feed's dividend, and a feed dividend's one-off part given.
-- **Dividends**: dividends as passive income, in dirhams and in the scope
+- **Dividends**: dividends as passive income, in the display currency and in the scope
   chosen, with **Income** and **Tax years** as two views in the header
   beside the Feed chip (when the feed last checked, amber naming a share
   whose dividend or split check fails; behind it each market's last check,
