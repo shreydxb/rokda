@@ -358,6 +358,12 @@ describe('a traded holding', () => {
     cleanup();
   });
 
+  it('holds the currency when its dividends could not be loaded', async () => {
+    renderScreen(<HoldingEditor holding={{ ...traded, trades_version: 0 }} dividendsFailed householdId="hh" members={[]} onClose={() => {}} onSaved={async () => {}} />);
+    expect(screen.getByLabelText('Native currency').readOnly).toBe(true);
+    cleanup();
+  });
+
   it('shows the currency read-only once there are dividends, even without trades', async () => {
     const earned = { id: 'd-9', holding_id: 'h3', status: 'earned', ex_date: '2026-06-01', expected_net: 7 };
     renderScreen(<HoldingEditor holding={{ ...traded, trades_version: 0 }} dividends={[earned]} householdId="hh" members={[]} onClose={() => {}} onSaved={async () => {}} />);

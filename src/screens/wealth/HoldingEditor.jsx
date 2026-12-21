@@ -132,8 +132,9 @@ export default function HoldingEditor({
   // never loaded can't show whether there are any, so no Delete then either.
   const receivedDividends = holding && dividends.some((d) => d.holding_id === holding.id && (d.status === 'received' || d.status === 'presumed'));
   // Its trades and dividends are in its currency, so the database refuses to
-  // change it once there are any (SHR-420).
-  const currencyFixed = traded || (!!holding && dividends.some((d) => d.holding_id === holding.id));
+  // change it once there are any (SHR-420). Dividends that never loaded
+  // can't show whether there are any, so the currency is held then too.
+  const currencyFixed = traded || (!!holding && (dividendsFailed || dividends.some((d) => d.holding_id === holding.id)));
   const deletable = holding && !gone && !(traded && tradesFailed) && !buysOrSales && !dividendsFailed && !receivedDividends;
   // A holding deleted elsewhere is only shown, to copy from: a save, a
   // trade or a dividend would act on nothing (the fresh review of PR 5).

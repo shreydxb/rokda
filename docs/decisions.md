@@ -2953,13 +2953,14 @@ sales made, in dirhams.
   counts) or any dividend, the database refuses to change its currency
   (`holdings_currency_fixed`). Other edits, and saving the same currency
   again, go through. The editor shows the currency read-only then, and says
-  why.
+  why; it also holds it when the holding's dividends didn't load.
 - **A dividend counts in its own currency.** Each dividend already stores
   the currency it was recorded in, which had to be its holding's. Dividend
   totals and "coming up" now read that, not the holding's.
 - **Not here:** correcting a holding created in the wrong currency. One with
-  only its opening entry can be deleted and added again; one with buys,
-  sales or received dividends can't, and would need a flow of its own.
+  only its opening entry, or dividends not yet received, can be deleted and
+  added again; one with buys, sales or received dividends can't, and would
+  need a flow of its own.
 
 ## A broker's cash is an account
 

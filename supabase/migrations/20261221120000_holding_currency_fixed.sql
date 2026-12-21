@@ -3,10 +3,12 @@
 -- holding's when it is recorded. Changing the currency afterwards would re-read
 -- every past sale and receipt in another currency, so once a holding has any,
 -- its currency is fixed (SHR-420). A holding with neither can still be
--- corrected.
+-- corrected. Security definer, like the delete guard on traded holdings, so
+-- the check sees every trade and dividend whatever a member's read policies.
 create or replace function private.check_holding_currency_fixed()
 returns trigger
 language plpgsql
+security definer
 set search_path = ''
 as $$
 begin
