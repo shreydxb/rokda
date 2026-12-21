@@ -509,7 +509,7 @@ cannot, because none of those four is a row in `public`.
 
    That fails on a job that is missing, inactive, aimed at another project, or
    no longer carrying the authentication its endpoint requires, and when the
-   vault has no usable `scheduler_secret`.
+   vault has no usable `scheduler_secret` or no `telegram_webhook_secret`.
 8. **Reconcile the migration history.** Applying the migrations with `psql`
    populates the schema and leaves `supabase_migrations.schema_migrations`
    empty, so the CLI believes nothing has been applied and

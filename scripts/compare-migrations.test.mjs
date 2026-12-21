@@ -288,3 +288,44 @@ describe('a trailing statement terminator is framing, not SQL', () => {
     expect(compare(repo, without)[0].status).toBe('differs');
   });
 });
+
+// SHR-437: compare() kept only the last applied row for each name, so an older
+// row with the same name and other contents was dropped and the result read
+// "equivalent". Each applied row is now matched once.
+describe('SHR-437: every applied row is matched once', () => {
+  const current = (sql, version) => ({ name: 'x', version, fingerprint: fingerprint(sql), fingerprintVersion: FINGERPRINT_VERSION });
+
+  it('reports an older extra row with the same name as drift', () => {
+    const repo = [{ name: 'x', version: '2', fingerprint: fingerprint('select 1;') }];
+    const applied = [current('select 666;', '1'), current('select 1;', '2')];
+    const rows = compare(repo, applied);
+    expect(rows.map((r) => [r.status, r.appliedVersion])).toEqual([['equivalent', '2'], ['applied-only', '1']]);
+    expect(rows.some(isDrift)).toBe(true);
+  });
+
+  it('reports a duplicate row with the same contents as drift too', () => {
+    const repo = [{ name: 'x', version: '2', fingerprint: fingerprint('select 1;') }];
+    const rows = compare(repo, [current('select 1;', '2'), current('select 1;', '3')]);
+    expect(rows.map((r) => classify(r))).toEqual(['applied-equivalent', 'drift']);
+  });
+
+  it('still reports a version mismatch when the only row has another id', () => {
+    const repo = [{ name: 'x', version: '2', fingerprint: fingerprint('select 1;') }];
+    const rows = compare(repo, [current('select 1;', '9')]);
+    expect(rows.map((r) => classify(r))).toEqual(['version-mismatch']);
+  });
+
+  it('pairs two repository migrations of one name with their own versions, whatever the order', () => {
+    const repo = [
+      { name: 'x', version: '1', fingerprint: fingerprint('select 1;') },
+      { name: 'x', version: '2', fingerprint: fingerprint('select 2;') },
+    ];
+    const rows = compare(repo, [current('select 2;', '2'), current('select 1;', '1')]);
+    expect(rows.map((r) => classify(r))).toEqual(['applied-equivalent', 'applied-equivalent']);
+  });
+
+  it('reports a row whose name the repository does not have as drift', () => {
+    const rows = compare([], [current('select 1;', '1')]);
+    expect(rows.map((r) => classify(r))).toEqual(['drift']);
+  });
+});

@@ -244,6 +244,12 @@ jobs:
       - name: Check the catalog fingerprint
         run: bash scripts/catalog-fingerprint.test.sh
 
+      # The release job runs verify-cron-targets.sql against production. This
+      # proves it fails when a job can't authenticate: a missing or empty
+      # secret, or a job aimed at another project (SHR-437).
+      - name: Check the scheduled jobs' check
+        run: bash scripts/verify-cron-targets.test.sh
+
       - name: Check the behaviour the migrations guarantee
         run: |
           psql -d postgres -v ON_ERROR_STOP=1 -q -c 'create database rokda_behaviour;'

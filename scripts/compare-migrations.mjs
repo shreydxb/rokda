@@ -182,11 +182,18 @@ export function repoMigrations(dir = MIGRATIONS_DIR) {
 }
 
 // Pairs repository and applied migrations by NAME — the versions are known to
-// differ, and name plus order is the only correspondence that survives.
+// differ, and name plus order is the only correspondence that survives. Each
+// applied row is used once (SHR-437): a second row of the same name, older or
+// not, is left over and reported as applied-only drift instead of being
+// dropped. A row with the repository's own version is taken first, so two
+// migrations sharing a name each pair with their own.
 export function compare(repo, applied) {
-  const appliedByName = new Map(applied.map((m) => [m.name, m]));
-  const rows = repo.map((local) => {
-    const remote = appliedByName.get(local.name);
+  const unmatched = [...applied];
+  const take = (row) => (row ? unmatched.splice(unmatched.indexOf(row), 1)[0] : undefined);
+  const exact = repo.map((local) => take(unmatched.find((m) => m.name === local.name && m.version === local.version)));
+  const pairs = repo.map((local, i) => exact[i] ?? take(unmatched.find((m) => m.name === local.name)));
+  const rows = repo.map((local, i) => {
+    const remote = pairs[i];
     if (!remote) return { name: local.name, status: 'not-applied', localVersion: local.version };
     // An applied entry recorded under an older fingerprint version can't be
     // honestly compared: a "differs" here could mean real drift, or just
@@ -217,9 +224,7 @@ export function compare(repo, applied) {
       versionMatches: local.version === remote.version,
     };
   });
-  const appliedOnly = applied
-    .filter((m) => !repo.some((l) => l.name === m.name))
-    .map((m) => ({ name: m.name, status: 'applied-only', appliedVersion: m.version }));
+  const appliedOnly = unmatched.map((m) => ({ name: m.name, status: 'applied-only', appliedVersion: m.version }));
   return [...rows, ...appliedOnly];
 }
 
@@ -340,7 +345,7 @@ if (isMainModule) {
   console.log(`\n${rows.length} migrations`);
   console.log(`  ${tally['applied-equivalent']} applied, equivalent, same version id`);
   console.log(`  ${tally['version-mismatch']} applied and equivalent but under a DIFFERENT version id`);
-  console.log(`  ${tally.drift} drifting (content differs, or applied but absent from the repository)`);
+  console.log(`  ${tally.drift} drifting (content differs, or an applied row no repository migration accounts for)`);
   console.log(`  ${tally.pending} awaiting deployment (in the repository, not applied)`);
   console.log(`  ${tally.unverifiable} unverifiable`);
   // Always printed, because "which database is this, and how long ago" is the
