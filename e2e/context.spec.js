@@ -81,12 +81,10 @@ test("an old link to a month's statements opens the ones that closed that month,
 test('a save that matched no row stays open with an error', async ({ page }) => {
   let attempted = false;
   await open(page, '/money?tab=activity');
-  await page.route('**/rest/v1/transactions*', async (route) => {
-    if (route.request().method() === 'PATCH') {
-      attempted = true;
-      return route.fulfill({ status: 200, json: [], headers: { 'content-range': '*/0' } });
-    }
-    return route.fallback();
+  // Deleted elsewhere: the record's write finds nothing to change.
+  await page.route('**/rest/v1/rpc/update_transaction', async (route) => {
+    attempted = true;
+    return route.fulfill({ status: 404, json: { code: 'P0002', message: 'transaction not found', details: null, hint: null } });
   });
   await page.locator('.om-tx-row .mn-open').first().click();
   const editor = page.getByRole('dialog', { name: 'Edit transaction' });

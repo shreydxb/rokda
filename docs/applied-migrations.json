@@ -828,5 +828,12 @@
   "fingerprint": "72edb6a49a7c32ddace878525baf09a0",
   "framingFingerprint": "8076db05edc34d642a220538a7e8005b",
   "fingerprintVersion": 2
+ },
+ {
+  "version": "20261221081003",
+  "name": "one_write_edits",
+  "fingerprint": "6050e7911cc165eef958a5897d3b2b3d",
+  "framingFingerprint": "a5eff4263645efae0810f17023862e0b",
+  "fingerprintVersion": 2
  }
 ]

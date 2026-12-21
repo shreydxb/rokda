@@ -51,7 +51,7 @@ test("a linked split refund's amount can be changed, and only the amount is sent
   await stubSupabase(page, {
     tables: { transactions, transaction_links: [{ id: 'refund-link', household_id: ids.HH, kind: 'refund', from_transaction_id: P, to_transaction_id: R }] },
     onRest: (request) => {
-      if (request.method() === 'PATCH') patches.push(request.postDataJSON());
+      if (request.url().includes('/rpc/update_transaction')) patches.push(request.postDataJSON().p_row);
     },
   });
   await page.goto('/money?tab=activity', { waitUntil: 'domcontentloaded' });

@@ -6,7 +6,8 @@ import { renderScreen } from '../../test/renderScreen';
 // Every call the editor makes, in order, answered from a small in-memory
 // household. Rules written here are kept, so a retry sees what an earlier
 // attempt left behind, as it would against the database.
-const db = { log: [], rules: [], failures: {}, updatedRows: [{ id: 't1' }] };
+// `found` false: the record was deleted elsewhere, so its write finds nothing.
+const db = { log: [], rules: [], failures: {}, found: true };
 const run = (q) => {
   const key = `${q.table}.${q.op ?? 'select'}`;
   db.log.push({ key, payload: q.payload });
@@ -15,7 +16,7 @@ const run = (q) => {
     if (failure.once) delete db.failures[key];
     return { data: null, error: { message: failure.message } };
   }
-  if (key === 'transactions.update') return { data: db.updatedRows, error: null };
+  if (key === 'transactions.update') return { data: null, error: db.found ? null : { code: 'P0002', message: 'transaction t1 not found' } };
   if (key === 'category_rules.select') return { data: db.rules.map((r) => ({ ...r })), error: null };
   if (key === 'category_rules.insert') {
     const row = { id: `rule-${db.rules.length + 1}`, archived: false, created_at: '2026-10-18T09:00:00Z', ...q.payload };
@@ -44,7 +45,9 @@ vi.mock('../../lib/supabaseClient', () => ({
       };
       return api;
     },
-    rpc: (name) => {
+    rpc: (name, args) => {
+      // The record's write is one call (SHR-434), logged as the update it is.
+      if (name === 'update_transaction') return Promise.resolve(run({ table: 'transactions', op: 'update', payload: args.p_row }));
       db.log.push({ key: `rpc.${name}` });
       return Promise.resolve({ data: null, error: null });
     },
@@ -115,7 +118,7 @@ beforeEach(() => {
   db.log = [];
   db.rules = [];
   db.failures = {};
-  db.updatedRows = [{ id: 't1' }];
+  db.found = true;
   db.loseInsertAnswer = false;
 });
 afterEach(cleanup);
@@ -274,7 +277,7 @@ describe('Failures', () => {
   });
 
   it('adds no rule when the update changed no row', async () => {
-    db.updatedRows = [];
+    db.found = false;
     const { onSaved } = open();
     chooseGroceries();
     fireEvent.click(rememberBox());

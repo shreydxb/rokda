@@ -24,20 +24,6 @@ export async function saveTransaction(
   { tx, newId, householdId, payload, lines, amountAed, unlinkId, unsplit, linkTo, keptAlongside, edits },
   memory,
 ) {
-  // A linked refund stops being one only once it is unlinked from its
-  // purchase; the database refuses the change otherwise.
-  if (unlinkId) {
-    const { error } = await supabase.rpc('unlink_refund', { p_link_id: unlinkId });
-    if (error) return { error: error.message };
-  }
-
-  // Was split and no longer is: one category again first, so the update
-  // below can set it.
-  if (unsplit) {
-    const { error } = await supabase.rpc('unsplit_transaction', { p_transaction_id: tx.id, p_category_id: payload.category_id });
-    if (error) return { error: error.message };
-  }
-
   const splitting = lines != null;
   const { covers_months: covers, ...rest } = payload;
   // Months covered sent with any try of a new record may be saved in it.
@@ -53,9 +39,9 @@ export async function saveTransaction(
     memory.saved = true;
     rewrite = !!error;
   }
-  // An update that changed no row was not a save: the record was deleted
-  // elsewhere, or the change wasn't allowed. Nothing after it (the split,
-  // the history) runs, and the editor stays open (QA re-review, 17 October).
+  // A record not found was not saved: it was deleted elsewhere, or the
+  // change wasn't allowed. Nothing after it (the split, the history) runs,
+  // and the editor stays open (QA re-review, 17 October).
   const id = tx ? tx.id : newId;
   if (rewrite) {
     // A new record's months covered, left blank, were filled from a bill's
@@ -63,9 +49,13 @@ export async function saveTransaction(
     // an update doesn't do again: the rewrite leaves them be, unless a try
     // before sent some, which blanking them now clears.
     const row = !tx && covers == null && !memory.coversSent ? rest : payload;
-    const { data, error } = await supabase.from('transactions').update(row).eq('id', id).select('id');
+    // A linked refund stops being one only once it is unlinked from its
+    // purchase, and a split record takes a category only once it is one
+    // category again. Both go with the record's write, in one transaction,
+    // so a refused write leaves them for the next try (SHR-434).
+    const { error } = await supabase.rpc('update_transaction', { p_id: id, p_row: row, p_unlink_id: unlinkId ?? null, p_unsplit: !!unsplit });
+    if (error?.code === 'P0002') return { error: "This record wasn't saved: it may have been deleted or changed elsewhere. Close it, refresh, and open it again." };
     if (error) return { error: error.message };
-    if ((data?.length ?? 0) !== 1) return { error: "This record wasn't saved: it may have been deleted or changed elsewhere. Close it, refresh, and open it again." };
   }
 
   if (splitting) {

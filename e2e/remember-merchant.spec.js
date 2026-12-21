@@ -71,7 +71,7 @@ test('a corrected merchant is remembered after the record saves, and Activity ke
   await expect(editor).toHaveCount(0);
   const notice = page.getByRole('status').filter({ hasText: 'remembered' });
   await expect(notice).toContainText('future entries whose merchant contains “Carrefour” go to Dining out');
-  expect(writes.slice(0, 4)).toEqual(['PATCH transactions', 'POST transaction_edits', 'GET category_rules', 'POST category_rules']);
+  expect(writes.slice(0, 4)).toEqual(['POST rpc/update_transaction', 'POST transaction_edits', 'GET category_rules', 'POST category_rules']);
   expect(added).toHaveLength(1);
   expect(added[0]).toMatchObject({ household_id: ids.HH, pattern: 'Carrefour', match_type: 'contains', category_id: ids.C_DINING });
 
@@ -104,7 +104,7 @@ test('a rule that fails is retried alone, without saving the record again', asyn
   await expect(editor.getByRole('alert')).toContainText('upstream unavailable');
   await editor.getByRole('button', { name: 'Try the rule again' }).click();
   await expect(editor).toHaveCount(0);
-  expect(writes.filter((w) => w === 'PATCH transactions')).toHaveLength(1);
+  expect(writes.filter((w) => w === 'POST rpc/update_transaction')).toHaveLength(1);
   expect(writes.filter((w) => w === 'POST transaction_edits')).toHaveLength(1);
   expect(added).toHaveLength(1);
 });
@@ -138,7 +138,7 @@ test('a rule that files the merchant elsewhere is explained and linked, and the 
   await editor.getByRole('button', { name: 'Save changes' }).click();
   await expect(editor).toHaveCount(0);
   await expect(page.getByRole('status').filter({ hasText: 'Saved without a merchant rule' })).toBeVisible();
-  expect(writes).toContain('PATCH transactions');
+  expect(writes).toContain('POST rpc/update_transaction');
   expect(writes).not.toContain('POST category_rules');
   expect(added).toHaveLength(0);
 });

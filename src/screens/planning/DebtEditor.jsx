@@ -141,43 +141,13 @@ export default function DebtEditor({ debt, householdId, members, accounts = [], 
       setError(message);
     };
 
-    // The loan's account first, so the debt can point at it.
-    let accountId = linked?.id ?? null;
-    let createdAccount = null;
+    // The loan's account and the debt are saved in one write (save_debt), so
+    // a refusal leaves both as they were and saving again works (SHR-434).
+    // A new account is made from the debt's own name, balance and owner. A
+    // new balance entered here is a new balance for the account, confirmed
+    // now, written only over the one the editor showed.
     const openedBalance = linked ? (filledFrom?.id === linked.id ? filledFrom.balance : linked.balance) : null;
     const typedBalance = linked && !foreign && Number(form.balance) !== amountOwed(linked, openedBalance);
-    if (form.account === NEW) {
-      const { data: created, error: accountError } = await supabase
-        .from('accounts')
-        .insert({
-          household_id: householdId,
-          name: form.name.trim(),
-          type: 'loan',
-          currency: 'AED',
-          balance: Number(form.balance),
-          is_shared: form.owner === 'shared',
-          owner_member_id: form.owner === 'shared' ? null : form.owner,
-          balance_as_of: new Date().toISOString(),
-        })
-        .select('id')
-        .single();
-      if (accountError) return fail(accountError.message);
-      accountId = created.id;
-      createdAccount = created.id;
-    } else if (typedBalance) {
-      // A new balance entered here is a new balance for the account, confirmed
-      // today, written only over the one the editor showed.
-      const now = new Date().toISOString();
-      const { data: written, error: accountError } = await supabase
-        .from('accounts')
-        .update({ balance: Number(form.balance), balance_as_of: now, updated_at: now })
-        .eq('id', linked.id)
-        .eq('balance', openedBalance)
-        .select('id');
-      if (accountError) return fail(accountError.message);
-      if (!written?.length) return fail(`${linked.name}'s balance was changed after you opened this, so neither it nor the debt was saved. Cancel and open the debt again to see the new balance.`);
-    }
-
     const payload = {
       household_id: householdId,
       name: form.name.trim(),
@@ -188,17 +158,20 @@ export default function DebtEditor({ debt, householdId, members, accounts = [], 
       minimum_payment: Number(minimumText),
       // A linked debt belongs to whoever its account does.
       ...(linked ? accountOwner(linked) : { is_shared: form.owner === 'shared', owner_member_id: form.owner === 'shared' ? null : form.owner }),
-      account_id: accountId,
+      account_id: linked?.id ?? null,
       payment_category_id: form.payment_category || null,
     };
 
-    const query = debt ? supabase.from('debts').update(payload).eq('id', debt.id) : supabase.from('debts').insert(payload);
-    const { error: saveError } = await query;
-    if (saveError) {
-      // Leave no account behind for a debt that was never saved.
-      if (createdAccount) await supabase.from('accounts').delete().eq('id', createdAccount);
-      return fail(saveError.message);
-    }
+    const { data: saved, error: saveError } = await supabase.rpc('save_debt', {
+      p_debt_id: debt?.id ?? null,
+      p_debt: payload,
+      p_new_account: form.account === NEW,
+      p_balance: typedBalance ? Number(form.balance) : null,
+      p_opened_balance: typedBalance ? openedBalance : null,
+    });
+    if (saveError?.code === 'P0002') return fail("This debt wasn't saved: it may have been deleted elsewhere. Close it and open Goals & debts again.");
+    if (saveError) return fail(saveError.message);
+    if (!saved) return fail(`${linked.name}'s balance was changed after you opened this, so neither it nor the debt was saved. Cancel and open the debt again to see the new balance.`);
     setSaving(false);
     await onSaved();
   }

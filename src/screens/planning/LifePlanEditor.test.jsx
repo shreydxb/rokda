@@ -3,13 +3,14 @@ import { screen, fireEvent, waitFor } from '@testing-library/dom';
 import { renderScreen } from '../../test/renderScreen';
 import LifePlanEditor from './LifePlanEditor';
 
-const calls = vi.hoisted(() => ({ upserts: [], deletes: [], updates: [], inserts: [] }));
+// `refuse` names tables whose next write is refused.
+const calls = vi.hoisted(() => ({ upserts: [], deletes: [], updates: [], inserts: [], refuse: new Set() }));
 vi.mock('../../lib/supabaseClient', () => ({
   supabase: {
     from: (table) => ({
       upsert: async (row, options) => {
         calls.upserts.push({ table, row, options });
-        return { error: null };
+        return { error: calls.refuse.delete(table) ? { message: `${table} refused` } : null };
       },
       insert: async (row) => {
         calls.inserts.push({ table, row });
@@ -45,6 +46,7 @@ function renderEditor(props = {}) {
 const type = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 beforeEach(() => {
+  calls.refuse.clear();
   calls.upserts.length = 0;
   calls.deletes.length = 0;
   calls.updates.length = 0;
@@ -110,6 +112,34 @@ describe('LifePlanEditor', () => {
     expect(byTable.planning_assumptions.row).not.toHaveProperty('nominal_return_pct');
     expect(byTable.planning_assumptions.row).not.toHaveProperty('assumptions_saved_at');
     expect(calls.deletes).toEqual([]);
+  });
+
+  // SHR-434: the parts are separate writes. One refused, the drawer says
+  // what was saved and what wasn't, and Save plan sends the rest again.
+  it('names what was saved when one part is refused, and saves the rest on the next try', async () => {
+    calls.refuse.add('planning_assumptions');
+    const { onSaved } = renderEditor();
+    type("Alex's birth year", '1994');
+    type('Age to plan Alex to', '80');
+    type('Stop working in', '2054');
+    fireEvent.click(screen.getByText('Save plan'));
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe('Saved who it is for, but not the stop year, spending and returns: planning_assumptions refused. Press Save plan to save the rest.'),
+    );
+    expect(onSaved).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('Save plan'));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(calls.upserts.filter((c) => c.table === 'planning_assumptions').map((c) => c.row.retirement_year)).toEqual([2054, 2054]);
+  });
+
+  it('shows the error alone when nothing was saved', async () => {
+    calls.refuse.add('planning_assumptions');
+    calls.refuse.add('member_life');
+    renderEditor();
+    type("Alex's birth year", '1994');
+    type('Age to plan Alex to', '80');
+    fireEvent.click(screen.getByText('Save plan'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('member_life refused'));
   });
 
   it('takes a person out of the plan when their fields are cleared', async () => {

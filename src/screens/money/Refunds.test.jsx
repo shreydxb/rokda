@@ -4,7 +4,8 @@ import { act } from 'react';
 import { renderScreen } from '../../test/renderScreen';
 
 // A refund is linked to its purchase through link_refund(), after the refund
-// is saved, and unlinked through unlink_refund(); these check the editor
+// is saved, and unlinked through unlink_refund(), or with the record's own
+// write (update_transaction) when its type changes; these check the editor
 // offers the right purchases and calls each with the right records.
 const rpcs = [];
 const updates = [];
@@ -15,6 +16,7 @@ vi.mock('../../lib/supabaseClient', () => ({
   supabase: {
     rpc: (name, args) => {
       rpcs.push({ name, args });
+      if (name === 'update_transaction') updates.push(args.p_row);
       if (failing.delete(name)) return Promise.resolve({ error: { message: 'the connection dropped' } });
       return Promise.resolve({ error: null });
     },
@@ -24,14 +26,6 @@ vi.mock('../../lib/supabaseClient', () => ({
         inserts += 1;
         return Promise.resolve({ error: null });
       },
-      update: (row) => ({
-        eq: () => {
-          updates.push(row);
-          const done = Promise.resolve({ error: null });
-          done.select = () => Promise.resolve({ data: [{ id: 'saved' }], error: null });
-          return done;
-        },
-      }),
     }),
   },
 }));
@@ -143,14 +137,30 @@ describe('refund linking in the editor', () => {
     expect(updates[0]).not.toHaveProperty('category_id');
     expect(rpcs.map((r) => r.name)).not.toContain('split_transaction');
     expect(rpcs.map((r) => r.name)).not.toContain('unlink_refund');
+    expect(rpcs.find((r) => r.name === 'update_transaction').args).toMatchObject({ p_unlink_id: null, p_unsplit: false });
     expect(onSaved).toHaveBeenCalled();
   });
 
-  it('unlinks a refund first when it is changed to another type', async () => {
+  // SHR-434: with the record's write, so a refused write keeps the link.
+  it('unlinks a refund with its write when it is changed to another type', async () => {
     editor({ tx: refund, allTransactions: [purchase, refund], links });
     fireEvent.click(screen.getByRole('button', { name: 'Income' }));
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
-    expect(rpcs[0]).toEqual({ name: 'unlink_refund', args: { p_link_id: 'link-1' } });
+    expect(rpcs).toEqual([{ name: 'update_transaction', args: expect.objectContaining({ p_id: refund.id, p_unlink_id: 'link-1', p_row: expect.objectContaining({ kind: 'income' }) }) }]);
+  });
+
+  it('a refused change of type keeps the link, and saving again sends it with the write', async () => {
+    failing.add('update_transaction');
+    editor({ tx: refund, allTransactions: [purchase, refund], links });
+    fireEvent.click(screen.getByRole('button', { name: 'Income' }));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
+    expect(screen.getByRole('alert').textContent).toBe('the connection dropped');
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(rpcs.map((r) => [r.name, r.args.p_unlink_id])).toEqual([
+      ['update_transaction', 'link-1'],
+      ['update_transaction', 'link-1'],
+    ]);
   });
 
   it('lists a purchase’s refunds', () => {

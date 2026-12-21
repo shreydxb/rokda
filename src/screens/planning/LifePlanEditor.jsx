@@ -235,16 +235,26 @@ export default function LifePlanEditor({
         assumptions_saved_at: now,
       });
     }
-    const results = await Promise.all([
-      ...changedStops.map((c) => supabase.from('categories').update({ stops_after_work: stops.has(c.id) }).eq('id', c.id)),
-      supabase.from('member_life').upsert(rows, { onConflict: 'member_id' }),
-      cleared.length ? supabase.from('member_life').delete().in('member_id', cleared) : Promise.resolve({ error: null }),
-      supabase.from('planning_assumptions').upsert(plan, { onConflict: 'household_id' }),
-    ]);
+    // Separate writes, each safe to send again. When one is refused the
+    // drawer says which parts were saved; Save plan sends them all again,
+    // which saves the rest (SHR-434).
+    const parts = [
+      { name: 'which spending stops', writes: changedStops.map((c) => supabase.from('categories').update({ stops_after_work: stops.has(c.id) }).eq('id', c.id)) },
+      {
+        name: 'who it is for',
+        writes: [supabase.from('member_life').upsert(rows, { onConflict: 'member_id' }), ...(cleared.length ? [supabase.from('member_life').delete().in('member_id', cleared)] : [])],
+      },
+      { name: 'the stop year, spending and returns', writes: [supabase.from('planning_assumptions').upsert(plan, { onConflict: 'household_id' })] },
+    ].filter((part) => part.writes.length > 0);
+    const results = await Promise.all(parts.map((part) => Promise.all(part.writes)));
     setSaving(false);
-    const failed = results.find((r) => r.error);
-    if (failed) {
-      setError(failed.error.message);
+    const refusals = results.map((answers) => answers.find((r) => r.error)?.error.message);
+    const failed = parts.filter((_, i) => refusals[i]);
+    if (failed.length > 0) {
+      const saved = parts.filter((_, i) => !refusals[i]);
+      const message = refusals.find(Boolean);
+      const names = (list) => list.map((part) => part.name).join(' and ');
+      setError(saved.length > 0 ? `Saved ${names(saved)}, but not ${names(failed)}: ${message}. Press Save plan to save the rest.` : message);
       return;
     }
     await onSaved();

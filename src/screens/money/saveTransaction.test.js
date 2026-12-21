@@ -9,6 +9,12 @@ vi.mock('../../lib/supabaseClient', () => {
   return {
     supabase: {
       rpc: (name, args) => {
+        // The record's write, with what the edit gives up, is one call.
+        if (name === 'update_transaction') {
+          const { p_id, p_row, p_unlink_id, p_unsplit } = args;
+          calls.list.push(['update transactions', p_row, p_id, ...(p_unlink_id || p_unsplit ? [{ unlink: p_unlink_id, unsplit: p_unsplit }] : [])]);
+          return answer('update transactions', null);
+        }
         calls.list.push([name, args]);
         return answer(name, null);
       },
@@ -17,14 +23,6 @@ vi.mock('../../lib/supabaseClient', () => {
           calls.list.push([`insert ${table}`, row]);
           return answer(`insert ${table}`, null);
         },
-        update: (row) => ({
-          eq: (_, id) => ({
-            select: () => {
-              calls.list.push([`update ${table}`, row, id]);
-              return answer(`update ${table}`, [{ id }]);
-            },
-          }),
-        }),
       }),
     },
   };
@@ -134,21 +132,35 @@ describe('saveTransaction', () => {
     expect(calls.list[0][2]).toBe('draft-1');
   });
 
-  it('unlinks and unsplits first, and records the history last', async () => {
+  // SHR-434: removing the refund's link or the split goes with the record's
+  // write, in one call, so a refused write leaves both for the next try.
+  it('unlinks and unsplits with the record, in one write, and records the history last', async () => {
     const tx = { id: 't1' };
     const edits = [{ field: 'kind', old_value: 'Refund', new_value: 'Income' }];
     expect(await saveTransaction(step({ tx, unlinkId: 'link-1', unsplit: true, edits }), memory())).toEqual({});
-    expect(calls.list.map((c) => c[0])).toEqual(['unlink_refund', 'unsplit_transaction', 'update transactions', 'insert transaction_edits']);
-    expect(calls.list[1][1]).toEqual({ p_transaction_id: 't1', p_category_id: 'food' });
+    expect(calls.list.map((c) => c[0])).toEqual(['update transactions', 'insert transaction_edits']);
+    expect(calls.list[0]).toEqual(['update transactions', PAYLOAD, 't1', { unlink: 'link-1', unsplit: true }]);
   });
 
-  it('says when only the history failed, and stops at the first step that did', async () => {
+  it('sends the link and the split again with a retry after the write was refused', async () => {
+    const tx = { id: 't1' };
+    calls.fail = 'update transactions';
+    expect(await saveTransaction(step({ tx, unlinkId: 'link-1', unsplit: true }), memory())).toEqual({ error: 'update transactions refused' });
+    calls.fail = null;
+    calls.list.length = 0;
+    expect(await saveTransaction(step({ tx, unlinkId: 'link-1', unsplit: true }), memory())).toEqual({});
+    expect(calls.list).toEqual([['update transactions', PAYLOAD, 't1', { unlink: 'link-1', unsplit: true }]]);
+  });
+
+  it('says a record deleted elsewhere was not saved', async () => {
+    calls.fail = 'update transactions';
+    calls.failWith = { code: 'P0002', message: 'transaction t1 not found' };
+    expect((await saveTransaction(step({ tx: { id: 't1' } }), memory())).error).toMatch(/^This record wasn't saved: it may have been deleted or changed elsewhere/);
+  });
+
+  it('says when only the history failed', async () => {
     const tx = { id: 't1' };
     calls.fail = 'insert transaction_edits';
     expect(await saveTransaction(step({ tx, edits: [{ field: 'note', old_value: 'a', new_value: 'b' }] }), memory())).toEqual({ historyError: 'insert transaction_edits refused' });
-    calls.list.length = 0;
-    calls.fail = 'unlink_refund';
-    expect(await saveTransaction(step({ tx, unlinkId: 'link-1' }), memory())).toEqual({ error: 'unlink_refund refused' });
-    expect(calls.list.map((c) => c[0])).toEqual(['unlink_refund']);
   });
 });

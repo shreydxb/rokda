@@ -5,40 +5,23 @@ import { screen, fireEvent, waitFor } from '@testing-library/dom';
 import { renderScreen } from '../../test/renderScreen';
 import DebtEditor from './DebtEditor';
 
-// Every write the editor makes, in order.
-// `moved` makes a write conditional on the balance find nothing to update,
-// as when the account changed after the editor opened.
+// Every write the editor makes, in order. A save is one call, save_debt
+// (SHR-434), recorded with its arguments by name. `failDebt` refuses the
+// next save; `moved` answers that the account's balance changed after the
+// editor opened, so nothing was written.
 const calls = vi.hoisted(() => ({ writes: [], failDebt: false, moved: false }));
 vi.mock('../../lib/supabaseClient', () => ({
   supabase: {
+    rpc: async (name, args) => {
+      calls.writes.push({ rpc: name, debtId: args.p_debt_id, debt: args.p_debt, newAccount: args.p_new_account, balance: args.p_balance, openedBalance: args.p_opened_balance });
+      if (calls.failDebt) {
+        const error = calls.failDebt === true ? { message: 'debt refused' } : calls.failDebt;
+        calls.failDebt = false;
+        return { data: null, error };
+      }
+      return { data: !calls.moved, error: null };
+    },
     from: (table) => ({
-      insert: (row) => {
-        calls.writes.push({ table, op: 'insert', row });
-        const result = table === 'debts' && calls.failDebt ? { error: { message: 'debt refused' } } : { error: null };
-        return {
-          select: () => ({ single: async () => ({ data: { id: 'new-account' }, error: null }) }),
-          then: (resolve) => resolve(result),
-        };
-      },
-      update: (row) => {
-        const filters = {};
-        const write = () => calls.writes.push({ table, op: 'update', row, id: filters.id, ...('balance' in filters ? { onlyOver: filters.balance } : {}) });
-        const chain = {
-          eq: (column, value) => {
-            filters[column] = value;
-            return chain;
-          },
-          select: async () => {
-            write();
-            return { data: calls.moved ? [] : [{ id: filters.id }], error: null };
-          },
-          then: (resolve) => {
-            write();
-            return resolve({ error: null });
-          },
-        };
-        return chain;
-      },
       delete: () => ({
         eq: async (column, value) => {
           calls.writes.push({ table, op: 'delete', id: value });
@@ -87,20 +70,32 @@ describe('DebtEditor: where the balance lives', () => {
     fillTerms();
     fireEvent.click(screen.getByText('Add debt'));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
-    expect(calls.writes[0]).toMatchObject({ table: 'accounts', op: 'insert', row: { household_id: 'h', name: 'Car loan', type: 'loan', currency: 'AED', balance: 40000, is_shared: true } });
-    expect(calls.writes[0].row.balance_as_of).toBeTruthy();
-    expect(calls.writes[1]).toMatchObject({ table: 'debts', op: 'insert', row: { balance: 40000, account_id: 'new-account' } });
+    // The database makes the account from the debt's name, balance and owner.
+    expect(calls.writes).toEqual([
+      { rpc: 'save_debt', debtId: null, debt: expect.objectContaining({ household_id: 'h', name: 'Car loan', balance: 40000, is_shared: true, account_id: null }), newAccount: true, balance: null, openedBalance: null },
+    ]);
+    // save_debt saves the whole debt and refuses one missing a field.
+    expect(Object.keys(calls.writes[0].debt).sort()).toEqual(
+      ['account_id', 'apr_pct', 'balance', 'household_id', 'is_shared', 'minimum_payment', 'name', 'note', 'original_amount', 'owner_member_id', 'payment_category_id'],
+    );
   });
 
-  it('removes the account it made when the debt cannot be saved', async () => {
+  // SHR-434: the account and the debt are one write, so a refused debt
+  // leaves no account to clear up, and saving again makes both.
+  it('makes the account and the debt again when the first try was refused', async () => {
     calls.failDebt = true;
-    renderEditor();
+    const { onSaved } = renderEditor();
     type(screen.getByLabelText('Balance owed'), '40000');
     type(field('Name'), 'Car loan');
     fillTerms();
     fireEvent.click(screen.getByText('Add debt'));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('debt refused'));
-    expect(calls.writes.at(-1)).toEqual({ table: 'accounts', op: 'delete', id: 'new-account' });
+    fireEvent.click(screen.getByText('Add debt'));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(calls.writes.map((w) => [w.rpc, w.newAccount])).toEqual([
+      ['save_debt', true],
+      ['save_debt', true],
+    ]);
   });
 
   it('takes a linked account\'s balance, and writes a new one back to it', async () => {
@@ -111,8 +106,9 @@ describe('DebtEditor: where the balance lives', () => {
     type(screen.getByLabelText('Balance owed'), '36000');
     fireEvent.click(screen.getByText('Save changes'));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
-    expect(calls.writes[0]).toMatchObject({ table: 'accounts', op: 'update', id: 'loan', row: { balance: 36000 }, onlyOver: 38000 });
-    expect(calls.writes[1]).toMatchObject({ table: 'debts', op: 'update', id: 'd1', row: { balance: 36000, account_id: 'loan' } });
+    expect(calls.writes).toEqual([
+      { rpc: 'save_debt', debtId: 'd1', debt: expect.objectContaining({ balance: 36000, account_id: 'loan' }), newAccount: false, balance: 36000, openedBalance: 38000 },
+    ]);
   });
 
   it('links an existing debt to an account without touching the account', async () => {
@@ -123,7 +119,7 @@ describe('DebtEditor: where the balance lives', () => {
     expect(screen.getByLabelText('Balance owed').value).toBe('38000');
     fireEvent.click(screen.getByText('Save changes'));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
-    expect(calls.writes).toEqual([{ table: 'debts', op: 'update', id: 'd1', row: expect.objectContaining({ balance: 38000, account_id: 'loan' }) }]);
+    expect(calls.writes).toEqual([{ rpc: 'save_debt', debtId: 'd1', debt: expect.objectContaining({ balance: 38000, account_id: 'loan' }), newAccount: false, balance: null, openedBalance: null }]);
   });
 
   it('does not offer an account another debt already plans for', () => {
@@ -166,7 +162,7 @@ describe('DebtEditor: the rate and the minimum', () => {
     fillTerms('0', '0');
     fireEvent.click(screen.getByText('Add debt'));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
-    expect(calls.writes.at(-1)).toMatchObject({ table: 'debts', op: 'insert', row: { apr_pct: 0, minimum_payment: 0 } });
+    expect(calls.writes.at(-1)).toMatchObject({ rpc: 'save_debt', debtId: null, debt: { apr_pct: 0, minimum_payment: 0 } });
   });
 });
 
@@ -195,7 +191,7 @@ describe('DebtEditor: a balance changed while it is open', () => {
     type(field('APR (%/yr)'), '3.9');
     fireEvent.click(screen.getByText('Save changes'));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
-    expect(calls.writes).toEqual([{ table: 'debts', op: 'update', id: 'd1', row: expect.objectContaining({ apr_pct: 3.9, balance: 35000 }) }]);
+    expect(calls.writes).toEqual([{ rpc: 'save_debt', debtId: 'd1', debt: expect.objectContaining({ apr_pct: 3.9, balance: 35000 }), newAccount: false, balance: null, openedBalance: null }]);
   });
 
   it('writes a typed balance only over the one it showed, and says so when that had changed', async () => {
@@ -204,7 +200,35 @@ describe('DebtEditor: a balance changed while it is open', () => {
     type(screen.getByLabelText('Balance owed'), '36000');
     fireEvent.click(screen.getByText('Save changes'));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe("Car loan's balance was changed after you opened this, so neither it nor the debt was saved. Cancel and open the debt again to see the new balance."));
-    expect(calls.writes).toEqual([{ table: 'accounts', op: 'update', id: 'loan', row: expect.objectContaining({ balance: 36000 }), onlyOver: 38000 }]);
+    expect(calls.writes).toEqual([{ rpc: 'save_debt', debtId: 'd1', debt: expect.objectContaining({ balance: 36000 }), newAccount: false, balance: 36000, openedBalance: 38000 }]);
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  // SHR-434: the balance was written before the terms, so refused terms
+  // left the new balance, and saving again found its own write in the way.
+  it('saves a new balance and refused terms again from the same drawer, over the balance it showed', async () => {
+    calls.failDebt = true;
+    const { onSaved } = renderEditor({ debt, debts: [debt] });
+    type(screen.getByLabelText('Balance owed'), '36000');
+    fireEvent.click(screen.getByText('Save changes'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('debt refused'));
+    fireEvent.click(screen.getByText('Save changes'));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(calls.writes.map((w) => [w.balance, w.openedBalance])).toEqual([
+      [36000, 38000],
+      [36000, 38000],
+    ]);
+  });
+});
+
+describe('DebtEditor: a debt deleted elsewhere', () => {
+  it('says it was not saved, in words, not the database\'s', async () => {
+    calls.failDebt = { code: 'P0002', message: 'debt d1 not found' };
+    const debt = { id: 'd1', name: 'Car loan', note: '', balance: 40000, apr_pct: 3.5, minimum_payment: 2193, is_shared: true, account_id: 'loan' };
+    const { onSaved } = renderEditor({ debt, debts: [debt] });
+    type(field('APR (%/yr)'), '3.9');
+    fireEvent.click(screen.getByText('Save changes'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe("This debt wasn't saved: it may have been deleted elsewhere. Close it and open Goals & debts again."));
     expect(onSaved).not.toHaveBeenCalled();
   });
 });
@@ -219,7 +243,7 @@ describe('DebtEditor: whose debt it is', () => {
     expect(screen.queryByRole('button', { name: 'Shared' })).toBeNull();
     fireEvent.click(screen.getByText('Save changes'));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
-    expect(calls.writes.at(-1)).toMatchObject({ table: 'debts', row: { is_shared: false, owner_member_id: 'm1' } });
+    expect(calls.writes.at(-1)).toMatchObject({ rpc: 'save_debt', debt: { is_shared: false, owner_member_id: 'm1' } });
   });
 
   it('lets a debt with no account choose its owner', () => {
@@ -269,7 +293,7 @@ describe('DebtEditor: payments', () => {
     fireEvent.change(screen.getByLabelText('Payments filed under'), { target: { value: 'emi' } });
     fireEvent.click(screen.getByText('Save changes'));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
-    expect(calls.writes.at(-1)).toMatchObject({ table: 'debts', op: 'update', row: { payment_category_id: 'emi' } });
+    expect(calls.writes.at(-1)).toMatchObject({ rpc: 'save_debt', debtId: 'd1', debt: { payment_category_id: 'emi' } });
   });
 
   it('lists the payments filed under it, newest first, with what was paid', () => {
