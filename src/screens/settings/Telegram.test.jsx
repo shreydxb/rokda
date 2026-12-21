@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { screen, within, fireEvent, waitFor } from '@testing-library/react';
-import { act } from 'react';
+import { act, StrictMode } from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { renderScreen } from '../../test/renderScreen';
 
@@ -85,6 +85,10 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
+// Expiry times still to come, so the drawer reads the code as live.
+const LIVE = '2099-01-01T10:15:00Z';
+const LATER = '2099-01-01T10:20:00Z';
+
 const ME = { id: 'm1', display_name: 'Alex', role: 'owner', user_id: 'u1', telegram_user_id: 1 };
 const PARTNER = { id: 'm2', display_name: 'Sam', role: 'member', user_id: 'u2', telegram_user_id: null };
 
@@ -94,14 +98,15 @@ function Where() {
 }
 const where = () => screen.getByTestId('where').textContent;
 
-async function renderTelegram({ me = ME, at = '/settings?tab=telegram', reload = vi.fn() } = {}) {
+async function renderTelegram({ me = ME, at = '/settings?tab=telegram', reload = vi.fn(), strict = false } = {}) {
+  const page = (
+    <MemoryRouter initialEntries={[at]}>
+      <Telegram household={{ id: 'h1' }} members={[ME, PARTNER]} me={me} loading={false} reload={reload} />
+      <Where />
+    </MemoryRouter>
+  );
   await act(async () => {
-    renderScreen(
-      <MemoryRouter initialEntries={[at]}>
-        <Telegram household={{ id: 'h1' }} members={[ME, PARTNER]} me={me} loading={false} reload={reload} />
-        <Where />
-      </MemoryRouter>,
-    );
+    renderScreen(strict ? <StrictMode>{page}</StrictMode> : page);
   });
 }
 // The drawer opened from the page, by its Link button: only then does it
@@ -320,7 +325,7 @@ describe('Telegram: the link drawer', () => {
 
   it('stops showing the code once it is used, and reads the household again', async () => {
     const reload = vi.fn();
-    calls.member = { telegram_user_id: null, telegram_link_code_expires_at: '2026-12-15T10:15:00Z' };
+    calls.member = { telegram_user_id: null, telegram_link_code_expires_at: LIVE };
     await renderTelegram({ reload });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Link Sam' })));
     const drawer = screen.getByRole('dialog', { name: 'Link Sam' });
@@ -332,13 +337,47 @@ describe('Telegram: the link drawer', () => {
   }, 10000);
 
   it('says so when a newer code was made elsewhere', async () => {
-    calls.member = { telegram_user_id: null, telegram_link_code_expires_at: '2026-12-15T10:15:00Z' };
+    calls.member = { telegram_user_id: null, telegram_link_code_expires_at: LIVE };
     await openLink('Link Sam');
     const drawer = screen.getByRole('dialog', { name: 'Link Sam' });
-    calls.member = { telegram_user_id: null, telegram_link_code_expires_at: '2026-12-15T10:20:00Z' };
+    calls.member = { telegram_user_id: null, telegram_link_code_expires_at: LATER };
     await waitFor(() => expect(within(drawer).getByText('A newer code was made elsewhere, so this one no longer works.')).toBeTruthy(), { timeout: 6000 });
     expect(within(drawer).queryByText('0123456789abcdef0123456789abcdef')).toBeNull();
   }, 10000);
+
+  // SHR-415: the bot no longer takes a code past its 15 minutes, so the
+  // drawer stops offering it.
+  it('stops showing the code once it has expired, and offers a new one', async () => {
+    calls.member = { telegram_user_id: null, telegram_link_code_expires_at: LIVE };
+    await openLink('Link Sam');
+    const drawer = screen.getByRole('dialog', { name: 'Link Sam' });
+    expect(within(drawer).getByText('0123456789abcdef0123456789abcdef')).toBeTruthy();
+    // The drawer left open past the code's expiry.
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse(LIVE) + 1000);
+    await waitFor(() => expect(within(drawer).getByText('This code has expired. A code works for 15 minutes.')).toBeTruthy(), { timeout: 6000 });
+    expect(within(drawer).queryByText('0123456789abcdef0123456789abcdef')).toBeNull();
+    expect(within(drawer).queryByRole('button', { name: 'Copy' })).toBeNull();
+    vi.restoreAllMocks();
+    await act(async () => fireEvent.click(within(drawer).getByRole('button', { name: 'Make a new code' })));
+    expect(calls.rpcs).toHaveLength(2);
+    expect(within(drawer).getByText('0123456789abcdef0123456789abcdef')).toBeTruthy();
+  }, 10000);
+
+  // SHR-415: development's Strict Mode runs the drawer's effects twice, and
+  // each run made a code, the second stopping the first.
+  it('makes one code per click, in Strict Mode too', async () => {
+    await openLink('Link Sam', { strict: true });
+    const drawer = screen.getByRole('dialog', { name: 'Link Sam' });
+    expect(within(drawer).getByText('0123456789abcdef0123456789abcdef')).toBeTruthy();
+    expect(calls.rpcs).toHaveLength(1);
+    calls.rpcError = { message: 'not allowed' };
+    await act(async () => fireEvent.click(within(drawer).getAllByRole('button', { name: 'Close' }).at(-1)));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Link Sam' })));
+    expect(calls.rpcs).toHaveLength(2);
+    calls.rpcError = null;
+    await act(async () => fireEvent.click(within(screen.getByRole('dialog', { name: 'Link Sam' })).getByRole('button', { name: 'Try again' })));
+    expect(calls.rpcs).toHaveLength(3);
+  });
 
   it('hands the keyboard to the member\'s Link when it closes and what opened it is gone', async () => {
     askToLink('m2');
