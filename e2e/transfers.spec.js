@@ -56,8 +56,13 @@ test('a new transfer is recorded as both sides in one call', async ({ page }) =>
   await dialog.getByLabel('From account').selectOption({ label: 'Current account' });
   await dialog.getByLabel('To account').selectOption({ label: 'Savings' });
   await dialog.getByLabel('Date').fill('2026-12-15');
+  const reread = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith('/rest/v1/transactions'));
   await dialog.getByRole('button', { name: 'Add transfer' }).click();
   await expect(dialog).toHaveCount(0);
+  // The dialog closes before the page reads itself again, so a stray call
+  // after the save is only seen once that is over.
+  await reread;
+  await page.waitForTimeout(500);
   expect(calls).toEqual([['rpc/record_transfer', {
     p_household_id: ids.HH,
     p_from_account_id: ids.A_CURRENT,
