@@ -1,5 +1,5 @@
 import { scopedValue } from './scope';
-import { matchWindowDays, rollForward, settlesReminder, CADENCES } from './recurring';
+import { lastDueOccurrence, matchWindowDays, settlesReminder, CADENCES } from './recurring';
 import { trailingAverageByCategory } from './insights';
 import { monthActualsByCategory } from './budget';
 import { spreadForMonths } from './spread';
@@ -20,16 +20,6 @@ function startOfDay(d) {
   return nd;
 }
 
-// Inverse of recurring.js's step(): the occurrence one cadence before `date`.
-function stepBack(date, cadence) {
-  const nd = new Date(date);
-  if (cadence === 'weekly') nd.setDate(nd.getDate() - 7);
-  else if (cadence === 'monthly') nd.setMonth(nd.getMonth() - 1);
-  else if (cadence === 'quarterly') nd.setMonth(nd.getMonth() - 3);
-  else if (cadence === 'yearly') nd.setFullYear(nd.getFullYear() - 1);
-  return nd;
-}
-
 const RECURRING_GRACE_DAYS = 3; // how many days late before we call it missing
 const RECURRING_LOOKBACK_DAYS = 35; // stop flagging an occurrence this old
 
@@ -42,8 +32,10 @@ function missingRecurringItems(recurring, transactions, scopeMemberId, now) {
     if (r.active === false) continue;
     if (!(scopeMemberId === null || r.is_shared || r.owner_member_id === scopeMemberId)) continue;
     if (!CADENCES.includes(r.cadence)) continue;
-    const nextDue = rollForward(r.next_due_date, r.cadence, now, r.interval_count);
-    const prevDue = stepBack(nextDue, r.cadence);
+    // Counted from the schedule's anchor, so "every 2 months" and the 31st
+    // land on real due dates; nothing is late before the first one (SHR-422).
+    const prevDue = lastDueOccurrence(r.next_due_date, r.cadence, now, r.interval_count);
+    if (!prevDue) continue;
     // Nothing is expected after a schedule's last date.
     if (r.ends_on && prevDue > parseDay(r.ends_on)) continue;
     const daysLate = Math.round((today - prevDue) / 86400000);
