@@ -183,6 +183,27 @@ for (const [tool, args, table] of [
   });
 }
 
+// The partner's figures depend on knowing who the partner is: a roster that
+// could not be read used to read as no partner, and the answer was stated
+// from the joint accounts alone (SHR-435).
+freshTest("a partner question with the roster unreadable answers that it cannot, and records nothing", async () => {
+  backend.tables.holdings = [{ id: "a9100000-0000-4000-8000-0000000000d1", household_id: HOUSEHOLD, name: "Fund", asset_class: "equity", value_aed: 100, is_shared: true, owner_member_id: null }];
+  backend.route = { tool: "get_net_worth", args: { scope: "partner" } };
+  backend.faults.failRosterReads = true;
+  await handler(textUpdate(9311, "what is my partner's net worth?"));
+  assertEquals(lastReply(), figuresUnavailableMessage());
+  assertEquals(backend.phrasePrompts.length, 0, "a figure was handed to the model to phrase");
+  assertEquals(capturedIntake().length, 0);
+});
+
+freshTest("a question about the member's own figures does not need the roster", async () => {
+  backend.tables.holdings = [{ id: "a9100000-0000-4000-8000-0000000000d1", household_id: HOUSEHOLD, name: "Fund", asset_class: "equity", value_aed: 100, is_shared: true, owner_member_id: null }];
+  backend.route = { tool: "get_net_worth", args: { scope: "me" } };
+  backend.faults.failRosterReads = true;
+  await handler(textUpdate(9312, "what is my net worth?"));
+  assertEquals(lastReply(), "Done.");
+});
+
 // A broker's uninvested cash is never where an expense was paid from: "paid
 // on Wio" must not land in the broker's funds account (SHR-367).
 Deno.test("a broker funds account is never offered for spending", () => {

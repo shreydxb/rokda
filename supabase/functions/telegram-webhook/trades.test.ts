@@ -143,7 +143,7 @@ const SALE_EFFECT = {
   ok: true, units: 6, price: 150, fees: 1, tax_withheld: 0, units_before: 15, avg_before: 110, holding_units_after: 9,
   holding_avg_after: 110, realised: 239, funds_moves: true, funds_delta: 899, funds_balance_after: 1899, warnings: [],
 };
-const SALE_CTX = { holdingName: "ABC", ownerName: null, fundName: "Dollar broker funds", currency: "USD", newHolding: null };
+const SALE_CTX = { holdingName: "ABC", ownerName: null, fundName: "Dollar broker funds", fundConfirmed: true, currency: "USD", newHolding: null };
 const SALE = draft({ side: "sell", units: 6, price: 150, fees: 1, tradeDate: "2026-10-27" });
 
 Deno.test("the spec's worked sale is confirmed in its exact words", () => {
@@ -153,13 +153,21 @@ Deno.test("the spec's worked sale is confirmed in its exact words", () => {
   );
 });
 
+// Worded as the app words them (src/lib/trades.js, through its applib copy),
+// so the bot and the trade form never disagree about a fund (SHR-435).
 Deno.test("each warning the preview raises adds its own line, starting with a warning sign", () => {
   const warned = (w: string, extra: Record<string, unknown> = {}, ctx = {}) =>
     tradeConfirmation(SALE, { ...SALE_EFFECT, ...extra, warnings: [w] }, { ...SALE_CTX, ...ctx }).split("\n").at(-1);
-  assertEquals(warned("possible_duplicate"), "⚠ Looks like a trade already saved: same stock, units and price within two days.");
-  assertEquals(warned("fund_below_zero", { funds_balance_after: -120 }), "⚠ Dollar broker funds would go to −USD 120. If you added money, record that too.");
-  assertEquals(warned("price_off_market", {}, { lastPrice: 150 }), "⚠ Check the price: ABC was last USD 150.");
-  assertEquals(warned("fund_confirmed_after", { funds_moves: false, funds_delta: 0 }), "⚠ Dollar broker funds stays as it is: its balance was confirmed after this trade.");
+  assertEquals(warned("possible_duplicate"), "⚠ This looks like a trade already saved: same stock, units and price within two days.");
+  assertEquals(warned("fund_below_zero", { funds_balance_after: -120 }), "⚠ Dollar broker funds would go to USD -120.00. If you added money, record that too.");
+  assertEquals(warned("price_off_market", {}, { lastPrice: 150 }), "⚠ Check the price: ABC was last USD 150.00.");
+  assertEquals(warned("fund_confirmed_after", { funds_moves: false, funds_delta: 0 }), "⚠ Dollar broker funds is not moved: its balance was confirmed after this trade.");
+});
+
+Deno.test("a fund nobody has confirmed is not called overdrawn", () => {
+  const text = tradeConfirmation(SALE, { ...SALE_EFFECT, funds_balance_after: -120, warnings: ["fund_below_zero"] }, { ...SALE_CTX, fundConfirmed: false });
+  assertEquals(text.split("\n").at(-1), "⚠ Dollar broker funds has no confirmed balance yet, so it would show USD -120.00 until you set it.");
+  assert(!text.includes("If you added money"), text);
 });
 
 Deno.test("another member's holding is named as theirs, and an Indian sale's tax is still to confirm", () => {
@@ -180,7 +188,7 @@ Deno.test("a buy shows the average moving, and a first buy names the new holding
     ok: true, units: 3, price: 690, fees: 0, units_before: 0, avg_before: null, holding_units_after: 3, holding_avg_after: 690,
     realised: null, funds_moves: true, funds_delta: -2070, funds_balance_after: 930, warnings: [], new_holding: true,
   }, {
-    holdingName: "XYZ", ownerName: null, fundName: "Dollar broker funds", currency: "USD",
+    holdingName: "XYZ", ownerName: null, fundName: "Dollar broker funds", fundConfirmed: true, currency: "USD",
     newHolding: { owner_member_id: SENDER, name: "XYZ", asset_class: "us_equity", currency: "USD", price_symbol: "XYZ", price_provider: "twelvedata", sector: null, funds_account_id: "f-usd" },
   });
   assert(first.includes("New holding: XYZ (US equity, priced by Twelve Data as XYZ) · paid from Dollar broker funds"), first);

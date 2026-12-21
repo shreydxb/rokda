@@ -843,9 +843,10 @@ export function transferDraftFrom(accounts: Array<{ id: string; name: string }>,
 }
 
 
+// Accounts that could not be read throw ReadFailed rather than read as none.
 export async function transferDraft(householdId: string, args: Record<string, unknown>) {
-  const { data: accounts } = await supabase.from("accounts").select("id, name").eq("household_id", householdId).is("archived_at", null);
-  return transferDraftFrom((accounts ?? []) as Array<{ id: string; name: string }>, args, householdToday());
+  const accounts = await householdRows<{ id: string; name: string }>("accounts", householdId, "id, name", true);
+  return transferDraftFrom(accounts, args, householdToday());
 }
 
 

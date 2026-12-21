@@ -748,7 +748,9 @@ went: Overview's Plan strip and To do say what it said.
   holding, how many, the currency of a share not yet held, the price; a price
   in another currency is asked again, never converted), then confirms with
   the database's own figures (the holding before and after, the profit, the
-  broker fund's movement, and any warning on a ⚠ line; "Tax: not known yet"
+  broker fund's movement, and any warning on a ⚠ line, worded as the trade
+  form words it, so a fund nobody has confirmed is said to have no confirmed
+  balance rather than to go below zero; "Tax: not known yet"
   on an Indian sale) and saves only on Save (or a "yes" or 👍); Cancel, or a
   "no", drops it. A trade that changed since is shown again with today's
   figures. A share bought for the first time becomes a new holding with its

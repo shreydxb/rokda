@@ -842,5 +842,12 @@
   "fingerprint": "40011ed39f44469a1af937a74547d890",
   "framingFingerprint": "05ba838a37b8c443c53d3c1a60f9184b",
   "fingerprintVersion": 2
+ },
+ {
+  "version": "20261221132823",
+  "name": "merchant_history_order",
+  "fingerprint": "046270375356e91cb96369c49b6d281e",
+  "framingFingerprint": "96f8e420cb173691a1fca15a0175f0a0",
+  "fingerprintVersion": 2
  }
 ]

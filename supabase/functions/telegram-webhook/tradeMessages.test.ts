@@ -1,7 +1,7 @@
 // Trades by message: previews, questions, confirmations, undo, splits and profit.
 // The fake backend these drive the real handler against is testing/harness.ts.
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { ABC, backend, capturedIntake, dailyCheck, dubaiDaysAgo, dubaiToday, figuresUnavailableMessage, freshTest, handler, HOUSEHOLD, lastReply, MEMBER, replyUpdate, Row, sendCount, textUpdate, tradeFixtures, USD_FUND } from "./testing/harness.ts";
+import { ABC, backend, capturedIntake, dailyCheck, dubaiDaysAgo, dubaiToday, figuresUnavailableMessage, freshTest, handler, HOUSEHOLD, lastReply, MEMBER, replyUpdate, Row, sendCount, textUpdate, tradeFixtures, tradePreview, USD_FUND } from "./testing/harness.ts";
 
 freshTest("a share bought by message goes to the trade preview, never the Inbox", async () => {
   tradeFixtures();
@@ -12,6 +12,22 @@ freshTest("a share bought by message goes to the trade preview, never the Inbox"
   assert(preview, "preview_trade was never called");
   assertEquals([preview.args.p_holding_id, preview.args.p_kind, preview.args.p_units, preview.args.p_price], [ABC, "buy", 10, 120]);
 });
+
+// The bot reads whether the fund's balance was ever confirmed, as the trade
+// form does: an unconfirmed fund is not said to go below zero (SHR-435).
+for (const [confirmed, expected] of [
+  [null, "⚠ Dollar broker funds has no confirmed balance yet, so it would show USD -200.00 until you set it."],
+  ["2026-09-01T00:00:00Z", "⚠ Dollar broker funds would go to USD -200.00. If you added money, record that too."],
+] as Array<[string | null, string]>) {
+  freshTest(`a buy taking a fund ${confirmed ? "confirmed" : "never confirmed"} below zero is warned about as the app does`, async () => {
+    tradeFixtures();
+    backend.tables.accounts.find((a) => a.id === USD_FUND)!.balance_as_of = confirmed;
+    backend.previews.preview_trade = { ...tradePreview({ p_holding_id: ABC, p_kind: "buy", p_units: 10, p_price: 120 }), funds_balance_after: -200, warnings: ["fund_below_zero"] };
+    backend.route = { tool: "log_trade", args: { side: "buy", stock: "ABC", units: 10, price: 120 } };
+    await handler(textUpdate(7409, "bought 10 ABC at 120"));
+    assertEquals(lastReply().split("\n").at(-1), expected);
+  });
+}
 
 freshTest("a trade dated after today is refused before any preview", async () => {
   tradeFixtures();

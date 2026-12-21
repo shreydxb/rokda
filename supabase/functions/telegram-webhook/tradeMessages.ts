@@ -341,12 +341,12 @@ export async function proposeTrade(
   const proposalRef = opts.proposalRef ?? updateId;
   let holdings: HoldingLite[];
   let members: Array<{ id: string; display_name: string }>;
-  let funds: Array<{ id: string; name: string; currency: string; owner_member_id: string | null; archived_at: string | null }>;
+  let funds: Array<{ id: string; name: string; currency: string; owner_member_id: string | null; archived_at: string | null; balance_as_of: string | null }>;
   try {
     holdings = await tradeHoldings(member.household_id);
     members = await householdMembers(member.household_id);
     funds = await allRowsOf("accounts", () =>
-      supabase.from("accounts").select("id, name, currency, owner_member_id, archived_at")
+      supabase.from("accounts").select("id, name, currency, owner_member_id, archived_at, balance_as_of")
         .eq("household_id", member.household_id).eq("type", "broker_funds").order("id")
     );
   } catch (err) {
@@ -375,6 +375,7 @@ export async function proposeTrade(
   const ownerId = holding?.owner_member_id ?? draft.ownerMemberId;
   const ownerName = ownerId && ownerId !== member.id ? members.find((m) => m.id === ownerId)?.display_name ?? null : null;
   const fundNamed = (id: unknown) => funds.find((f) => f.id === id)?.name ?? "the broker funds account";
+  const fundConfirmed = (id: unknown) => funds.find((f) => f.id === id)?.balance_as_of != null;
 
   if (!holding) {
     if (draft.side !== "buy") {
@@ -433,6 +434,7 @@ export async function proposeTrade(
         holdingName: newHolding.name,
         ownerName,
         fundName,
+        fundConfirmed: fundConfirmed(effect.funds_account_id),
         currency: newHolding.currency,
         newHolding,
         today: householdToday(),
@@ -493,6 +495,7 @@ export async function proposeTrade(
       holdingName: holding.name,
       ownerName,
       fundName,
+      fundConfirmed: fundConfirmed(effect.funds_account_id),
       currency: holding.currency,
       newHolding: null,
       lastPrice: holding.current_price,

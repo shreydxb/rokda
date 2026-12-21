@@ -1974,6 +1974,7 @@ declare
   enabled boolean;
   n int;
   r record;
+  paged text;
 begin
   insert into accounts (id, household_id, name, type, balance, is_shared, statement_day, due_day)
   values (card, hh, 'Bank card', 'credit_card', 0, true, 28, 22);
@@ -2051,6 +2052,27 @@ begin
   if (n <> 2) is not false then raise exception 'statements FAILED: % merchant/category pairs, expected 2', n; end if;
   select * into r from merchant_category_counts(hh) where category_id = fuel;
   if (r.uses <> 2 or r.last_used <> '2026-02-01') is not false then raise exception 'statements FAILED: fuel counted as % uses, last %', r.uses, r.last_used; end if;
+  -- The bot reads it in pages. Pairs last used on the same day come in
+  -- merchant and category order, so pages of two read every pair once
+  -- (SHR-435). Grouped by hashing, as the planner may group a long history,
+  -- the old order by day alone returned ALPHA, MID, ZED, MID.
+  insert into transactions (household_id, account_id, category_id, amount, occurred_at, is_shared, merchant, kind) values
+    (hh, card, fuel, -5, '2026-04-01', true, 'ZED', 'expense'),
+    (hh, card, wash, -5, '2026-04-01', true, 'MID', 'expense'),
+    (hh, card, fuel, -5, '2026-04-01', true, 'MID', 'expense'),
+    (hh, card, fuel, -5, '2026-04-01', true, 'ALPHA', 'expense');
+  perform set_config('enable_sort', 'off', true);
+  select string_agg(merchant || '/' || case category_id when fuel then 'fuel' else 'wash' end, ' | ' order by page, pos) into paged from (
+    select 1 as page, * from (select * from merchant_category_counts(hh) with ordinality as f(merchant, category_id, uses, last_used, pos) limit 2 offset 0) a
+    union all
+    select 2, * from (select * from merchant_category_counts(hh) with ordinality as f(merchant, category_id, uses, last_used, pos) limit 2 offset 2) b
+    union all
+    select 3, * from (select * from merchant_category_counts(hh) with ordinality as f(merchant, category_id, uses, last_used, pos) limit 2 offset 4) c
+  ) pages;
+  perform set_config('enable_sort', 'on', true);
+  if (paged <> 'ALPHA/fuel | MID/fuel | MID/wash | ZED/fuel | EPPCO SITE 1077/wash | EPPCO SITE 1077/fuel') is not false then
+    raise exception 'statements FAILED: merchant history paged as %', paged;
+  end if;
   if (has_function_privilege('authenticated', 'merchant_category_counts(uuid)', 'execute')
      or has_function_privilege('anon', 'merchant_category_counts(uuid)', 'execute')) is not false then
     raise exception 'statements FAILED: merchant_category_counts() is callable by someone other than the bot';
@@ -2060,7 +2082,7 @@ begin
   delete from categories where id in (fuel, wash);
   delete from statement_reconciliations where account_id = card;
   delete from accounts where id = card;
-  raise notice 'statements ok: one record per statement, closed with a time, asked by default; merchant history counted for the bot only';
+  raise notice 'statements ok: one record per statement, closed with a time, asked by default; merchant history counted for the bot only, in a stable order';
 end $$;
 
 -- updated_at moves on every direct edit, including one that does not send it
