@@ -8,7 +8,7 @@ import { TrendLine } from '../../design-system/charts';
 // S-overview-2 and 6): today's figure, its change this month and a trend of
 // the closed months, up to twelve. What it rests on stays said here, as
 // warnings: a balance nobody has confirmed, or a value not converted.
-export default function OverviewNetWorth({ scope, me, members, netWorthTrustworthy, money, nw, netWorthIsProvisional, unconfirmed, nwChange1mo, series = [] }) {
+export default function OverviewNetWorth({ scope, me, members, netWorthTrustworthy, money, nw, netWorthIsProvisional, unconfirmed, nwChange1mo, nwChangeCaption = 'this month', series = [] }) {
   const [pick, setPick] = useState(null);
   const incomplete = netWorthTrustworthy && incompleteNote({ accounts: nw.unvalued, holdings: nw.unpricedHoldings }, { capitalised: false });
   // The closed months are the household's, so the trend is drawn for both of
@@ -43,8 +43,9 @@ export default function OverviewNetWorth({ scope, me, members, netWorthTrustwort
               <span className={nwChange1mo.absolute >= 0 ? 'ds-pos' : 'ds-neg'}>
                 {nwChange1mo.absolute >= 0 ? '▲' : '▼'} {money.fmtSigned(nwChange1mo.absolute)}
               </span>
-              <span className="ov-muted"> this month</span>
-              {points.length > 1 && <span className="ov-muted"> · since {points[0].label}</span>}
+              {/* From the close it was measured from, not the chart's first
+                  month (SHR-424). */}
+              <span className="ov-muted"> {nwChangeCaption}</span>
             </div>
           )}
           {/* The warnings in words as well as chips, so neither is only a colour. */}

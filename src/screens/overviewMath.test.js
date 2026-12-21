@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { spreadForMonths } from '../lib/spread';
 import { dataQuality, buildChartColumns, isRunningBucket, liquidAssets, netWorthSummary, ownerName, periodSummary, runwaySummary, scopeLabel, startingNetWorth, visibleRows } from './overviewMath';
 import { unvaluedAccounts, unvaluedNote } from '../lib/accounts';
 import { unconfirmedAccounts } from '../lib/balance';
@@ -30,6 +31,23 @@ describe('SHR-252: a refund does not count as income', () => {
   it('income is unaffected by refund handling', () => {
     const row = { amount: signedAmount(100, 'income'), kind: 'income', occurred_at: '2026-09-05', is_shared: true };
     expect(periodSummary([row], 'mtd', null, now).income).toBe(100);
+  });
+});
+
+// The count links to the period's records in Activity, which lists a payment
+// spread over months once, on the day it went: the parts count in the totals
+// but not as records (SHR-424).
+describe('periodSummary: the count of records', () => {
+  it('counts a spread payment once, on its own date, and its parts in the totals', () => {
+    const now = new Date(2026, 11, 21, 12);
+    const rows = spreadForMonths([
+      { id: 'rent', occurred_at: '2026-11-05', amount: -2000, kind: 'expense', covers_months: 2 },
+      { id: 'cheque', occurred_at: '2026-12-03', amount: -600, kind: 'expense', covers_months: 3 },
+      { id: 'cafe', occurred_at: '2026-12-10', amount: -50, kind: 'expense' },
+    ]);
+    const p = periodSummary(rows, 'mtd', null, now);
+    expect(p.spend).toBe(1000 + 200 + 50);
+    expect(p.count).toBe(2);
   });
 });
 

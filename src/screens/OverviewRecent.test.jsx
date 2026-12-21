@@ -69,8 +69,24 @@ describe('Overview: recent activity', () => {
     );
     const section = screen.getByRole('region', { name: 'Recent' });
     expect([...section.querySelectorAll('.ov-recent-row')].map((r) => r.querySelector('.ov-recent-main').textContent)).toEqual(['Shop 1', 'Shop 2', 'Shop 3', 'Shop 4', 'Shop 5']);
+    // Every date, not this month only (SHR-424); the person stays the sidebar's.
+    expect(new URLSearchParams(screen.getByText('All records in Activity →').getAttribute('href').split('?')[1]).get('range')).toBe('all');
     fireEvent.click(screen.getByText('All records in Activity →'));
     expect(screen.getByText('Activity page')).toBeTruthy();
+  });
+
+  // As Activity shows it: the person's share, and the whole under it, so a
+  // shared payment doesn't read as all theirs (SHR-424).
+  it("shows one person's share of a shared record, with the whole under it", async () => {
+    localStorage.setItem('rokda.scope', 'me');
+    const { default: Overview } = await import('./Overview');
+    renderScreen(
+      <MemoryRouter initialEntries={['/']}>
+        <Overview />
+      </MemoryRouter>,
+    );
+    const amount = screen.getByRole('region', { name: 'Recent' }).querySelector('.ov-recent-row .ds-num');
+    expect(amount.textContent).toBe('−5half of −10');
   });
 });
 
@@ -134,7 +150,7 @@ describe('Overview: the section links', () => {
     };
     expect(href('Net worth →')).toBe('/wealth');
     expect(href('Activity →')).toBe('/money');
-    expect(href('All records in Activity →')).toBe('/money');
+    expect(href('All records in Activity →')).toBe('/money?tab=activity&range=all');
     expect(href('Recurring →')).toBe('/money?tab=recurring');
     expect(screen.getAllByRole('link', { name: 'Budget →' }).every((l) => l.getAttribute('href') === '/money?tab=budget')).toBe(true);
   });

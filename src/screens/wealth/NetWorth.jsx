@@ -8,7 +8,7 @@ import { resolveScopeMemberId, scopedValue } from '../../lib/scope';
 import { accountTypeLabel, accountValueAed, archivedAccounts, unvaluedAccounts } from '../../lib/accounts';
 import { unconfirmedAccounts } from '../../lib/balance';
 import { historyState, pendingClose, unclosedMonths } from '../../lib/snapshots';
-import { buildNetWorthSeries, changeOverMonths, trendLabels } from '../../lib/netWorth';
+import { buildNetWorthSeries, changeCaption, changeOverMonths, trendLabels } from '../../lib/netWorth';
 import { ASSET_CLASS_LABELS, isClosedHolding, scopedHoldingValue, visibleHoldings } from '../../lib/holdings';
 import { isAwaitingFirstValuation } from '../../lib/valuation';
 import { stalePrice } from '../../lib/investmentsView';
@@ -168,10 +168,7 @@ export default function NetWorth({ household, me, members, data, loading }) {
   // The cycle's figures rest on the records: never "0 this cycle" without them.
   const txRead = neverLoaded(data, ['transactions']).length === 0;
   const closed = archivedAccounts(inView);
-  // The change the hero calls this month's is from the month just ended's
-  // close; with that month unclosed it reaches back further, and says from
-  // when (SHR-387).
-  const changeSince = change1 && pending ? `since ${monthLong(change1.from.date)} closed` : 'this month';
+  const changeSince = changeCaption(change1, netWorthSnapshots, now);
   const memberTone = new Map(members.map((m, i) => [m.id, i === 0 ? 'a' : 'b']));
   const owner = (a) => {
     if (a.is_shared) return <Avatar name="Shared" initial="S" />;

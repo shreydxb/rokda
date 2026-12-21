@@ -522,6 +522,37 @@ describe('Activity: Merchants', () => {
     expect(screen.getByText('September')).toBeTruthy();
   });
 
+  // The dates Merchants counted stay, so the list it opens is the one it
+  // counted: it fell back to this month and could open empty (SHR-424).
+  it("keeps a range's dates when a merchant is chosen", () => {
+    renderActivity(ROWS, { url: '/money?view=merchants&from=2026-09-01&to=2026-10-15' });
+    fireEvent.click(screen.getByRole('button', { name: /^September/ }));
+    expect(currentSearch()).toBe('?q=September&from=2026-09-01&to=2026-10-15');
+    expect(merchants()).toEqual(['September']);
+  });
+
+  it('keeps All dates when a merchant is chosen', () => {
+    renderActivity(ROWS, { url: '/money?view=merchants&range=all' });
+    fireEvent.click(screen.getByRole('button', { name: /^September/ }));
+    expect(new URLSearchParams(currentSearch()).get('range')).toBe('all');
+    expect(merchants()).toEqual(['September']);
+  });
+
+  // Budget's links give a whole month as a range; it opens as that month.
+  it("keeps a link's whole month when a merchant is chosen", () => {
+    renderActivity(ROWS, { url: '/money?view=merchants&from=2026-09-01&to=2026-09-30' });
+    fireEvent.click(screen.getByRole('button', { name: /^September/ }));
+    expect(currentSearch()).toBe('?q=September&month=2026-09');
+    expect(merchants()).toEqual(['September']);
+  });
+
+  it('keeps the month shown when a merchant is chosen', () => {
+    renderActivity(ROWS, { url: '/money?view=merchants&month=2026-09' });
+    fireEvent.click(screen.getByRole('button', { name: /^September/ }));
+    expect(currentSearch()).toBe('?q=September&month=2026-09');
+    expect(merchants()).toEqual(['September']);
+  });
+
   it('opens the records of a merchant chosen', () => {
     renderActivity(ROWS, { url: '/money?view=merchants' });
     fireEvent.click(screen.getByRole('button', { name: /^Cafe/ }));

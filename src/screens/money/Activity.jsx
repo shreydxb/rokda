@@ -306,13 +306,14 @@ export default function Activity({ household, members, me, data, loading }) {
           range={ranged ? { from, to } : null}
           monthLabel={ranged ? rangeLabel : monthShort(period.month)}
           now={now}
-          // Its records for the month, with none of the filters Merchants
+          // Its records over the dates Merchants counted (the month, a range
+          // or All dates; SHR-424), with none of the filters Merchants
           // doesn't offer left on to hide them (the fresh review of 4a).
           onSelect={(name) =>
             update((prev) => {
-              const next = withActivityFilter(withActivityFilter(withoutFilters(prev), 'search', name), 'view', null);
-              next.delete('range');
-              return next;
+              let next = withActivityFilter(withActivityFilter(withoutFilters(prev), 'search', name), 'view', null);
+              next = withActivityFilter(withActivityFilter(next, 'from', from), 'to', to);
+              return period.mode === 'month' ? withActivityMonth(next, period.month, now) : next;
             })
           }
         />
