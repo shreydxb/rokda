@@ -182,6 +182,11 @@ describe('a late bill is due only on a date its schedule names', () => {
     expect(late({ ...bill, next_due_date: '2026-03-31' }, new Date('2026-03-15T10:00:00'))).toEqual([]);
   });
 
+  it('is late from the end of a short month, not the start of the next', () => {
+    const [item] = late({ ...bill, next_due_date: '2026-01-31' }, new Date('2026-03-15T10:00:00'));
+    expect(item).toMatchObject({ dueOn: '2026-02-28', status: 'Late · was due 28 Feb' });
+  });
+
   it('is late from the date every other month names', () => {
     const [item] = late({ ...bill, interval_count: 2, next_due_date: '2026-01-10' }, new Date('2026-03-20T10:00:00'));
     expect(item).toMatchObject({ dueOn: '2026-03-10', status: 'Late · was due 10 Mar' });
