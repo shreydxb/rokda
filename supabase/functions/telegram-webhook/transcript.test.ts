@@ -37,6 +37,7 @@ freshTest("a link code sent from a linked account is never recorded", async () =
 freshTest("a link code in a file's name is never recorded", async () => {
   const code = "0123456789abcdef0123456789abcdef";
   await handler(documentUpdate(8106, `${code}.csv`));
+  await handler(documentUpdate(8110, `code_${code}_v2.csv`));
   assertEquals(transcript().filter(([direction]) => direction === "in"), []);
   assert(!JSON.stringify(backend.tables.telegram_events).includes(code));
 });

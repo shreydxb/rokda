@@ -83,7 +83,10 @@ beforeEach(() => {
   calls.member = { telegram_user_id: null, telegram_link_code_expires_at: null };
   calls.hold = false;
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
 // Expiry times still to come, so the drawer reads the code as live.
 const LIVE = '2099-01-01T10:15:00Z';
@@ -357,7 +360,7 @@ describe('Telegram: the link drawer', () => {
     await waitFor(() => expect(within(drawer).getByText('This code has expired. A code works for 15 minutes.')).toBeTruthy(), { timeout: 6000 });
     expect(within(drawer).queryByText('0123456789abcdef0123456789abcdef')).toBeNull();
     expect(within(drawer).queryByRole('button', { name: 'Copy' })).toBeNull();
-    vi.restoreAllMocks();
+    vi.mocked(Date.now).mockRestore();
     await act(async () => fireEvent.click(within(drawer).getByRole('button', { name: 'Make a new code' })));
     expect(calls.rpcs).toHaveLength(2);
     expect(within(drawer).getByText('0123456789abcdef0123456789abcdef')).toBeTruthy();

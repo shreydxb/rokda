@@ -375,10 +375,11 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
   // Anywhere in the text or a caption, not only alone: "my code is …" is the
   // same code (the fresh review of round 2).
   // Checked on what would be recorded, so a code in a file's name is caught
-  // too (SHR-415); a caption on what isn't recorded is still checked.
+  // too (SHR-415); a caption on what isn't recorded is still checked. Bounded
+  // by what isn't hex, not \b, since a file name puts `_` next to it.
   const event = messageEvent(message);
   const said = event?.body ?? (typeof message.caption === "string" ? message.caption : "");
-  if (looksLikeLinkToken(linkTokenFromMessage(said)) || /\b[0-9a-f]{32}\b/i.test(said)) {
+  if (looksLikeLinkToken(linkTokenFromMessage(said)) || /(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])/i.test(said)) {
     await reply(
       chatId,
       `This Telegram account is already linked, as ${member.display_name}. A link code is for an account that isn't linked yet: send it from that one. I haven't kept this one.`
