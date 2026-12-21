@@ -20,9 +20,16 @@ describe('OverviewNetWorth', () => {
     show();
     expect(screen.getByText(/100,000/)).toBeTruthy();
     expect(screen.getByText(/\+2,000/)).toBeTruthy();
-    expect(screen.getByText(/since Sep 26/)).toBeTruthy();
+    expect(screen.getByText('this month')).toBeTruthy();
+    // Not the chart's first month: the change is from a close (SHR-424).
+    expect(screen.queryByText(/since Sep 26/)).toBeNull();
     expect(screen.getByRole('group', { name: 'Net worth over 3 months' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Net worth →' }).getAttribute('href')).toBe('/wealth');
+  });
+
+  it('names the close the change reaches back to', () => {
+    show({ nwChangeCaption: 'since October closed' });
+    expect(screen.getByText('since October closed')).toBeTruthy();
   });
 
   it('says a picked month in words, so no figure is only on the chart', () => {

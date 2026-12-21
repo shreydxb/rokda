@@ -125,7 +125,10 @@ export function periodSummary(transactions, kind, scopeMemberId, now = new Date(
   const { income, spend } = totals;
   const saved = income - spend;
   const rate = income > 0 ? saved / income : null;
-  return { start, end, income, spend, saved, rate, count: rows.length };
+  // Records as Activity lists them: a payment spread over months once, on the
+  // day it went, not its later parts (lib/spread.js; SHR-424).
+  const count = rows.filter((t) => !(t.spreadPart > 1)).length;
+  return { start, end, income, spend, saved, rate, count };
 }
 
 export function buildChartColumns(transactions, kind, scopeMemberId, now = new Date()) {

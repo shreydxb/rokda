@@ -10,7 +10,7 @@ Sections are in the order they were decided; this index finds an area's. A later
 
 **The whole app (shell, layout, data loading):** [A phone opens on the page, not the controls](#a-phone-opens-on-the-page-not-the-controls) · [Labels and toolbars say one thing one way](#labels-and-toolbars-say-one-thing-one-way) · [Fewer rows that say nothing, and a clearer first choice](#fewer-rows-that-say-nothing-and-a-clearer-first-choice) · [Today is Dubai's day, wherever the code runs](#today-is-dubais-day-wherever-the-code-runs) · [A screen reads every row, a page at a time](#a-screen-reads-every-row-a-page-at-a-time) · [The same money reads the same on every screen](#the-same-money-reads-the-same-on-every-screen) · [Links keep their context](#links-keep-their-context) · [Open pages stay fresh](#open-pages-stay-fresh) · [Context survives Back, reload and a save](#context-survives-back-reload-and-a-save) · [A refreshed token keeps the page on screen](#a-refreshed-token-keeps-the-page-on-screen) · [Drawers and controls for everyone](#drawers-and-controls-for-everyone) · [Desktop first; phones tested later](#desktop-first-phones-tested-later) · [What the feature review changed](#what-the-feature-review-changed) · [The shell, and fewer words](#the-shell-and-fewer-words) · [The revamp: the look and the shell](#the-revamp-the-look-and-the-shell) · [The revamp: the shared kit](#the-revamp-the-shared-kit) · [The review of the whole revamp](#the-review-of-the-whole-revamp)
 
-**Overview:** [Income says when pay is still to come](#income-says-when-pay-is-still-to-come) · [Needs attention shows the most pressing first](#needs-attention-shows-the-most-pressing-first) · [The dashboard leads with the month and what needs doing](#the-dashboard-leads-with-the-month-and-what-needs-doing) · [Overview: the decisions first](#overview-the-decisions-first) · [Overview, the cockpit](#overview-the-cockpit) · [Overview, Money and the Inbox: leftovers from the revamp](#overview-money-and-the-inbox-leftovers-from-the-revamp) · [A late bill is late from a date its schedule names](#a-late-bill-is-late-from-a-date-its-schedule-names)
+**Overview:** [Income says when pay is still to come](#income-says-when-pay-is-still-to-come) · [Needs attention shows the most pressing first](#needs-attention-shows-the-most-pressing-first) · [The dashboard leads with the month and what needs doing](#the-dashboard-leads-with-the-month-and-what-needs-doing) · [Overview: the decisions first](#overview-the-decisions-first) · [Overview, the cockpit](#overview-the-cockpit) · [Overview, Money and the Inbox: leftovers from the revamp](#overview-money-and-the-inbox-leftovers-from-the-revamp) · [A late bill is late from a date its schedule names](#a-late-bill-is-late-from-a-date-its-schedule-names) · [Overview's figures and links match what they open](#overviews-figures-and-links-match-what-they-open)
 
 **Money:** [Planned versus posted](#planned-versus-posted) · [Budget totals are built from the rows they sit under](#budget-totals-are-built-from-the-rows-they-sit-under) · [Savings categories are targets, not spending](#savings-categories-are-targets-not-spending) · [Reminders that end, and reminders in rupees](#reminders-that-end-and-reminders-in-rupees) · [Salary arrives on a moving date](#salary-arrives-on-a-moving-date) · [Statements read card by card, figures first](#statements-read-card-by-card-figures-first) · [The monthly review ends in what to do next](#the-monthly-review-ends-in-what-to-do-next) · [Recurring and Debt payoff read like Statements](#recurring-and-debt-payoff-read-like-statements) · [One history for linked records](#one-history-for-linked-records) · [Whose cost a category is, and the household share](#whose-cost-a-category-is-and-the-household-share) · [A month closes on complete totals](#a-month-closes-on-complete-totals) · [A savings rate needs income](#a-savings-rate-needs-income) · [Autopay bills are confirmed, not entered](#autopay-bills-are-confirmed-not-entered) · [A statement is reconciled, and Rokda records it](#a-statement-is-reconciled-and-rokda-records-it) · [A statement is compared to the cent](#a-statement-is-compared-to-the-cent) · [A month that has not closed says so](#a-month-that-has-not-closed-says-so) · [Activity's filters](#activitys-filters) · [Transfers are neither income nor spending](#transfers-are-neither-income-nor-spending) · [A transaction can be split across categories](#a-transaction-can-be-split-across-categories) · [A month is reviewed, then closed](#a-month-is-reviewed-then-closed) · [A refund is linked to its purchase](#a-refund-is-linked-to-its-purchase) · [A pair confirmed as two real records stays confirmed](#a-pair-confirmed-as-two-real-records-stays-confirmed) · [A payment in rupees keeps both amounts](#a-payment-in-rupees-keeps-both-amounts) · [A correction can remember its merchant](#a-correction-can-remember-its-merchant) · [Money: Activity and Recurring like the prototype](#money-activity-and-recurring-like-the-prototype) · [Money: Budget like the prototype, and Insights retired](#money-budget-like-the-prototype-and-insights-retired) · [The Inbox, its own page](#the-inbox-its-own-page) · [Month end, in place of Review and Statements](#month-end-in-place-of-review-and-statements) · [A calendar day opens in a dialog, not beneath the calendar](#a-calendar-day-opens-in-a-dialog-not-beneath-the-calendar) · [A payment can cover several months](#a-payment-can-cover-several-months) · [Budget says what is safe to spend](#budget-says-what-is-safe-to-spend) · [Recurring finds what looks like a subscription](#recurring-finds-what-looks-like-a-subscription) · [Cash flow shows where the money went](#cash-flow-shows-where-the-money-went) · [Month end's leftovers from the revamp](#month-ends-leftovers-from-the-revamp) · [A new record or transfer saved again is saved once](#a-new-record-or-transfer-saved-again-is-saved-once) · [The Inbox approves in bulk only against the records](#the-inbox-approves-in-bulk-only-against-the-records) · [An edit is saved whole, or says what wasn't](#an-edit-is-saved-whole-or-says-what-wasnt)
 
@@ -1554,8 +1554,9 @@ consumer now uses the arithmetic Overview and Budget already used.
   how many scheduled records it left out and switches to All on a tap.
 - **A person's share is shown, not only used.** Under Me or the partner's
   name, totals counted half of each shared record while rows showed the whole
-  amount. Rows keep the whole amount and show the share under it; the summary
-  says shared records count half.
+  amount. Rows show the share, with the whole under it ("half of …"); the
+  summary says shared records count half. (Worded as Activity shows it,
+  SHR-424; Overview's Recent does the same.)
 - **Top merchants follows the month Insights shows**, counts posted records
   only, and is net of refunds: the same basis as the category figures beside
   it. It ranked all of history, so changing the month changed nothing.
@@ -6379,3 +6380,27 @@ could disagree with the records (SHR-435).
   merchant, then by category. Each pair is one row, so the pages the bot
   reads a thousand rows at a time neither repeat nor skip a pair when many
   share a day.
+
+## Overview's figures and links match what they open
+
+A review (SHR-411, pass 3) found five places on Overview, and one in
+Activity, where a figure or a link told a different story from what it
+opened (SHR-424).
+
+- **Net worth's change names its baseline.** The change is measured from a
+  close. Overview now words it as Wealth does, from one shared rule
+  (`changeCaption` in `src/lib/netWorth.js`): "this month" when the month
+  just ended is closed, otherwise "since <month> closed". It used to say
+  "this month" whatever the baseline, and added "since" the chart's first
+  month, which is not where the change starts.
+- **The transaction count is Activity's.** Totals by month still count a
+  payment covering several months a share in each. The count beside them
+  opens the period's records in Activity, which lists that payment once, on
+  the day it went, so it counts the payment there and not its later parts.
+- **A merchant opens over the dates Merchants counted.** A range or All
+  dates stays; it used to fall back to one month, which could be empty.
+- **Recent shows one person's share** of a shared record under Me or the
+  partner's name, with the whole under it, as Activity does.
+- **"All records in Activity" opens All dates.** It opened this month. The
+  person shown stays the sidebar's, as on every screen.
+

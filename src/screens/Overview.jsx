@@ -5,7 +5,7 @@ import { useHousehold } from '../lib/useHousehold';
 import { useScope } from '../lib/ScopeContext';
 import { resolveScopeMemberId } from '../lib/scope';
 import { expectedIncome } from '../lib/expectedIncome';
-import { buildNetWorthSeries, changeOverMonths } from '../lib/netWorth';
+import { buildNetWorthSeries, changeCaption, changeOverMonths } from '../lib/netWorth';
 import { buildAttentionItems } from '../lib/attention';
 import { buildTodo } from '../lib/todo';
 import { monthActualsByCategory, monthBudgetTrack, monthSpendBreakdown } from '../lib/budget';
@@ -111,6 +111,8 @@ export default function Overview() {
   const unconfirmed = unconfirmedAccounts(accountRows);
   const nwSeries = useMemo(() => buildNetWorthSeries(netWorthSnapshots, nw.assets, nw.liabilities, now), [netWorthSnapshots, nw.assets, nw.liabilities, now]);
   const nwChange1mo = changeOverMonths(nwSeries, 1);
+  // Measured from a close, and named as Wealth names it (SHR-424).
+  const nwChangeCaption = changeCaption(nwChange1mo, netWorthSnapshots, now);
 
   // Totals by month count a payment covering several months a share in each
   // (lib/spread.js); bills and lists keep the payment as it was made.
@@ -318,6 +320,7 @@ export default function Overview() {
               netWorthIsProvisional={unconfirmed.length > 0}
               unconfirmed={unconfirmed}
               nwChange1mo={nwChange1mo}
+              nwChangeCaption={nwChangeCaption}
               series={nwSeries}
             />
             <OverviewMonth period={period} p={p} money={money} now={now} expected={expected} budget={budget} unread={txUnread} />
@@ -331,7 +334,7 @@ export default function Overview() {
             <OverviewWhere categories={where} moves={moves} money={money} now={now} period={period} unread={txUnread} />
           </div>
           {planning.loading ? <div className="ov-skel ov-skel-plan" aria-busy="true" /> : <OverviewPlan f={plan} scope={scope} unread={neverLoaded(sources, ['household'])} onRetry={reloadAll} />}
-          <OverviewRecent recent={recent} money={money} categories={categories} accounts={accounts} onOpen={(tx) => setEditing(tx)} unread={txUnread} />
+          <OverviewRecent recent={recent} money={money} categories={categories} accounts={accounts} scopeMemberId={scopeMemberId} onOpen={(tx) => setEditing(tx)} unread={txUnread} />
         </div>
       )}
 

@@ -2,12 +2,14 @@ import { Link } from 'react-router-dom';
 import { Card, Chip } from '../../design-system/kit';
 import { isTransfer } from '../../lib/transactionKind';
 import { categoryParts } from '../../lib/splits';
+import { shareOf } from '../../lib/activity';
+import { activityHref } from '../../lib/activityLink';
 import Unread from './Unread';
 
 // The last five transactions, a glance not a ledger (SHR-328; the revamp,
 // phase 3, review S-overview-8): Activity is where records are looked into.
 // Each opens in its editor here.
-export default function OverviewRecent({ recent, money, categories, accounts, onOpen, unread = [] }) {
+export default function OverviewRecent({ recent, money, categories, accounts, scopeMemberId = null, onOpen, unread = [] }) {
   const catName = new Map(categories.map((c) => [c.id, c.name]));
   const accName = new Map(accounts.map((a) => [a.id, a.name]));
   return (
@@ -16,7 +18,9 @@ export default function OverviewRecent({ recent, money, categories, accounts, on
       className="ov-recent"
       flush
       right={
-        <Link className="ov-link" to="/money">
+        // Every date: "all records" opened this month only (SHR-424). The
+        // person is the sidebar's, and carries over.
+        <Link className="ov-link" to={activityHref({ allDates: true })}>
           All records in Activity →
         </Link>
       }
@@ -42,7 +46,12 @@ export default function OverviewRecent({ recent, money, categories, accounts, on
             </tr>
           </thead>
           <tbody>
-            {recent.map((t) => (
+            {recent.map((t) => {
+              // One person's share, with the whole under it, as Activity
+              // shows it (docs/decisions.md; SHR-424).
+              const full = Number(t.amount);
+              const shown = scopeMemberId === null ? full : shareOf(t, scopeMemberId);
+              return (
               <tr key={t.id} className="ov-recent-row">
                 <td className="ov-recent-date">{new Date(t.occurred_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</td>
                 <td className="ov-recent-main">
@@ -60,9 +69,13 @@ export default function OverviewRecent({ recent, money, categories, accounts, on
                   <CategoryCell t={t} catName={catName} />
                 </td>
                 <td className="ov-muted">{accName.get(t.account_id) ?? '—'}</td>
-                <td className={`ds-num${Number(t.amount) > 0 ? ' ds-pos' : ''}`}>{money.fmtSigned(t.amount)}</td>
+                <td className={`ds-num${full > 0 ? ' ds-pos' : ''}`}>
+                  {money.fmtSigned(shown)}
+                  {shown !== full && <div className="ov-muted">half of {money.fmtSigned(full)}</div>}
+                </td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
         </div>

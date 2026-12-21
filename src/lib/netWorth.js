@@ -1,3 +1,5 @@
+import { pendingClose } from './snapshots';
+
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 // Stored monthly snapshots (completed months only) plus one live point for
@@ -60,4 +62,12 @@ export function changeOverMonths(series, monthsAgo) {
   const absolute = latest.net - closest.net;
   const pct = closest.net !== 0 ? absolute / Math.abs(closest.net) : null;
   return { absolute, pct, from: closest, to: latest };
+}
+
+// What changeOverMonths(series, 1) is measured from, in words: the month just
+// ended's close is "this month"; with that month unclosed the change reaches
+// back further, and says from when (SHR-387, SHR-424).
+export function changeCaption(change, snapshots, now = new Date()) {
+  if (!change || !pendingClose(snapshots, now)) return 'this month';
+  return `since ${change.from.date.toLocaleDateString('en-GB', { month: 'long' })} closed`;
 }

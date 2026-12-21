@@ -50,13 +50,15 @@ plan holds.
   checks in place, the title ("N things need a decision", or "All clear"),
   then Month / Quarter / Year, **+ Transaction** (the editor opens here) and
   refresh.
-- **Net worth**: today's figure, its change this month, a trend of the closed
-  months (up to twelve; pick a month to read it), and Provisional or
+- **Net worth**: today's figure, its change this month (or, with last
+  month not closed, since the close it reaches back to, as Wealth says), a
+  trend of the closed months (up to twelve; pick a month to read it), and Provisional or
   Incomplete when a balance is not confirmed or a value not converted, in
   words and as chips.
 - **This month** (or quarter, or year): income (with any pay still
   expected), spent and saved with the rate, the number of transactions
-  (opening them in Activity), the display rate when not in dirhams, and in a
+  (opening them in Activity; a payment covering several months counts once,
+  on its day, as Activity lists it), the display rate when not in dirhams, and in a
   month, for both of you, the budget's track against how far through the
   month it is.
 - **To do**: the one list of everything waiting, in Today / Month end /
@@ -85,8 +87,9 @@ plan holds.
   in months of spending, in dirhams, each opening its Planning page; the same
   figures and warnings as Planning → Plan.
 - **Recent**: the five newest transactions (a split one with its lines'
-  categories, one needing review marked), each opening in its editor, with a
-  link to the rest in Activity.
+  categories, one needing review marked; under Me or Partner a shared one
+  shows the person's share, with the whole under it, as Activity does), each
+  opening in its editor, with a link to every record in Activity (All dates).
 - The Both / Me / Partner scope in the sidebar applies throughout (shared rows
   split evenly between the two individual scopes).
 
@@ -121,7 +124,8 @@ plan holds.
   with ×, Escape or a click outside; opening a record closes it for the
   editor. Merchants is the month's (or the range's) spending by merchant, net of
   refunds, with how many payments each, how many merchants were paid and the
-  top three's share; a merchant opens its records. The list shows 200 rows
+  top three's share; a merchant opens its records over the same dates (the
+  month, the range or All dates). The list shows 200 rows
   at a time; the totals cover everything matching. The month is shared with
   Budget: switching tab keeps it.
 - **Remember this merchant**: moving an ordinary expense to another category
