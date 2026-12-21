@@ -78,7 +78,7 @@ import { BRIEF_TRIGGERS, buildBriefMessage, figuresUnavailableMessage, goalContr
 import { answerTradeQuestion, FILE_TOO_BIG, FILE_TOO_BIG_CAPTION_KEPT, handleTradeMessage, handleUndoTrade, householdMembers } from "./tradeMessages.ts";
 import { goalLine } from "./proposalWords.ts";
 import { asMorning, messageEvent, pruneTranscript, reactionEmoji, recordEvent, tapLabel } from "./transcript.ts";
-import { type AnswerTarget, bytesToBase64, claimUpdate, clearLinkFailures, getTelegramWebhookSecret, linkAttemptBlocked, logFailure, pruneTelegramUpdateLog, recordAnswerTarget, recordedAnswerTarget, recordLinkFailure, reply, sendReminder, settleUpdate, telegramFetch, tgCall } from "./transport.ts";
+import { type AnswerTarget, bytesToBase64, claimUpdate, clearLinkFailures, getTelegramWebhookSecret, linkAttemptBlocked, logFailure, pruneTelegramUpdateLog, recordAnswerTarget, recordedAnswerTarget, recordLinkFailure, reply, replyOrRetry, sendReminder, settleUpdate, telegramFetch, tgCall } from "./transport.ts";
 
 // Exported for the tests, which import them from here.
 export { accountsForCheckin, balanceFigure, buildBalanceCheckinMessage, pickCheckinAccount } from "./checks/balanceCheckin.ts";
@@ -287,11 +287,15 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
     return new Response("ok");
   }
 
-  const { data: member } = await supabase
+  const { data: member, error: memberError } = await supabase
     .from("household_members")
     .select("id, household_id, display_name, telegram_last_question, telegram_last_answer, telegram_last_context_at")
     .eq("telegram_user_id", fromId)
     .maybeSingle();
+  // A lookup that failed is not "no such member": answered as one, a linked
+  // member was sent the linking instructions and their receipt was lost
+  // (SHR-436). Thrown, the update goes back for Telegram to retry.
+  if (memberError) throw new Error("member lookup failed");
 
   if (!member) {
     const text = typeof message.text === "string" ? message.text.trim() : "";
@@ -422,8 +426,8 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
   // else touches `intake` since it's never a question about a specific
   // entry.
   if (rawText && !fileId && BRIEF_TRIGGERS.has(rawText.trim().toLowerCase())) {
-    const brief = await buildBriefMessage(member.household_id);
-    await reply(chatId, brief);
+    // As /brief is answered: a refusal for now goes back for a retry (SHR-436).
+    await replyOrRetry(chatId, await buildBriefMessage(member.household_id));
     return new Response("ok");
   }
 
@@ -1084,6 +1088,9 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
   // Items of a message of several that could not be saved: named in the
   // reply, so they can be sent again, rather than counted as captured.
   const unsavedItems: string[] = [];
+  // The first item's details that could not be saved: its entry waits in the
+  // Inbox as sent, so it is named, never shown with Record (SHR-436).
+  const unfilledItems: string[] = [];
   const guessedDates: string[] = [];
   // What was saved of each undated item, to check against the records
   // already made (alreadyRecordedNote).
@@ -1153,6 +1160,7 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
     const knowledge = kept.length ? await loadCategoryKnowledge(member.household_id) : { rules: [], history: [] };
     for (let i = 0; i < kept.length; i++) {
       const item = kept[i];
+      const label = `${item.merchant || "No name"} · ${money(Number(item.amount ?? 0), item.currency || "AED")}`;
       try {
         const matchedCategory =
           (await matchCategoryFromMerchantHistory(knowledge, item.merchant, categories)) ??
@@ -1173,7 +1181,11 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
 
         let savedId: string | null = null;
         if (i === 0) {
-          await supabase.from("intake").update(updatedRow).eq("id", inserted.id);
+          const { error: firstError } = await supabase.from("intake").update(updatedRow).eq("id", inserted.id);
+          if (firstError) {
+            unfilledItems.push(label);
+            continue;
+          }
           savedId = inserted.id;
         } else {
           // The write's own error, not only a thrown one: a refused insert
@@ -1191,7 +1203,7 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
             ...updatedRow,
           }).select("id").single();
           if (itemError && itemError.code !== "23505") {
-            unsavedItems.push(`${item.merchant || "No name"} · ${money(Number(item.amount ?? 0), item.currency || "AED")}`);
+            unsavedItems.push(label);
             continue;
           }
           if (itemRow) savedId = itemRow.id;
@@ -1213,10 +1225,12 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
         // One entry is shown with its buttons below (choices.ts), which
         // decides whether it can be recorded as it is. Several go to the
         // numbered list.
-        if (kept.length > 1) multiItemSummaries.push(`${item.merchant || "No name"} · ${money(Number(item.amount ?? 0), item.currency || "AED")}`);
+        if (kept.length > 1) multiItemSummaries.push(label);
       } catch {
         // This one item's lookups/writes failed -- move on to the rest
-        // rather than losing the whole message.
+        // rather than losing the whole message, but name it: it used to be
+        // left out of the reply as if never sent (SHR-436).
+        (i === 0 ? unfilledItems : unsavedItems).push(label);
       }
     }
   } catch {
@@ -1240,9 +1254,8 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
     // Best-effort: a note that cannot be worked out is left off, and the
     // Inbox marks the repeats all the same.
     const recordedNote = await alreadyRecordedNote(member.household_id, savedUndated).catch(() => "");
-    const unsavedNote = unsavedItems.length
-      ? ` I couldn't save ${unsavedItems.join(", ")}: send ${unsavedItems.length === 1 ? "it" : "them"} again.`
-      : "";
+    const unsavedNote = (unfilledItems.length ? ` I couldn't fill in ${unfilledItems.join(", ")}: it waits in the Inbox as you sent it.` : "") +
+      (unsavedItems.length ? ` I couldn't save ${unsavedItems.join(", ")}: send ${unsavedItems.length === 1 ? "it" : "them"} again.` : "");
     // Several entries read in full: a numbered list to finish them here
     // (batchReview.ts). Otherwise, or if it cannot be worked out, the Inbox.
     if (kept.length > 1) {
@@ -1276,11 +1289,14 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
     // or card gets its own message, as a lone entry does. It said "Got it — 2
     // expenses captured (AED 20.00 at …)" and offered neither (the review of
     // the whole revamp).
-    const several = n > 1 || (n === 1 && unsavedItems.length > 0);
+    // An item whose details could not be filled in waits in the Inbox too,
+    // so it is counted; alone, its own note says where it is (SHR-436).
+    const waiting = n + unfilledItems.length;
+    const several = waiting > 1 || (waiting === 1 && unsavedItems.length > 0);
     const shown = multiItemSummaries.slice(0, 5);
     const head = several
-      ? [`In the Inbox · ${n} to check`, ...shown, ...(n > shown.length ? [`and ${n - shown.length} more`] : [])].join("\n")
-      : "In the Inbox · to check and approve";
+      ? [`In the Inbox · ${waiting} to check`, ...shown, ...(n > shown.length ? [`and ${n - shown.length} more`] : [])].join("\n")
+      : n === 0 && unfilledItems.length ? "" : "In the Inbox · to check and approve";
     const notes = (unsavedNote + undatedNote(guessedDates, n > 1 ? n : 1) + recordedNote + dividendNote).trim();
     await reply(chatId, [head, notes].filter(Boolean).join("\n"));
     let asked = 0;

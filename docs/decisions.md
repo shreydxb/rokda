@@ -3417,6 +3417,18 @@ retry, and a retry repeats nothing and decides nothing afresh.
   the update before anything is done, so a retry answers it, never a
   question asked or an entry captured in between. (One that was about
   nothing is not recorded yet, so its retry is read afresh.)
+- **A failed member lookup is not a stranger** (SHR-436). It was read as
+  "not linked", so a linked member was sent the linking instructions and
+  their receipt never reached the Inbox. A message or a reaction is handed
+  back; a tap says it couldn't check, as the other taps do.
+- **A command's answer is sent, or tried again** (SHR-436). Telegram can
+  refuse a send without anything failing, so a brief (typed or /brief) refused for now was
+  marked done with no answer. A refusal for now hands the update back; one
+  for good (the member blocked the bot) does not, as with reminders.
+- **Record is offered only for details that were saved** (SHR-436). The
+  first item's details failing to save still showed them with Record,
+  though the Inbox held only the message. Every item whose save or lookup
+  failed is named in the reply instead, and none is shown with buttons.
 
 The third group, the app's money sums: figures that read wrong.
 

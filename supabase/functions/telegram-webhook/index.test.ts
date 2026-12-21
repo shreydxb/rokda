@@ -104,6 +104,35 @@ freshTest("an item that fails to save is not counted in the note about dates", a
   assert(!said.includes("had no date"), said);
 });
 
+// SHR-436: when the details read from a message fail to save, the entry in
+// the Inbox holds only the message. The bot still showed the details with
+// Record; it says what it could not fill in instead.
+freshTest("details that fail to save are named, not offered with buttons", async () => {
+  backend.parse = [
+    { merchant: "Noon", amount: 40, currency: "AED", occurred_at: "2026-09-24", date_stated: true, source: "typed", category: null, card_last4: null, account_hint: null, confidence: 1, kind: "expense" },
+  ];
+  backend.faults.failWrites = ["intake"];
+  const res = await handler(textUpdate(7023, "Noon 40"));
+  assertEquals(res.status, 200);
+  assertEquals(capturedIntake().length, 1);
+  assertEquals(capturedIntake()[0].parsed_amount ?? null, null);
+  assert(backend.telegramSent.every((m) => !m.body.reply_markup), JSON.stringify(backend.telegramSent));
+  assertEquals(lastReply(), "I couldn't fill in Noon · AED 40: it waits in the Inbox as you sent it.");
+});
+
+freshTest("a message's first item that fails to save is named beside the saved ones", async () => {
+  backend.parse = [
+    { merchant: "Noon", amount: 40, currency: "AED", occurred_at: "2026-09-24", date_stated: true, source: "typed", category: null, card_last4: null, account_hint: null, confidence: 1, kind: "expense" },
+    { merchant: "Bakery", amount: 70, currency: "AED", occurred_at: "2026-09-24", date_stated: true, source: "typed", category: null, card_last4: null, account_hint: null, confidence: 1, kind: "expense" },
+  ];
+  backend.faults.failWrites = ["intake"];
+  const res = await handler(textUpdate(7024, "Noon 40, Bakery 70"));
+  assertEquals(res.status, 200);
+  const said = backend.telegramSent.map((m) => String(m.body.text)).find((t) => t.startsWith("In the Inbox ·")) ?? "";
+  assert(said.startsWith("In the Inbox · 2 to check\nBakery · AED 70"), said);
+  assert(said.includes("couldn't fill in Noon · AED 40"), said);
+});
+
 // D-06: a receipt is kept, or Telegram is asked to send it again. A failure
 // to fetch or store it must never end the update with nothing saved.
 freshTest("a receipt photo is stored and captured", async () => {

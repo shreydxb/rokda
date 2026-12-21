@@ -11,7 +11,7 @@
 import { supabase } from "./env.ts";
 import { inboxKeyboard, undoLatest } from "./choices.ts";
 import { buildBriefMessage } from "./tools.ts";
-import { reply } from "./transport.ts";
+import { replyOrRetry } from "./transport.ts";
 
 // What the bot does, in a few lines: the failures' explanations live here
 // (the design note's T21 and T22), and so does the statement routine the
@@ -55,9 +55,10 @@ export async function inboxReply(householdId: string): Promise<{ text: string; m
   return { text: `${n > 99 ? "99+" : n} in the Inbox`, markup: inboxKeyboard() };
 }
 
-// Answers a command from a linked member. brief and digest are the brief, as
-// typed "brief" is (tools.ts BRIEF_TRIGGERS). The update and the message it
-// replies to are /undo's (undoLatest).
+// Answers a command from a linked member; an answer Telegram refuses for now
+// sends the update back for a retry (replyOrRetry). brief and digest are the
+// brief, as typed "brief" is (tools.ts BRIEF_TRIGGERS). The update and the
+// message it replies to are /undo's (undoLatest).
 export async function handleCommand(
   chatId: number,
   member: { id: string; household_id: string },
@@ -65,17 +66,17 @@ export async function handleCommand(
   context: { updateId: unknown; repliedTo: number | null },
 ): Promise<void> {
   if (command === "brief" || command === "digest") {
-    await reply(chatId, await buildBriefMessage(member.household_id));
+    await replyOrRetry(chatId, await buildBriefMessage(member.household_id));
     return;
   }
   if (command === "inbox") {
     const { text, markup } = await inboxReply(member.household_id);
-    await reply(chatId, text, markup);
+    await replyOrRetry(chatId, text, markup);
     return;
   }
   if (command === "undo") {
     await undoLatest(chatId, member, context.updateId, context.repliedTo);
     return;
   }
-  await reply(chatId, HELP_TEXT);
+  await replyOrRetry(chatId, HELP_TEXT);
 }

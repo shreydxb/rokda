@@ -250,11 +250,14 @@ export async function handleReaction(reaction: Record<string, unknown>, updateId
   const autopayDecision = emojis.map(autopayReactionDecision).find((d) => d != null) ?? null;
   if (!thumbsUp && !autopayDecision) return new Response("ok");
 
-  const { data: member } = await supabase
+  const { data: member, error: memberError } = await supabase
     .from("household_members")
     .select("id, household_id")
     .eq("telegram_user_id", fromId)
     .maybeSingle();
+  // A failed lookup goes back for a retry rather than dropping the reaction
+  // as a stranger's (SHR-436).
+  if (memberError) throw new Error("member lookup failed");
   if (!member) return new Response("ok");
 
   // A reaction on a statement question, in the chat it was asked in, answers it.

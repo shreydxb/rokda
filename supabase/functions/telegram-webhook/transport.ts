@@ -57,6 +57,24 @@ export async function reply(chatId: number, text: string, replyMarkup: unknown =
 }
 
 
+// Refused for good: trying again would only be refused again.
+function refusedForGood(res: { error_code?: number } | undefined): boolean {
+  return res?.error_code === 400 || res?.error_code === 403;
+}
+
+// An answer the member asked for (a command's): sent, or the update goes back
+// for Telegram to deliver again. reply() returns null on a refusal, so a
+// /brief refused for now (a 429) was marked done with no answer (SHR-436).
+// A refusal for good is not retried, as with reminders.
+export async function replyOrRetry(chatId: number, text: string, replyMarkup: unknown = null): Promise<void> {
+  const res = (await tgCall("sendMessage", { chat_id: chatId, text, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) })) as
+    | { ok?: boolean; error_code?: number }
+    | undefined;
+  if (res?.ok || refusedForGood(res)) return;
+  throw new Error(`telegram refused an answer (${res?.error_code ?? "no code"})`);
+}
+
+
 // What became of a scheduled reminder sent to one chat. Telegram can refuse a
 // send (ok:false) without anything throwing, and a reminder recorded as sent
 // after that was never sent again (round 2 of the outside review). A refusal
@@ -78,8 +96,8 @@ export async function sendReminder(chatId: number, text: string, replyMarkup?: u
     return "retry";
   }
   if (res?.ok) return "sent";
-  if (res?.error_code === 400 || res?.error_code === 403) {
-    console.error(`telegram refused a reminder for good (${res.error_code})`);
+  if (refusedForGood(res)) {
+    console.error(`telegram refused a reminder for good (${res?.error_code})`);
     return "final";
   }
   return "retry";
