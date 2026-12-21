@@ -46,6 +46,14 @@ describe('spreadForMonths', () => {
     ]);
   });
 
+  it("keeps each month's lines equal to its payment and each line's months equal to the line", () => {
+    const split = cheque({ category_id: null, is_split: true, amount: -0.06, transaction_splits: [{ category_id: RENT, amount: 0.03 }, { category_id: 'fees', amount: 0.03 }] });
+    const rows = spreadForMonths([split]);
+    const cents = (n) => Math.round(n * 100);
+    for (const r of rows) expect(r.transaction_splits.reduce((sum, l) => sum + cents(l.amount), 0)).toBe(-cents(r.amount));
+    expect([0, 1].map((k) => rows.reduce((sum, r) => sum + cents(r.transaction_splits[k].amount), 0))).toEqual([3, 3]);
+  });
+
   it('passes every other row through as it is', () => {
     const plain = { id: 'p', amount: -40, occurred_at: '2026-11-03' };
     expect(spreadForMonths([plain, { ...plain, id: 'q', covers_months: 1 }])).toEqual([plain, { ...plain, id: 'q', covers_months: 1 }]);

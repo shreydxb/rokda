@@ -187,7 +187,9 @@ plan holds.
   month and chart, Month end and the bot's budget and spending answers. The
   transaction editor's "Covers" sets how many (1 to 12 months); a payment of
   a bill paid every few months covers its months by itself, filled in when it
-  is saved, and Mark paid shows it. Activity keeps the payment on its day.
+  is saved, and Mark paid shows it. A split payment's category lines are
+  divided so each month's lines add up to that month's share. Activity keeps
+  the payment on its day.
 - **Budget**: month and year views (Month / Year, the stepper and
   + Budget in the page header). Spending is budgeted by subcategory and
   rolled up to its group. The month opens with the spent of budget, its bar
@@ -761,7 +763,8 @@ went: Overview's Plan strip and To do say what it said.
   price-feed symbol and fund shown. "undo last trade" undoes the sender's
   latest trade the same way (Undo trade, Cancel), and "what did I make on ABC
   this year?" answers from the
-  recorded sales. A traded holding whose value moves by more than 40% between
+  recorded sales, with the dirham figure Investments shows and how many
+  sales still await their tax. A traded holding whose value moves by more than 40% between
   two price days with no trade between gets a question about a split.
 - Checks a broker's holdings statement against the app: a spreadsheet
   download (.csv or .xlsx, recognised by its symbol, quantity and average

@@ -259,7 +259,10 @@ export function refundState(taxReturn, events) {
 export function refundEstimate({ taxReturn, f26as, rokda }) {
   if (!taxReturn?.claim_basis || taxReturn.claim_rate_pct == null || isFiled(taxReturn)) return null;
   const ratePct = Number(taxReturn.claim_rate_pct);
-  const owed = (grossPaise) => Math.round((grossPaise * ratePct) / 100);
+  // In whole hundredths of a percent, so an exact half paisa rounds as it
+  // should: 2,500 paise at 1.14% as a float came to 28.499… and rounded down.
+  const rateBp = Math.round(ratePct * 100);
+  const owed = (grossPaise) => Math.round((grossPaise * rateBp) / 10000);
   const basis = { claimBasis: taxReturn.claim_basis, ratePct };
   if (f26as) return { amount: rupees(paise(f26as.tds) - owed(paise(f26as.gross))), presumedPart: null, ...basis, from: '26as' };
   const gross = paise(rokda.confirmed.gross) + paise(rokda.presumed.gross);

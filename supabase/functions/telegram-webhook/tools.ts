@@ -6,13 +6,13 @@ import { cashCoverStatus } from "../_shared/applib/cashCover.js";
 import { cashCoverLine, day, facts, money, notCounted } from "../_shared/applib/botFormat.js";
 import { daysUntilDue, nextDueDate } from "../_shared/applib/creditCard.js";
 import { householdDay, householdToday, householdYearMonth, isPosted, parseDay } from "../_shared/applib/day.js";
-import { estimateAed } from "../_shared/applib/fxHistory.js";
 import { allocationByClass, holdingGain, isClosedHolding, portfolioValueChange, scopedHoldingValue, visibleHoldings } from "../_shared/applib/holdings.js";
 import { incompleteNote, netWorthSummary } from "../_shared/applib/overviewMath.js";
 import { readAllPages } from "../_shared/applib/pagedRead.js";
 import { spreadForMonths } from "../_shared/applib/spread.js";
 import { upcomingItems } from "../_shared/applib/recurring.js";
 import { scopedValue } from "../_shared/applib/scope.js";
+import { salesProfit } from "../_shared/applib/trades.js";
 import { isSpendRow, spendDelta } from "../_shared/applib/transactionKind.js";
 import { isAwaitingFirstValuation } from "../_shared/applib/valuation.js";
 import { supabase } from "./env.ts";
@@ -162,7 +162,7 @@ export const TOOLS_BASE = [
     function: {
       name: "get_trade_profit",
       description:
-        "What a share, or every share, made from SALES in a year, from the recorded trades: realised profit, tax withheld and the number of sales (e.g. 'what did I make on ABC this year?', 'profit from selling shares in 2025'). Not the gain on shares still held: that is get_holdings.",
+        "What a share, or every share, made from SALES in a year, from the recorded trades: realised profit, tax withheld, the number of sales and how many still await their tax from the broker's statement (tax_to_confirm; say so when it is above 0) (e.g. 'what did I make on ABC this year?', 'profit from selling shares in 2025'). Not the gain on shares still held: that is get_holdings.",
       parameters: {
         type: "object",
         properties: {
@@ -633,8 +633,8 @@ export async function toolGetTradeProfit(householdId: string, scopeMemberId: str
   }
   const ids = chosen.map((h) => h.id);
   const sales = ids.length
-    ? await allRowsOf<{ holding_id: string; trade_date: string; realised: number | null; tax_withheld: number | null }>("holding_trades", () =>
-      supabase.from("holding_trades").select("id, holding_id, trade_date, realised, tax_withheld")
+    ? await allRowsOf<{ holding_id: string; kind: string; trade_date: string; realised: number | null; tax_withheld: number | null; tax_to_confirm: boolean }>("holding_trades", () =>
+      supabase.from("holding_trades").select("id, holding_id, kind, trade_date, realised, tax_withheld, tax_to_confirm")
         .eq("household_id", householdId).eq("kind", "sell").in("holding_id", ids)
         .gte("trade_date", `${year}-01-01`).lt("trade_date", `${year + 1}-01-01`).order("id")
     )
@@ -648,28 +648,29 @@ export async function toolGetTradeProfit(householdId: string, scopeMemberId: str
     : [];
   const household = rupees ? await rowOf<{ inr_per_aed: number | null }>("households", supabase.from("households").select("inr_per_aed").eq("id", householdId).maybeSingle()) : null;
 
+  // Dirham figures are Investments' own sum (salesProfit): each sale converted
+  // at its day's rate, then halved for one person's view of a shared holding.
+  // Unknown, not guessed, when a sale has no rate to value it at.
+  const fx = { from: `${year}-01-01`, to: `${year + 1}-01-01`, scopeMemberId, fxHistory: history, inrPerAed: household?.inr_per_aed ?? null };
   const rows = chosen.map((h) => {
     const own = sales.filter((t) => t.holding_id === h.id);
     // One person's share of a shared holding's sales, as the app's Me view
     // halves them (the review of the whole revamp).
     const share = (value: number | null) => scopedValue(Number(value ?? 0), h, scopeMemberId);
-    // Unknown, not guessed, when a sale has no rate to value it at.
-    let profitAed: number | null = 0;
-    for (const t of own) {
-      const value = estimateAed(share(t.realised), h.currency, t.trade_date, history as never, (household?.inr_per_aed ?? null) as never);
-      profitAed = value && profitAed !== null ? round2(profitAed + value.aed) : null;
-    }
+    const made = salesProfit(own as never, [h] as never, fx as never);
     return {
       name: h.name,
       currency: h.currency,
       profit: round2(own.reduce((sum, t) => sum + share(t.realised), 0)),
       tax_withheld: round2(own.reduce((sum, t) => sum + share(t.tax_withheld), 0)),
       sales: own.length,
-      profit_aed: profitAed,
+      profit_aed: made.available ? made.profitAed : null,
+      tax_to_confirm: made.taxToConfirm,
     };
   }).filter((r) => stock || r.sales > 0);
-  const totalAed = rows.every((r) => r.profit_aed !== null) ? round2(rows.reduce((sum, r) => sum + (r.profit_aed ?? 0), 0)) : null;
-  return { year, holdings: rows, total_aed: totalAed };
+  const all = salesProfit(sales as never, chosen as never, fx as never);
+  const totalAed = all.available ? all.profitAed : null;
+  return { year, holdings: rows, total_aed: totalAed, tax_to_confirm: all.taxToConfirm };
 }
 
 

@@ -326,6 +326,16 @@ freshTest("a shared holding's sale profit is halved in one person's view, as the
   assertEquals([whole.holdings[0].profit, mine.holdings[0].profit], [1000, 500]);
 });
 
+freshTest("a sale's profit in dirhams matches Investments: shared sales halved after converting, and pending tax counted", async () => {
+  const id = "a9000000-0000-4000-8000-0000000000d5";
+  backend.tables.holdings = [fund(id, "Index fund")];
+  const sale = (n: string, extra: Row = {}) => ({ id: n, household_id: HOUSEHOLD, holding_id: id, kind: "sell", trade_date: "2026-03-01", realised: 1, tax_withheld: 0, tax_to_confirm: false, ...extra });
+  backend.tables.holding_trades = [sale("s1"), sale("s2"), sale("s3", { realised: 0, tax_to_confirm: true })];
+  const mine = await toolGetTradeProfit(HOUSEHOLD, MEMBER, { year: 2026 }) as { holdings: Array<{ profit_aed: number; tax_to_confirm: number }>; total_aed: number; tax_to_confirm: number };
+  // A dollar is 3.67 dirhams, half of it 1.835 each: 3.67 together. Halving each sale first gave 1.84 twice, 3.68.
+  assertEquals([mine.holdings[0].profit_aed, mine.total_aed, mine.holdings[0].tax_to_confirm, mine.tax_to_confirm], [3.67, 3.67, 1, 1]);
+});
+
 freshTest("a balance nobody has set is said to be not confirmed, and net worth counts them", async () => {
   backend.tables.accounts.push({ ...MY_BANK, balance: 0, balance_aed: 0, balance_as_of: null, is_shared: true });
   const balance = await toolGetAccountBalance(HOUSEHOLD, { account_name: "Bank" }) as { confirmed?: boolean; note?: string };

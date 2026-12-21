@@ -280,6 +280,10 @@ describe('the estimate before filing', () => {
       .toEqual({ amount: 1080, presumedPart: null, claimBasis: 'treaty', ratePct: 10, from: '26as' });
   });
 
+  it('rounds an exact half paisa of tax up, as integer arithmetic does', () => {
+    expect(refundEstimate({ taxReturn: { ...planned, claim_rate_pct: 1.14 }, f26as: { gross: 25, tds: 0 }, rokda }).amount).toBe(-0.29);
+  });
+
   it("needs this year's own basis, and stops once filed", () => {
     expect(refundEstimate({ taxReturn: null, f26as: null, rokda })).toBeNull();
     expect(refundEstimate({ taxReturn: { ...planned, claim_basis: null, claim_rate_pct: null }, f26as: null, rokda })).toBeNull();
