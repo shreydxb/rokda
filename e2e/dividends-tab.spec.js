@@ -151,7 +151,7 @@ test('the Dividends tab: the strip, needs you, by month, coming up, by holding, 
 
   // One market failing while the other works: the Feed chip names it.
   await page.getByRole('button', { name: 'Feed: ABC failing' }).click();
-  await expect(page.getByText(/^Checks failing for ABC since /)).toBeVisible();
+  await expect(page.getByText(/^Dividend check failing for ABC: last worked .+, last tried /)).toBeVisible();
   await page.keyboard.press('Escape');
 
   // Record the earned one from Coming up.
