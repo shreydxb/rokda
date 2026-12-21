@@ -6416,9 +6416,10 @@ none of which exposed a household figure:
   function behind `private.dividend_caller` now check the caller's
   household first and give `trade_not_found`, `holding_not_found` or
   `dividend_not_found` either way. They lock the holding only after that
-  check, so an outsider's call can't hold up a member's save. The tax and
-  one-off-answer functions still say `not_member`: they name a member or
-  an event, not a household's record.
+  check, so an outsider's call can't hold up a member's save. Functions
+  that take a member or a market event rather than a household's record,
+  such as `set_special_part`, `record_new_holding_trade` and the tax
+  answer naming a member, still say `not_member`.
 - **Dividend events and splits are read for the household's own shares.**
   The rows are public market data, but which symbols are in the tables
   follows the household's holdings. A signed-in login now reads only the
