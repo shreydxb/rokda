@@ -19,7 +19,8 @@ DB="rokda_concurrency_$$"
 fail=0
 
 psql -d "$ADMIN_DB" -v ON_ERROR_STOP=1 -q -c "create database \"$DB\";"
-trap 'psql -d "$ADMIN_DB" -q -c "drop database if exists \"$DB\";" >/dev/null 2>&1 || true' EXIT
+OUT=$(mktemp -d)
+trap 'rm -r "${OUT:?}"; psql -d "$ADMIN_DB" -q -c "drop database if exists \"$DB\";" >/dev/null 2>&1 || true' EXIT
 
 echo "verify-concurrency: building $DB from supabase/migrations"
 psql -d "$DB" -v ON_ERROR_STOP=1 -q -f supabase/test/platform-shim.sql
@@ -42,42 +43,67 @@ insert into household_members (id, household_id, user_id, display_name, role) va
 SQL
 }
 
+# Run the SQL on stdin as one caller of a race. Its output, errors included,
+# and then its exit status are kept in $OUT/<name>: a race that reads only the
+# tables cannot tell a caller that waited its turn from one that failed.
+session() { # name
+  local status=0
+  psql -d "$DB" -At -v ON_ERROR_STOP=1 > "$OUT/$1" 2>&1 || status=$?
+  echo "exit $status" >> "$OUT/$1"
+}
+
 # Run a transaction that pauses before AND after its write, so two of them
 # started together are guaranteed to overlap.
-overlap() {
-  psql -d "$DB" <<SQL >/dev/null 2>&1 || true
+overlap() { # name sql
+  session "$1" <<SQL
 begin;
 select pg_sleep(0.4);
-$1
+$2
 select pg_sleep(0.6);
 commit;
 SQL
 }
 
-check() { # name expected actual
+# What callers a and b were each told, sorted: the first text matching the
+# pattern ("-" if none), then the exit status.
+replies() { # pattern
+  local name
+  for name in a b; do
+    echo "$(grep -oE "$1" "$OUT/$name" | head -1 || true) $(tail -1 "$OUT/$name")" | sed 's/^ /- /'
+  done | LC_ALL=C sort | paste -sd, -
+}
+
+# Every caller's output, for a race that failed.
+show_callers() {
+  tail -n +1 "$OUT/a" "$OUT/b" >&2
+}
+
+check() { # name expected actual, each "owners;replies"
   if [ "$2" = "$3" ]; then
-    echo "  ok   $1 (owners=$3)"
+    echo "  ok   $1 (owners;replies=$3)"
   else
-    echo "  FAIL $1 — expected owners=$2, got $3" >&2
+    echo "  FAIL $1 — expected owners;replies=$2, got $3" >&2
+    show_callers
     fail=1
   fi
 }
 
 echo "verify-concurrency: last owner, two sessions deleting different owners"
 seed
-overlap "delete from household_members where id='e1000000-0000-4000-8000-00000000000a';" &
-overlap "delete from household_members where id='e1000000-0000-4000-8000-00000000000b';" &
+overlap a "delete from household_members where id='e1000000-0000-4000-8000-00000000000a';" &
+overlap b "delete from household_members where id='e1000000-0000-4000-8000-00000000000b';" &
 wait
-check "two concurrent owner deletes cannot empty the household" 1 \
-  "$(psql -At -d "$DB" -c "select count(*) from household_members where role='owner'")"
+check "two concurrent owner deletes cannot empty the household" "1;- exit 0,at least one owner exit 3" \
+  "$(psql -At -d "$DB" -c "select count(*) from household_members where role='owner'");$(replies 'at least one owner')"
 
 echo "verify-concurrency: last owner, a demotion racing a delete"
 seed
-overlap "update household_members set role='member' where id='e1000000-0000-4000-8000-00000000000a';" &
-overlap "delete from household_members where id='e1000000-0000-4000-8000-00000000000b';" &
+# Owner one steps down as themselves: only an owner may change a role.
+overlap a "set local request.jwt.claim.sub = '0a000000-0000-4000-8000-00000000000a'; set local request.jwt.claim.aal = 'aal2'; update household_members set role='member' where id='e1000000-0000-4000-8000-00000000000a';" &
+overlap b "delete from household_members where id='e1000000-0000-4000-8000-00000000000b';" &
 wait
-check "a demote racing a delete cannot empty the household" 1 \
-  "$(psql -At -d "$DB" -c "select count(*) from household_members where role='owner'")"
+check "a demote racing a delete cannot empty the household" "1;- exit 0,at least one owner exit 3" \
+  "$(psql -At -d "$DB" -c "select count(*) from household_members where role='owner'");$(replies 'at least one owner')"
 
 echo "verify-concurrency: two sessions approving the same intake"
 seed
@@ -90,14 +116,16 @@ insert into intake (id, household_id, source, raw_text, parsed_amount, status, m
   ('a1000000-0000-4000-8000-000000000001', 'd1000000-0000-4000-8000-000000000001', 'telegram', 'spent 45', 45, 'pending', 'e1000000-0000-4000-8000-00000000000a');
 SQL
 APPROVE="select approve_intake('a1000000-0000-4000-8000-000000000001','f1000000-0000-4000-8000-000000000001',45,'2026-09-14','expense','c1000000-0000-4000-8000-000000000001','AED','Coffee',true,'e1000000-0000-4000-8000-00000000000a');"
-overlap "$APPROVE" &
-overlap "$APPROVE" &
+overlap a "$APPROVE" &
+overlap b "$APPROVE" &
 wait
 txns=$(psql -At -d "$DB" -c "select count(*) from transactions")
-if [ "$txns" = "1" ]; then
-  echo "  ok   a double approval yields exactly one transaction (transactions=$txns)"
+told=$(replies '"already_approved": (true|false)')
+if [ "$txns;$told" = '1;"already_approved": false exit 0,"already_approved": true exit 0' ]; then
+  echo "  ok   a double approval yields exactly one transaction, and the second is told so (transactions=$txns)"
 else
-  echo "  FAIL a double approval yielded $txns transactions, expected 1" >&2
+  echo "  FAIL a double approval gave transactions;replies=$txns;$told, expected 1, one approval and one already approved" >&2
+  show_callers
   fail=1
 fi
 
@@ -113,14 +141,16 @@ truncate race_claims;
 delete from telegram_update_log;
 SQL
 CLAIM="insert into race_claims select claim_telegram_update(9100001);"
-overlap "$CLAIM" &
-overlap "$CLAIM" &
+overlap a "$CLAIM" &
+overlap b "$CLAIM" &
 wait
 outcome=$(psql -At -d "$DB" -c "select string_agg(result, ',' order by result) from race_claims")
-if [ "$outcome" = "busy,claimed" ]; then
+told=$(replies 'ERROR.*')
+if [ "$outcome;$told" = "busy,claimed;- exit 0,- exit 0" ]; then
   echo "  ok   concurrent claims of one update: exactly one claimed ($outcome)"
 else
-  echo "  FAIL concurrent claims of one update gave '$outcome', expected 'busy,claimed'" >&2
+  echo "  FAIL concurrent claims of one update gave '$outcome' ($told), expected 'busy,claimed' and no error" >&2
+  show_callers
   fail=1
 fi
 
@@ -133,14 +163,16 @@ psql -d "$DB" -v ON_ERROR_STOP=1 -q <<'SQL'
 set client_min_messages = warning;
 truncate household_members, households, accounts, categories, transactions, intake cascade;
 SQL
-overlap "set local request.jwt.claim.sub = '0a000000-0000-4000-8000-00000000000a'; set local request.jwt.claim.aal = 'aal2'; select create_household('Race household', 'First');" &
-overlap "set local request.jwt.claim.sub = '0b000000-0000-4000-8000-00000000000b'; set local request.jwt.claim.aal = 'aal2'; select create_household('Race household', 'Second');" &
+overlap a "set local request.jwt.claim.sub = '0a000000-0000-4000-8000-00000000000a'; set local request.jwt.claim.aal = 'aal2'; select create_household('Race household', 'First');" &
+overlap b "set local request.jwt.claim.sub = '0b000000-0000-4000-8000-00000000000b'; set local request.jwt.claim.aal = 'aal2'; select create_household('Race household', 'Second');" &
 wait
 founded=$(psql -At -d "$DB" -c "select count(*) from households")
-if [ "$founded" = "1" ]; then
-  echo "  ok   two concurrent foundings leave exactly one household (households=$founded)"
+told=$(replies 'already has its household')
+if [ "$founded;$told" = "1;- exit 0,already has its household exit 3" ]; then
+  echo "  ok   two concurrent foundings leave exactly one household, and the second is told why (households=$founded)"
 else
-  echo "  FAIL two concurrent foundings left $founded households, expected 1" >&2
+  echo "  FAIL two concurrent foundings gave households;replies=$founded;$told, expected 1, one founded and one refused" >&2
+  show_callers
   fail=1
 fi
 
@@ -159,18 +191,23 @@ insert into bot_proposals (id, household_id, member_id, kind, payload, chat_id) 
    '{"items": [{"account_id": "f1000000-0000-4000-8000-000000000002", "old_balance": 100, "new_balance": 250}]}', 1);
 SQL
 APPLY="select apply_bot_proposal('b1000000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-00000000000a');"
-overlap "$APPLY" &
-overlap "$APPLY" &
+overlap a "$APPLY" &
+overlap b "$APPLY" &
 wait
 # The stored result is what every later "yes" repeats, so it is checked too:
 # without the proposal's row lock the balance still comes out right (the
 # second session finds it changed and skips it), but the second session then
 # overwrites the result with "skipped", and the member is told nothing saved.
 applied=$(psql -At -d "$DB" -c "select (select balance from accounts where id = 'f1000000-0000-4000-8000-000000000002') || ',' || (select count(*) from account_balance_events where account_id = 'f1000000-0000-4000-8000-000000000002' and source = 'bot') || ',' || (select jsonb_array_length(result -> 'applied') || '/' || jsonb_array_length(result -> 'skipped') from bot_proposals where id = 'b1000000-0000-4000-8000-000000000001')")
-if [ "$applied" = "250.00,1,1/0" ]; then
-  echo "  ok   two concurrent confirmations apply the change once and record it once (balance,bot events,applied/skipped=$applied)"
+# Both callers must be told the saved result, not just one of them.
+saved=$(psql -At -d "$DB" -c "select '\"applied\": ' || (result -> 'applied')::text from bot_proposals where id = 'b1000000-0000-4000-8000-000000000001'")
+told=$(replies '"applied": \[[^]]+\]')
+outcomes=$(replies '"outcome": "[a-z_]+"')
+if [ "$applied" = "250.00,1,1/0" ] && [ "$told" = "$saved exit 0,$saved exit 0" ] && [ "$outcomes" = '"outcome": "applied" exit 0,"outcome": "applied" exit 0' ]; then
+  echo "  ok   two concurrent confirmations apply the change once, record it once and both get the saved result (balance,bot events,applied/skipped=$applied)"
 else
-  echo "  FAIL two concurrent confirmations gave balance,bot events,applied/skipped=$applied, expected 250.00,1,1/0" >&2
+  echo "  FAIL two concurrent confirmations gave balance,bot events,applied/skipped=$applied, expected 250.00,1,1/0, and both told $saved" >&2
+  show_callers
   fail=1
 fi
 
@@ -201,14 +238,16 @@ select record_trade('a1000000-0000-4000-8000-000000000001', 'sell', '2026-10-20'
 SQL
 sale=$(psql -At -d "$DB" -c "select id from holding_trades where kind = 'sell'")
 DELETE="select set_config('request.jwt.claim.role', 'service_role', true); select delete_trade('$sale', null, 'e1000000-0000-4000-8000-00000000000a');"
-overlap "$DELETE" &
-overlap "$DELETE" &
+overlap a "$DELETE" &
+overlap b "$DELETE" &
 wait
 deleted=$(psql -At -d "$DB" -c "select (select balance from accounts where id = 'f1000000-0000-4000-8000-000000000003') || ',' || (select quantity from holdings where id = 'a1000000-0000-4000-8000-000000000001') || ',' || (select count(*) from holding_trades)")
-if [ "$deleted" = "1000.00,10.00000000,1" ]; then
+told=$(replies '"ok": true|"error": "[a-z_]+"')
+if [ "$deleted;$told" = '1000.00,10.00000000,1;"error": "trade_not_found" exit 0,"ok": true exit 0' ]; then
   echo "  ok   two concurrent deletes of a sale reverse its money once (fund,units,trades left=$deleted)"
 else
-  echo "  FAIL two concurrent deletes of a sale gave fund,units,trades left=$deleted, expected 1000.00,10.00000000,1" >&2
+  echo "  FAIL two concurrent deletes of a sale gave fund,units,trades left=$deleted and replies $told, expected 1000.00,10.00000000,1, one deleted and one not found" >&2
+  show_callers
   fail=1
 fi
 
@@ -218,13 +257,13 @@ echo "verify-concurrency: a buy saved while the fund's balance is checked in"
 # second must see the other: the buy is either inside the checked-in balance
 # or moves the fund, never both.
 seed_trades
-psql -d "$DB" <<'SQL' >/dev/null 2>&1 &
+session a <<'SQL' &
 begin;
 update accounts set balance = 500, balance_as_of = '2026-10-21 00:00+04' where id = 'f1000000-0000-4000-8000-000000000003';
 select pg_sleep(1);
 commit;
 SQL
-psql -d "$DB" <<'SQL' >/dev/null 2>&1 &
+session b <<'SQL' &
 begin;
 select pg_sleep(0.3);
 select set_config('request.jwt.claim.role', 'service_role', true);
@@ -233,10 +272,13 @@ commit;
 SQL
 wait
 checked=$(psql -At -d "$DB" -c "select balance || ',' || (select quantity from holdings where id = 'a1000000-0000-4000-8000-000000000001') from accounts where id = 'f1000000-0000-4000-8000-000000000003'")
-if [ "$checked" = "500.00,15.00000000" ]; then
+# A failed check-in would leave the same 500: 1000 less the buy.
+told=$(replies 'UPDATE [0-9]+|"ok": (true|false)')
+if [ "$checked;$told" = '500.00,15.00000000;"ok": true exit 0,UPDATE 1 exit 0' ]; then
   echo "  ok   a buy racing a balance check-in is counted once (fund,units=$checked)"
 else
-  echo "  FAIL a buy racing a balance check-in gave fund,units=$checked, expected 500.00,15.00000000" >&2
+  echo "  FAIL a buy racing a balance check-in gave fund,units=$checked and replies $told, expected 500.00,15.00000000 and both saved" >&2
+  show_callers
   fail=1
 fi
 
@@ -377,7 +419,7 @@ ${SAVE_DIVIDEND/MEMBER/e1000000-0000-4000-8000-00000000000a}
 select pg_sleep(1);
 commit;
 SQL
-psql -d "$DB" <<SQL >/dev/null 2>&1 &
+session b <<SQL &
 begin;
 select pg_sleep(0.3);
 $CHECK_IN
@@ -386,10 +428,12 @@ SQL
 wait
 saved=$(grep -c '"ok": true' /tmp/rokda_race_receipt.$$ || true)
 after=$(psql -At -d "$DB" -c "select balance || ',' || (select status from holding_dividends where id = '$DIVIDEND') from accounts where id = '$FUND'")
-if [ "$saved,$after" = "1,107.00,received" ]; then
+# A failed check-in would leave the same 107: the receipt's own.
+checkin=$(tail -1 "$OUT/b")
+if [ "$saved,$after,$checkin" = "1,107.00,received,exit 0" ]; then
   echo "  ok   a receipt committed first is then inside the check-in (fund,dividend=$after)"
 else
-  echo "  FAIL a receipt committed first gave saved=$saved fund,dividend=$after, expected 1,107.00,received" >&2
+  echo "  FAIL a receipt committed first gave saved=$saved fund,dividend=$after check-in=$checkin, expected 1,107.00,received,exit 0" >&2
   fail=1
 fi
 rm -f /tmp/rokda_race_receipt.$$
@@ -549,7 +593,7 @@ from (values (1, 'e1000000-0000-4000-8000-00000000000a'), (2, 'e1000000-0000-400
 SQL
 for pair in "1 e1000000-0000-4000-8000-00000000000a" "2 e1000000-0000-4000-8000-00000000000b"; do
   set -- $pair
-  psql -d "$DB" -At > /tmp/rokda_race_transfer_$1.$$ 2>&1 <<SQL &
+  session "$([ "$1" = 1 ] && echo a || echo b)" <<SQL &
 begin;
 select set_config('request.jwt.claim.role', 'service_role', true);
 select pg_sleep(0.4);
@@ -560,13 +604,14 @@ SQL
 done
 wait
 links=$(psql -At -d "$DB" -c "select count(*) || ',' || (select count(*) from transactions where account_id in ('f1000000-0000-4000-8000-000000000011', 'f1000000-0000-4000-8000-000000000012')) from transaction_links")
-if [ "$links" = "1,2" ]; then
+told=$(replies '^(applied|stale)$')
+if [ "$links;$told" = "1,2;applied exit 0,applied exit 0" ]; then
   echo "  ok   the same transfer confirmed twice at once is recorded once (links,transactions=$links)"
 else
-  echo "  FAIL the same transfer confirmed twice at once gave links,transactions=$links, expected 1,2" >&2
+  echo "  FAIL the same transfer confirmed twice at once gave links,transactions=$links and replies $told, expected 1,2 and both applied" >&2
+  show_callers
   fail=1
 fi
-rm -f /tmp/rokda_race_transfer_1.$$ /tmp/rokda_race_transfer_2.$$
 
 if [ "$fail" -ne 0 ]; then
   echo "verify-concurrency: FAILED" >&2

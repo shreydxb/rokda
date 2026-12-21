@@ -13,8 +13,8 @@ const transactions = [
 ];
 const links = [{ id: '99999999-7777-4777-8777-000000000001', household_id: ids.HH, kind: 'transfer', from_transaction_id: OUT, to_transaction_id: IN, created_by: ids.ME, created_at: `${dayThisMonth(1)}T09:00:00+00:00` }];
 
-async function openActivity(page, onRest) {
-  await stubSupabase(page, { tables: { transactions, transaction_links: links }, onRest });
+async function openActivity(page, options = {}) {
+  await stubSupabase(page, { tables: { transactions, transaction_links: links }, ...options });
   await page.goto('/money', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('.om-main .ov-skel')).toHaveCount(0, { timeout: 15_000 });
 }
@@ -34,9 +34,20 @@ test('a transfer shows where the money went and stays out of the totals', async 
 });
 
 test('a new transfer is recorded as both sides in one call', async ({ page }) => {
+  // Every call that isn't a table read, by its exact path: a misspelled
+  // function, or one nobody expected, fails here. The stub alone would answer
+  // it as if it had worked.
   const calls = [];
-  await openActivity(page, (request) => {
-    if (request.url().includes('/rpc/record_transfer')) calls.push(request.postDataJSON());
+  await openActivity(page, {
+    rpc: {
+      dividend_feed_status: [],
+      record_transfer: { link_id: links[0].id, from_transaction_id: OUT, to_transaction_id: IN },
+    },
+    onRest: (request) => {
+      const path = new URL(request.url()).pathname.split('/rest/v1/')[1];
+      if (path === 'rpc/dividend_feed_status') return; // the feed's read, on every open
+      if (request.method() !== 'GET' || path.startsWith('rpc/')) calls.push([path, request.postDataJSON()]);
+    },
   });
   await page.getByRole('button', { name: '+ Transaction' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Transfer', exact: true }).click();
@@ -44,7 +55,18 @@ test('a new transfer is recorded as both sides in one call', async ({ page }) =>
   await dialog.getByLabel('Amount').fill('750');
   await dialog.getByLabel('From account').selectOption({ label: 'Current account' });
   await dialog.getByLabel('To account').selectOption({ label: 'Savings' });
+  await dialog.getByLabel('Date').fill('2026-12-15');
   await dialog.getByRole('button', { name: 'Add transfer' }).click();
   await expect(dialog).toHaveCount(0);
-  expect(calls).toEqual([expect.objectContaining({ p_from_account_id: ids.A_CURRENT, p_to_account_id: ids.A_SAVINGS, p_amount: 750 })]);
+  expect(calls).toEqual([['rpc/record_transfer', {
+    p_household_id: ids.HH,
+    p_from_account_id: ids.A_CURRENT,
+    p_to_account_id: ids.A_SAVINGS,
+    p_amount: 750,
+    p_occurred_at: '2026-12-15',
+    p_note: '',
+    p_is_shared: true,
+    p_owner_member_id: null,
+    p_transfer_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+  }]]);
 });
