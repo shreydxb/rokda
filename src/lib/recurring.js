@@ -40,6 +40,22 @@ export function rollForward(dateStr, cadence, now = new Date(), intervalCount = 
   return occurrenceAt(dateStr, cadence, 0, intervalCount);
 }
 
+// The most recent occurrence that has already come due as of `now`, or null
+// if the very first occurrence (the stored anchor itself) hasn't arrived yet.
+// Counted from the anchor, like rollForward, so "every 2 months" and the 31st
+// land on real due dates (SHR-422). The bot keeps the same copy.
+export function lastDueOccurrence(dateStr, cadence, now = new Date(), intervalCount = 1) {
+  const today = startOfDay(now);
+  let n = 0;
+  let occurrence = occurrenceAt(dateStr, cadence, 0, intervalCount);
+  if (occurrence >= today) return null;
+  while (occurrence < today && n < 1000) {
+    n += 1;
+    occurrence = occurrenceAt(dateStr, cadence, n, intervalCount);
+  }
+  return occurrenceAt(dateStr, cadence, n - 1, intervalCount);
+}
+
 // EVERY occurrence inside the window, not just the first. A weekly bill in a
 // 30-day window is five commitments; returning one understated what the
 // household had already committed to (QA-07).

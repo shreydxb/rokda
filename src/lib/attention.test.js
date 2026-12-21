@@ -169,3 +169,23 @@ describe('a category running high carries its figures', () => {
     expect(item.expectedSoFar).toBeCloseTo(300 * (15 / 31), 0);
   });
 });
+
+// SHR-422: the last due date was found by stepping one plain month back from
+// the next one, which ignored "every 2 months", let the 31st overflow, and
+// called a schedule late before its first date. Mark paid then recorded that
+// invented date.
+describe('a late bill is due only on a date its schedule names', () => {
+  const bill = { id: 'r1', name: 'Rent', amount: -1000, cadence: 'monthly', interval_count: 1, active: true, autopay: false, is_shared: true, account_id: 'a1' };
+  const late = (row, now) => buildAttentionItems({ transactions: [], recurring: [row], accounts: [], holdings: [], categories: [], scopeMemberId: null, now }).filter((i) => i.kind === 'missing_recurring');
+
+  it('is not late before its first date, even one on the 31st', () => {
+    expect(late({ ...bill, next_due_date: '2026-03-31' }, new Date('2026-03-15T10:00:00'))).toEqual([]);
+  });
+
+  it('is late from the date every other month names', () => {
+    const [item] = late({ ...bill, interval_count: 2, next_due_date: '2026-01-10' }, new Date('2026-03-20T10:00:00'));
+    expect(item).toMatchObject({ dueOn: '2026-03-10', status: 'Late · was due 10 Mar' });
+    // A month in between is not a due date.
+    expect(late({ ...bill, interval_count: 2, next_due_date: '2026-01-10' }, new Date('2026-04-20T10:00:00'))).toEqual([]);
+  });
+});
