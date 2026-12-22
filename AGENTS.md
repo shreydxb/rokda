@@ -298,7 +298,7 @@ End each piece of work by saying what was skipped or not checked.
 ## Checks before pushing
 
 ```sh
-npx eslint src e2e
+npm run lint            # the whole repository, as CI runs it
 npx vitest run
 VITE_SUPABASE_URL=https://e2e.supabase.test VITE_SUPABASE_PUBLISHABLE_KEY=e2e-key npm run build
 npx playwright test     # CHROMIUM_PATH=<chrome> where Playwright's own browser is missing
