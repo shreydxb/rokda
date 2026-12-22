@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useNow } from '../../lib/useNow';
 import { spreadForMonths } from '../../lib/spread';
 import { formatBalance, formatMoney, formatSigned } from '../../lib/money';

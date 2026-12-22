@@ -8,7 +8,7 @@ Its look follows the clickable prototype in `design/prototype/` (the revamp, Nov
 
 - Vite + React
 - Supabase (Postgres, Auth, RLS)
-- react-router-dom
+- react-router
 - Vitest + Testing Library
 
 ## Development

@@ -2,7 +2,7 @@
 // and what the fresh review of it found.
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { screen, fireEvent, within, act } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { renderScreen } from '../test/renderScreen';
 
 vi.mock('../lib/supabaseClient', () => ({ supabase: {} }));

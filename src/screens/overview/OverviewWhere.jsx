@@ -1,5 +1,5 @@
-import { useNavigate } from 'react-router-dom';
-import { Link } from 'react-router-dom';
+import { useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { activityHref, monthRange, tabHref } from '../../lib/activityLink';
 import { formatPct } from '../../lib/money';
 import { BarList, Card, Chip, InfoButton } from '../../design-system/kit';

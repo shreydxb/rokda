@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router';
 import { supabase } from '../../lib/supabaseClient';
 import { ilikePattern } from '../../lib/rules';
 import { householdYearMonth } from '../../lib/day';

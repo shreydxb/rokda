@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navigate, useNavigate, useLocation } from 'react-router-dom';
+import { Navigate, useNavigate, useLocation } from 'react-router';
 import { supabase, setKeepSignedIn } from '../lib/supabaseClient';
 import { useAuth } from '../lib/AuthContext';
 import { resetRedirectUrl } from '../lib/passwordReset';

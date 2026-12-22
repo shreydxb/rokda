@@ -3,7 +3,7 @@
 // first, a short list, and a way to see everything.
 import { describe, it, expect, vi } from 'vitest';
 import { act } from 'react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter } from 'react-router';
 import { screen } from '@testing-library/react';
 import { renderScreen } from '../test/renderScreen';
 

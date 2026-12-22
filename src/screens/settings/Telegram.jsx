@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link as RouterLink, useSearchParams } from 'react-router-dom';
+import { Link as RouterLink, useSearchParams } from 'react-router';
 import { supabase } from '../../lib/supabaseClient';
 import { takeLinkAsked } from '../../lib/linkIntent';
 import { callSummary, usdText } from '../../lib/aiCalls';

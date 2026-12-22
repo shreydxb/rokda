@@ -13,7 +13,7 @@
 // Investments screen and the P&L figure were fixed, the net-worth total that
 // five other surfaces read was not.
 import { describe, it, expect, vi } from 'vitest';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter } from 'react-router';
 import { renderScreen } from './test/renderScreen';
 import { incompleteNote, netWorthSummary, startingNetWorth } from './screens/overviewMath';
 import * as botMath from '../supabase/functions/_shared/applib/overviewMath.js';

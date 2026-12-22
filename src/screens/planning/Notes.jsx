@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router';
 import { supabase } from '../../lib/supabaseClient';
 import { parseNote } from '../../lib/notes';
 import { householdToday } from '../../lib/day';

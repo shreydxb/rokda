@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { screen, fireEvent, within } from '@testing-library/react';
 import { act, useState } from 'react';
-import { MemoryRouter, useLocation, useNavigationType } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigationType } from 'react-router';
 import { renderScreen } from '../../test/renderScreen';
 import { ScopeProvider } from '../../lib/ScopeContext';
 import { CurrencyProvider } from '../../lib/CurrencyContext';

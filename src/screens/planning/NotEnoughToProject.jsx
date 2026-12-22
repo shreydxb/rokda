@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { accountHref, tabHref } from '../../lib/activityLink';
 
 // What a projection still needs, said item by item (Planning audit, 3.15).

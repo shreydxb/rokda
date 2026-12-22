@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { screen } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router';
 import { renderScreen } from '../test/renderScreen';
 
 vi.mock('../lib/supabaseClient', () => ({ supabase: {} }));
@@ -22,7 +22,7 @@ vi.mock('./useOverviewData', () => ({
 const drawnAt = vi.hoisted(() => []);
 vi.mock('./wealth/NetWorth', async () => {
   const { Tools } = await import('./PageTools');
-  const { useLocation } = await import('react-router-dom');
+  const { useLocation } = await import('react-router');
   return {
     default: function NetWorth() {
       const location = useLocation();

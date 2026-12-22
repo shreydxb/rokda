@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { activityHref, tabHref } from '../../lib/activityLink';
 import { isoDay } from '../../lib/day';
 import { expectedDatesLabel } from '../../lib/expectedIncome';

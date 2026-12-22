@@ -5,7 +5,7 @@
 // rests on a source that never loaded is withheld and says why.
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter } from 'react-router';
 import { renderScreen } from '../test/renderScreen';
 
 vi.mock('../lib/supabaseClient', () => ({ supabase: {} }));

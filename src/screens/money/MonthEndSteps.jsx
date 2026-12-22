@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router';
 import { supabase } from '../../lib/supabaseClient';
 import { formatBalance, formatMoney } from '../../lib/money';
 import { isPosted, parseDay } from '../../lib/day';

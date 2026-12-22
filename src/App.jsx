@@ -1,5 +1,5 @@
 import { lazy } from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route } from 'react-router';
 import Login from './screens/Login';
 import Overview from './screens/Overview';
 import SetPassword from './screens/SetPassword';

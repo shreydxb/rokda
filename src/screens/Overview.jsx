@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { useNow } from '../lib/useNow';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import { useHousehold } from '../lib/useHousehold';
 import { useScope } from '../lib/ScopeContext';
 import { resolveScopeMemberId } from '../lib/scope';

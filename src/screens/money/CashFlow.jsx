@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { spreadForMonths } from '../../lib/spread';
 import { useNow } from '../../lib/useNow';
 import { useMonthParam } from '../../lib/useMonthParam';

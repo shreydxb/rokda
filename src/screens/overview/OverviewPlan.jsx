@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { tabHref } from '../../lib/activityLink';
 import { formatMoney } from '../../lib/money';
 import { minimumOnlyText, payoffMonthLabel } from '../../lib/debt';

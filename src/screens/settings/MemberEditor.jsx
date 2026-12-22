@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import { useCloseGuard } from '../../lib/useCloseGuard';
 import { supabase } from '../../lib/supabaseClient';
 import { askToLink } from '../../lib/linkIntent';

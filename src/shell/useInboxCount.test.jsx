@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter } from 'react-router';
 
 const calls = [];
 let rows = [];
@@ -38,7 +38,7 @@ beforeEach(() => {
 });
 
 // Moves the router from inside the hook's tree.
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 function useCountAndNavigate(id) {
   return { count: useInboxCount(id), navigate: useNavigate() };
 }

@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { formatBalance } from '../../lib/money';
 import { spendDelta } from '../../lib/transactionKind';
 import { ordinal } from '../../lib/creditCard';

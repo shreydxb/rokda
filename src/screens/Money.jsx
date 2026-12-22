@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router';
 import { INBOX_COUNT_EVENT } from '../shell/useInboxCount';
 import { useTab } from '../lib/useTab';
 import { activityHref, monthRange, sharedMonth } from '../lib/activityLink';

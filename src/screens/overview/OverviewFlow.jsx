@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { CHART_TITLES, isRunningBucket } from '../overviewMath';
 import { Card } from '../../design-system/kit';
 import { PairedColumns } from '../../design-system/charts';

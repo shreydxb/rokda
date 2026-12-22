@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { scopeLabel, incompleteNote } from '../overviewMath';
 import { Card, Chip } from '../../design-system/kit';
 import { TrendLine } from '../../design-system/charts';
