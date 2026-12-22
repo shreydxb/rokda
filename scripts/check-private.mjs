@@ -20,7 +20,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 // Each rule names what it found without printing the match whole, so a real
-// secret is not copied into the CI log.
+// secret is not copied into the CI log. A private word isn't printed at all.
 export const SECRET_RULES = [
   { name: 'Supabase secret key', re: /sb_secret_[A-Za-z0-9_-]{10,}/ },
   { name: 'JWT (service role or session token)', re: /eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/ },
@@ -53,11 +53,21 @@ function mask(s) {
   return s.length <= 6 ? '***' : `${s.slice(0, 3)}…${s.slice(-2)}`;
 }
 
+const wordRe = (w) => new RegExp(`(?<![A-Za-z0-9])${escape(w)}(?![A-Za-z0-9])`, 'i');
+
+// A file name fit for the public CI log: what the check finds in it is masked
+// (the longest word first, as one can hold another), and a line break can't
+// start a line of its own.
+function printable(name, words) {
+  const res = [...SECRET_RULES.map((rule) => rule.re), PERSONAL_MAIL, ...words.toSorted((a, b) => b.length - a.length).map(wordRe)];
+  return res.reduce((out, re) => out.replace(new RegExp(re.source, `${re.flags}g`), '***'), name).replace(/\p{Cc}/gu, '?');
+}
+
 // lines: [{ file, line, text }]; a file's own name is one too, with line
 // 'name', and is read even where the contents are skipped.
 // Returns [{ file, line, rule, sample }].
 export function findPrivate(lines, words = []) {
-  const wordRes = words.map((w) => ({ w, re: new RegExp(`(^|[^A-Za-z0-9])${escape(w)}($|[^A-Za-z0-9])`, 'i') }));
+  const wordRes = words.map(wordRe);
   const found = [];
   for (const { file, line, text: raw } of lines) {
     if (line !== 'name' && SKIP_FILES.some((re) => re.test(file))) continue;
@@ -70,8 +80,8 @@ export function findPrivate(lines, words = []) {
     }
     const mail = text.match(PERSONAL_MAIL);
     if (mail) found.push({ file, line, rule: 'personal email address', sample: mask(mail[0]) });
-    for (const { w, re } of wordRes) {
-      if (re.test(text)) found.push({ file, line, rule: 'word on the private list', sample: mask(w) });
+    for (const re of wordRes) {
+      if (re.test(text)) found.push({ file, line, rule: 'word on the private list', sample: '***' });
     }
   }
   return found;
@@ -129,12 +139,12 @@ function main(argv) {
   }
   if (!words.length) console.log('check-private: PRIVATE_WORDS is not set; checking keys and personal email addresses only.');
   const found = findPrivate([...names, ...lines], words);
-  for (const f of found) console.log(`${f.file}:${f.line}  ${f.rule} (${f.sample})`);
+  for (const f of found) console.log(`${printable(f.file, words)}:${f.line}  ${f.rule} (${f.sample})`);
   if (found.length) {
     console.log(`\ncheck-private: ${found.length} finding(s). Take them out of the change: this repository is public (AGENTS.md).`);
     process.exit(1);
   }
-  console.log(`check-private: ok, ${lines.length} added line(s) checked.`);
+  console.log(`check-private: ok, ${lines.length} added line(s) and ${names.length} new file name(s) checked.`);
 }
 
 // pathToFileURL, not file:// plus the path: on Windows the two never matched, so

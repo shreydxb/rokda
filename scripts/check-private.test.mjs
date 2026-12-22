@@ -129,7 +129,8 @@ describe('the command', () => {
     expect(stdout).toContain('a.js:1  word on the private list');
   });
 
-  it('scans when started through a symbolic link', () => {
+  // Windows refuses symbolic links without administrator rights.
+  it.skipIf(process.platform === 'win32')('scans when started through a symbolic link', () => {
     commit({ 'a.js': 'Zebrafinch\n' });
     const link = join(dir, '..', 'link.mjs');
     symlinkSync(script, link);
@@ -162,13 +163,33 @@ describe('the command', () => {
     ['in a file marked as not diffable', { '.gitattributes': '*.dat -diff\n', 'a.dat': 'Zebrafinch\n' }, 'a.dat:1'],
     ['after an added line starting with "++ "', { 'a.md': '++ x\nZebrafinch\n' }, 'a.md:2'],
     ['in text saved as UTF-16', { 'a.txt': Buffer.from('one\nZebrafinch\n', 'utf16le') }, 'a.txt:2'],
-    ['in the name of a file', { 'Zebrafinch-notes.md': 'fine\n' }, 'Zebrafinch-notes.md:name'],
-    ['in the name of a file whose contents are skipped', { 'statement-Zebrafinch.pdf': 'fine\n' }, 'statement-Zebrafinch.pdf:name'],
+    ['in the name of a file', { 'Zebrafinch-notes.md': 'fine\n' }, '***-notes.md:name'],
+    ['in the name of a file whose contents are skipped', { 'statement-Zebrafinch.pdf': 'fine\n' }, 'statement-***.pdf:name'],
   ])('finds a word %s', (_, files, where) => {
     commit(files);
     const { status, stdout } = run('Zebrafinch', '--require-words');
     expect(status).toBe(1);
     expect(stdout).toContain(where);
+  });
+
+  // The log is public, and outlives the branch.
+  it('never prints the word, in a file name either', () => {
+    commit({ 'Zebrafinch-ZEBRAFINCH.md': 'by zebrafinch\n' });
+    const { status, stdout } = run('Zebra,Zebrafinch', '--require-words');
+    expect(status).toBe(1);
+    expect(stdout).toContain('***-***.md:name  word on the private list');
+    expect(stdout).toContain('***-***.md:1  word on the private list');
+    expect(stdout).not.toMatch(/zeb/i);
+  });
+
+  it.skipIf(process.platform === 'win32')('prints a file name with a line break on one line', () => {
+    commit({ 'a\n::error::Zebrafinch.md': 'fine\n' });
+    expect(run('Zebrafinch', '--require-words').stdout).toContain('a?::error::***.md:name');
+  });
+
+  it('counts the file names it checked', () => {
+    commit({ 'a.js': 'one\ntwo\n' });
+    expect(run('Zebrafinch', '--require-words').stdout).toContain('ok, 2 added line(s) and 1 new file name(s) checked');
   });
 
   it('finds a word in the new name of a renamed file, not in one that was there', () => {
@@ -179,6 +200,6 @@ describe('the command', () => {
     expect(run('Zebrafinch', '--require-words').status).toBe(0);
     git('mv', 'old.md', 'a-zebrafinch.md');
     git('commit', '-q', '-m', 'rename');
-    expect(run('Zebrafinch', '--require-words').stdout).toContain('a-zebrafinch.md:name');
+    expect(run('Zebrafinch', '--require-words').stdout).toContain('a-***.md:name');
   });
 });
