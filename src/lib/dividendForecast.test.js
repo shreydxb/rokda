@@ -21,11 +21,11 @@ const monthly = (count, amount = 1, lastMonthsAgo = 0) => {
 
 // The forecast as the tab asks for it: the share's history, its frequency
 // and gap, worked out from the same events.
-function forecast(events, { h = holding(), declared = [], earnedUnpaid = [], splits = [], coveredFrom = '2010-01-01' } = {}) {
+function forecast(events, { h = holding(), declared = [], earnedUnpaid = [], splits = [], pendingSplits = [], coveredFrom = '2010-01-01' } = {}) {
   const payments = sharePayments(events, 'ABC', { splits, specialParts: [], today: TODAY });
   return forecastHolding({
     holding: h, payments, frequency: shareFrequency(payments, coveredFrom, TODAY), gapDays: usualGapDays(payments),
-    declared, earnedUnpaid, coveredFrom, today: TODAY,
+    declared, earnedUnpaid, pendingSplits, coveredFrom, today: TODAY,
   });
 }
 
@@ -107,6 +107,31 @@ describe('the next twelve months', () => {
     const f = forecast(monthly(24), { declared: [event('ABC', '2026-11-17', 3, { pay_date: '2026-12-01' })] });
     expect(f.items.find((i) => i.kind === 'declared')).toMatchObject({ day: '2026-12-01', gross: 30, net: 21 });
     expect(f.next).toEqual({ day: '2026-12-01' });
+  });
+
+  // SHR-460: a declared amount is on its ex-date's basis, so it is paid on the
+  // units the holding will have then.
+  it('a declared dividend counts the units a split before its ex-date will give', () => {
+    const declared = [event('ABC', '2026-11-17', 1, { pay_date: '2026-12-01' })];
+    const split = (effective_date, ratio = 2) => ({ symbol: 'ABC', effective_date, ratio });
+    const of = (pendingSplits) => {
+      const f = forecast([], { declared, pendingSplits, h: holding({ dividend_fee_per_share: 0.1 }) });
+      return { ...f.items.find((i) => i.kind === 'declared'), perShare: f.ordinaryPerShareNextYear };
+    };
+    expect(of([])).toMatchObject({ gross: 10, withheld: 3, fees: 1, net: 6, perShare: 1 });
+    // Today's price is from before the split, so the yield counts both new shares.
+    expect(of([split('2026-11-10')])).toMatchObject({ gross: 20, withheld: 6, fees: 2, net: 12, perShare: 2 });
+    // On the ex-date itself the split is already in the amount; after it, not.
+    expect(of([split('2026-11-17')])).toMatchObject({ gross: 20, perShare: 2 });
+    expect(of([split('2026-11-18')])).toMatchObject({ gross: 10, perShare: 1 });
+    // In effect by today, its trade not recorded: the price is already split.
+    expect(of([split('2026-11-03')])).toMatchObject({ gross: 20, perShare: 1 });
+    expect(of([split('2026-11-03'), split('2026-11-10', 5)])).toMatchObject({ gross: 100, perShare: 5 });
+  });
+
+  it('a split still to come leaves the projected payments as they are', () => {
+    const pendingSplits = [{ symbol: 'ABC', effective_date: '2026-11-10', ratio: 2 }];
+    expect(forecast(monthly(24), { pendingSplits })).toEqual(forecast(monthly(24)));
   });
 
   it('a split after the last payment does not inflate the projection', () => {

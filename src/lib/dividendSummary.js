@@ -42,6 +42,15 @@ export function dividendDestination(holding, accounts) {
   return target && !target.archived_at ? target.id : fund.id;
 }
 
+// The feed's splits a holding's units don't have yet: those after its opening
+// entry that its own trades don't show. With no opening entry its units may
+// hold any past split, so only one still to come counts.
+function pendingSplits({ splits, trades, today }, holding) {
+  const own = (trades ?? []).filter((t) => t.holding_id === holding.id);
+  const from = own.find((t) => t.kind === 'opening')?.trade_date ?? today;
+  return (splits ?? []).filter((s) => s.symbol === holding.price_symbol && s.effective_date > from && !own.some((t) => t.kind === 'split' && sameSplit(s, t)));
+}
+
 // Everything the summaries read, from the screen's data, once.
 export function buildDividendInput({ data, household, scopeMemberId, today }) {
   const holdings = visibleHoldings(data.holdings ?? [], scopeMemberId, 'All').filter((h) => paysDividends(h.asset_class));
@@ -68,7 +77,7 @@ export function buildDividendInput({ data, household, scopeMemberId, today }) {
     const declared = events.filter((e) => e.symbol === h.price_symbol && e.superseded_by == null && Number(e.missed_checks ?? 0) < 2 && e.ex_date > today);
     const earnedUnpaid = dividends.filter((d) => d.holding_id === h.id && d.status === 'earned');
     input.forecasts[h.id] = {
-      ...forecastHolding({ holding: h, payments, frequency, gapDays: usualGapDays(payments), declared, earnedUnpaid, coveredFrom, today }),
+      ...forecastHolding({ holding: h, payments, frequency, gapDays: usualGapDays(payments), declared, earnedUnpaid, pendingSplits: pendingSplits(input, h), coveredFrom, today }),
       frequency,
     };
   }
@@ -433,9 +442,8 @@ export function needsYou(input) {
     const opening = input.trades.find((t) => t.holding_id === h.id && t.kind === 'opening')?.trade_date;
     if (!opening) continue;
     const splitsOn = new Set((input.splits ?? []).filter((s) => s.symbol === h.price_symbol).map((s) => s.effective_date));
-    for (const s of input.splits ?? []) {
-      if (s.symbol !== h.price_symbol || s.effective_date <= opening || s.effective_date > input.today) continue;
-      if (input.trades.some((t) => t.holding_id === h.id && t.kind === 'split' && sameSplit(s, t))) continue;
+    for (const s of pendingSplits(input, h)) {
+      if (s.effective_date > input.today) continue;
       out.push({
         kind: 'split_not_traded', holdingId: h.id,
         text: `${h.name} split ${Number(s.ratio)} for 1 on ${shortDate(s.effective_date, input.today)}, but its trades don't show it.`,
