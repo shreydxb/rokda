@@ -6497,3 +6497,8 @@ was multiplied by the units from before it (SHR-460).
   dividend is worked out from the recorded trades, so it is low until the
   split is recorded. "Needs you" asks for that, and recording it corrects
   the dividend.
+- **Until a split in effect is recorded, other figures are rough too.** The
+  declared dividend multiplies all of today's units, so units bought after
+  the split are multiplied as well and it reads high; projected payments and
+  the yield on cost read low. Recording the split corrects all of them, so
+  the forecast doesn't rebuild the units at each date for this short gap.
