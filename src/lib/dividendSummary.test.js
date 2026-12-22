@@ -425,4 +425,32 @@ describe('building the input', () => {
     // Needs you still compares the trades against the feed's own splits.
     expect(build([]).splits).toEqual([]);
   });
+
+  // SHR-460: the units a declared dividend will be paid on.
+  it("a declared dividend uses each split up to its ex-date that this holding's trades don't show", () => {
+    const opening = { holding_id: 'h-us', kind: 'opening', trade_date: '2026-09-01', units: 10 };
+    const splitTrade = (holding_id, trade_date) => ({ holding_id, kind: 'split', trade_date, units: 2 });
+    const net = (effective_date, holdingTrades, symbol = 'ABC') => {
+      const built = buildDividendInput({
+        data: {
+          holdings: [US], holdingDividends: [], holdingTrades, accounts: ACCOUNTS, fxRateHistory: RUPEES,
+          dividendEvents: [{ id: 'e-dec', symbol: 'ABC', ex_date: '2026-11-17', pay_date: '2026-12-01', amount: 1, superseded_by: null, missed_checks: 0 }],
+          dividendSplits: [{ symbol, effective_date, ratio: 2 }],
+        },
+        household: { inr_per_aed: 24 }, scopeMemberId: null, today: TODAY,
+      });
+      return comingUp(built)[0].net;
+    };
+    expect(net('2026-11-10', [opening])).toBe(14);
+    expect(net('2026-11-01', [opening])).toBe(14);
+    // Recorded, so today's units have it already; another holding's trade says nothing of this one.
+    expect(net('2026-11-01', [opening, splitTrade('h-us', '2026-11-02')])).toBe(7);
+    expect(net('2026-11-01', [opening, splitTrade('h-other', '2026-11-02')])).toBe(14);
+    // Before the opening entry its units already had it.
+    expect(net('2026-08-01', [opening])).toBe(7);
+    // With no opening entry, only a split still to come is sure to be missing.
+    expect(net('2026-11-01', [])).toBe(7);
+    expect(net('2026-11-10', [])).toBe(14);
+    expect(net('2026-11-10', [opening], 'XYZ')).toBe(7);
+  });
 });
