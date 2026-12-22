@@ -28,7 +28,7 @@ success while emitting a vendor-only chunk that renders nothing.
 ## Checks
 
 ```bash
-npm run lint               # application source only; design/ is generated and excluded
+npm run lint               # every .js and .jsx file outside design/ and .claude/
 npm test                   # vitest, including the QA regression suite
 npm run build
 npm run verify:build       # asserts the bundle actually contains the application

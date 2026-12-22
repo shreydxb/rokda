@@ -80,9 +80,10 @@ back through the conversation and record what is not yet written down:
 each decision (`docs/decisions.md` in a pull request, or on its issue),
 each new idea or "later" (a Backlog issue), each open question (on its
 issue, or listed for the owner). Update the "Where it stands" line of any
-unfinished issue, and "Start here" if the open work changed. Then tell the
-owner, in a few lines, what you recorded and where, so they can check
-nothing is missing.
+unfinished issue, and "Start here" if the open work changed: replace its
+Open work section, never append to it. What a session did goes on its
+issue. Then tell the owner, in a few lines, what you recorded and where, so
+they can check nothing is missing.
 
 ## Every task
 
@@ -298,7 +299,7 @@ End each piece of work by saying what was skipped or not checked.
 ## Checks before pushing
 
 ```sh
-npm run lint            # the whole repository, as CI runs it
+npm run lint            # every .js and .jsx file outside design/ and .claude/, as CI runs it
 npx vitest run
 VITE_SUPABASE_URL=https://e2e.supabase.test VITE_SUPABASE_PUBLISHABLE_KEY=e2e-key npm run build
 npx playwright test     # CHROMIUM_PATH=<chrome> where Playwright's own browser is missing
@@ -312,11 +313,23 @@ deno check --node-modules-dir=none telegram-webhook/index.ts
 deno test --node-modules-dir=none --allow-env --allow-read --allow-net=api.telegram.org,openrouter.ai,supabase.test telegram-webhook/ _shared/requestAuth.test.ts _shared/scheduledCallers.test.ts _shared/quoteTime.test.ts _shared/redactSecrets.test.ts dividend-refresh/sources.test.ts
 ```
 
-Database changes need a local Postgres (`pg_ctlcluster 16 main start`,
-`PGHOST=localhost PGUSER=postgres PGPASSWORD=postgres`):
+Database changes need a local Postgres. Set it up once, as
+`scripts/ci-postgres.sh` does in CI: start it, copy in the pg_cron/pg_net
+stubs and set the `postgres` password.
+
+```sh
+pg_ctlcluster 16 main start
+cp supabase/test/fake-extensions/* /usr/share/postgresql/16/extension/
+su postgres -c "psql -c \"alter user postgres password 'postgres'\""
+export PGHOST=localhost PGUSER=postgres PGPASSWORD=postgres
+```
+
+Then, one at a time: each build changes roles the whole server shares, and
+two at once can fail with "tuple concurrently updated".
 
 ```sh
 bash scripts/verify-migrations.sh
+bash scripts/verify-concurrency.sh
 # then, for each of rokda_behaviour and rokda_rls: create the database, load
 # supabase/test/platform-shim.sql and every migration in order, and run
 # supabase/test/migration-behaviour.test.sql / rls-policies.test.sql
