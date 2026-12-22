@@ -2492,8 +2492,8 @@ This reverses "Goals shows one monthly figure" above.
   planned saving. Many planners use 3 to 5 years; 3 is the shorter end.
 - **Later goals are the Life plan's.** It pays every dated goal from
   everything, in its year, so a later goal's state, paid or short, is read
-  from its timeline (lib/goals.js, goalStatuses; lifePlanStop returns its
-  rows), and the two tabs can't disagree. Goals had called a goal covered
+  from its timeline (lib/goals.js, goalStatuses, on lifePlan's rows for the
+  saved plan), and the two tabs can't disagree. Goals had called a goal covered
   that the Life plan found short.
 - **One status per row,** from the rule for its kind; the 90-day pace and its
   projected date are gone from the row. Kept money, an emergency fund, is
@@ -2654,6 +2654,8 @@ zero-margin year at one return (Planning audit, 3.12).
   would take", labelled "nothing to spare", with Conservative's beside it.
 - **Plan quotes the same pair** on its Stop working card, and the budget's
   figures beside the records say what Baseline gives on them.
+  *(The budget's figures are no longer shown, and their code is gone,
+  SHR-440.)*
 - **A new plan suggests planning to 95,** a careful age for a couple; the
   age stays the household's to set.
 
