@@ -224,66 +224,6 @@ export function monthlyNeed(goal, progress, now = new Date()) {
   };
 }
 
-// Goals funded in priority order, the way a financial plan does it: each goal
-// needs its cost on its date, less what that much would grow to by then at the
-// expected return -- the "current value needed". What is already set aside for
-// a goal counts first; the household's other money (net worth not already
-// earmarked for a goal) then covers goals in order, priority 1 first and
-// unnumbered goals after, earliest date first, until it runs out. Whatever is
-// left uncovered is the top-up a goal needs today.
-//
-// Only dated goals: without a date there is nothing to discount to today.
-export function fundInPriority({ rows, freeMoney, returnPct, now = new Date() }) {
-  const rate = returnPct / 100;
-  const ordered = rows
-    .filter((r) => r.goal.target_date)
-    .slice()
-    .sort((a, b) => {
-      const pa = a.goal.priority ?? Infinity;
-      const pb = b.goal.priority ?? Infinity;
-      if (pa !== pb) return pa - pb;
-      return String(a.goal.target_date).localeCompare(String(b.goal.target_date));
-    });
-  let left = Math.max(0, freeMoney);
-  const monthlyRate = (1 + rate) ** (1 / 12) - 1;
-  const goals = ordered.map((r) => {
-    const years = yearsUntil(r.goal.target_date, now);
-    const target = parseDay(r.goal.target_date);
-    const monthsLeft = Math.max(0, (target.getFullYear() - now.getFullYear()) * 12 + (target.getMonth() - now.getMonth()));
-    const costAtDate = r.progress.target;
-    const neededToday = costAtDate / (1 + rate) ** years;
-    const saved = Math.min(r.progress.saved, neededToday);
-    const fromFree = Math.min(left, neededToday - saved);
-    left -= fromFree;
-    const covered = saved + fromFree;
-    const topUp = Math.max(0, neededToday - covered);
-    return {
-      goal: r.goal,
-      years,
-      costAtDate,
-      neededToday,
-      saved,
-      fromFree,
-      covered,
-      pct: neededToday > 0 ? covered / neededToday : 1,
-      topUp,
-      monthsLeft,
-      // The same top-up as a saving each month to the goal's date, invested
-      // at the same return: what closes the gap, spread out. A goal due this
-      // month or earlier needs the whole top-up now.
-      monthly: topUp <= 0 ? 0 : monthsLeft <= 0 ? topUp : monthlyRate > 0 ? (topUp * monthlyRate) / (1 - (1 + monthlyRate) ** -monthsLeft) : topUp / monthsLeft,
-    };
-  });
-  return {
-    goals,
-    neededToday: goals.reduce((s, g) => s + g.neededToday, 0),
-    covered: goals.reduce((s, g) => s + g.covered, 0),
-    topUp: goals.reduce((s, g) => s + g.topUp, 0),
-    monthly: goals.filter((g) => g.monthsLeft > 0).reduce((s, g) => s + g.monthly, 0),
-    freeLeft: left,
-  };
-}
-
 // Goals due within three years are paid from cash: what is logged to them
 // and the current, savings and cash accounts linked to them, never holdings,
 // with no growth. A trip months away read as covered by equities. Later
@@ -431,7 +371,7 @@ function planAgainst(planned, { remaining, monthsLeft, dated, now }) {
 //   later:   dated three years or more ahead; covered or short in its year
 //            on the Life plan's timeline, or unchecked without one;
 //   undated: no date, so nothing plans for it.
-// `timeline` is the Life plan's rows (lifePlanStop), or null. Amounts follow
+// `timeline` is the Life plan's rows (lifePlan), or null. Amounts follow
 // the scope, as scopedGoalRows' do; the timeline is the household's. Goals
 // marked done are left out. `planned` is the goal's planned monthly amount in
 // the scope, or null; a goal held in cash has its `plan` measured against
@@ -473,23 +413,4 @@ export function goalStatuses({ timeline = null, balanceEvents = null, ...args })
 
 function monthLabel(d) {
   return `${MONTH_LABELS[d.getMonth()]} ${d.getFullYear()}`;
-}
-
-// The cash the near-term goals and dated reserves still need each month, the
-// way it really falls: every goal's remainder spread to its own date, so the
-// total drops as each date passes. `now` is the monthly figure today, and
-// `after` what it falls to once the first of them is due, `until`. `planned`
-// is what the household plans to put towards those same goals a month, or
-// null when none of them has a plan.
-export function cashPerMonth(statuses) {
-  const saving = statuses.filter((r) => (r.kind === 'near' || r.kind === 'kept') && r.perMonth > 0);
-  if (!saving.length) return null;
-  const first = Math.min(...saving.map((r) => r.monthsLeft));
-  const withPlan = saving.filter((r) => r.planned != null);
-  return {
-    now: saving.reduce((s, r) => s + r.perMonth, 0),
-    until: saving.find((r) => r.monthsLeft === first).byLabel,
-    after: saving.filter((r) => r.monthsLeft > first).reduce((s, r) => s + r.perMonth, 0),
-    planned: withPlan.length ? withPlan.reduce((s, r) => s + r.planned, 0) : null,
-  };
 }

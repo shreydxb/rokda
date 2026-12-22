@@ -313,20 +313,6 @@ export function earliestStop(args) {
   return null;
 }
 
-// Why no stop year lasts, for a screen that has to say so in a few words:
-//   { kind: 'goal', goal, year }  a goal the pot cannot pay even while working;
-//   { kind: 'spending' }          more is spent than earned, so nothing builds;
-//   { kind: 'short' }             saving, but not enough to last to the end;
-//   { kind: 'ended' }             everyone is past the age the plan runs to.
-export function noStopCause(args) {
-  if (planEndYear(args.people) < args.startYear) return { kind: 'ended' };
-  const working = lifePlan({ ...args, retireYear: planEndYear(args.people) + 1 });
-  const goalRow = working.rows.find((r) => r.short > 0 && r.goals.length > 0);
-  if (goalRow) return { kind: 'goal', goal: goalRow.goals[0].name, year: goalRow.year };
-  if (args.annualSaving <= 0) return { kind: 'spending' };
-  return { kind: 'short' };
-}
-
 // The extra saving a year it would take for the chosen year to last. Zero when
 // it already does; null when there are no working years left to save in, or
 // saving cannot help (a shortfall this year, before any saving arrives).

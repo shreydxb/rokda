@@ -12,6 +12,7 @@ import { goalGroups } from '../../lib/goalsView';
 import { cashReserve } from '../../lib/monthlyCheck';
 import { debtOrder, debtsWithAccounts, extraPaymentEffect, minimumOnlyPayoff, minimumOnlyText, orderDebts, payoffMonthLabel } from '../../lib/debt';
 import { andList } from '../../lib/words';
+import { lifePlan } from '../../lib/lifePlan';
 import { planningModel } from '../../lib/planningModel';
 import { couldntLoad, neverLoaded } from '../../lib/loadState';
 import { Avatar, Banner, Card, Chip, EmptyState, Fold, InfoButton, KpiStrip, Popover, ProgressBar, Segmented, WarningRow } from '../../design-system/kit';
@@ -135,7 +136,7 @@ function GoalsHalf({ household, members, accounts, holdings, transactions, recur
     [accounts, holdings, transactions, recurring, budgets, categories, assumptions, goals, memberLife, independenceIncome, afterWorkCosts, debtRows, members, household, now]
   );
   const timelineMissing = neverLoaded(sources, projectionInputs(model.inputs)).length > 0;
-  const timeline = useMemo(() => (timelineMissing ? null : (model.stop()?.rows ?? null)), [timelineMissing, model]);
+  const timeline = useMemo(() => (timelineMissing || !model.inputs.ready || !model.people.length ? null : lifePlan(model.basis().args).rows), [timelineMissing, model]);
   const rows = useMemo(
     () => goalStatuses({ goals, contributions: goalContributions, allocations: goalAllocations, accounts, holdings, scopeMemberId, now, inflationPct, timeline, balanceEvents }),
     [goals, goalContributions, goalAllocations, accounts, holdings, scopeMemberId, now, inflationPct, timeline, balanceEvents]

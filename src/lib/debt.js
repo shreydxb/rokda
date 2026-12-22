@@ -102,9 +102,8 @@ export function accountOwner(account) {
 
 export function orderDebts(debts, strategy) {
   const rows = [...debts];
-  if (strategy === 'avalanche') rows.sort((a, b) => Number(b.apr_pct) - Number(a.apr_pct));
-  else if (strategy === 'snowball') rows.sort((a, b) => Number(a.balance) - Number(b.balance));
-  else rows.sort((a, b) => (a.custom_rank ?? 999) - (b.custom_rank ?? 999));
+  if (strategy === 'snowball') rows.sort((a, b) => Number(a.balance) - Number(b.balance));
+  else rows.sort((a, b) => Number(b.apr_pct) - Number(a.apr_pct));
   return rows;
 }
 

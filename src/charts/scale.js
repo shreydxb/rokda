@@ -44,23 +44,3 @@ export function nearestIndex(offsetX, width, count) {
   const band = width / count;
   return Math.max(0, Math.min(count - 1, Math.floor(offsetX / band)));
 }
-
-// Stacks one column's segments: positives upward from zero in the order
-// given, negatives downward. Returns [from, to] per segment, in value units.
-// A negative starting net worth or a year of dissaving is a real state, and
-// stacking it upward would draw debt as if it were savings.
-export function stackSegments(values) {
-  let up = 0;
-  let down = 0;
-  return values.map((v) => {
-    const n = Number(v) || 0;
-    if (n >= 0) {
-      const from = up;
-      up += n;
-      return [from, up];
-    }
-    const from = down;
-    down += n;
-    return [down, from];
-  });
-}

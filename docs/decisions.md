@@ -215,10 +215,10 @@ general, and a UAE goal slower than an Indian one.
 - **The Life plan** moves a today's cost by its own rate less general
   inflation, so a goal rising faster than prices costs more of today's money
   each year it waits.
-- **Funding in priority order** (`fundInPriority`) is the financial plan's
-  view. What each dated goal needs set aside today (its cost on the date,
-  discounted at Forecast's expected return) is covered first by money already
-  earmarked for that goal. The rest of net worth then covers goals in priority
+- **Funding in priority order** is the financial plan's view. *(No screen
+  shows it any more, and its code is gone, SHR-440.)* What each dated goal
+  needs set aside today (its cost on the date, discounted at Forecast's
+  expected return) is covered first by money already earmarked for that goal. The rest of net worth then covers goals in priority
   order, unnumbered goals last and earliest first; what is left is the top-up.
   It is household-wide, so it shows for Both only. The sum of what is needed
   today is the adviser's "Financial Freedom Number" without retirement, which
@@ -2412,9 +2412,10 @@ it down. The first save of the assumptions also froze the recorded average as
 the baseline, months recorded only in part included, and nothing could undo
 it (Planning audit, 1.2).
 
-- **Both answers, side by side.** Plan's stop card and the Life plan give the
-  stop year on the budget's figures beside the one on recorded months
-  (lib/forecast.js, budgetInputs). The Life plan also says what each basis
+- **Both answers, side by side.** *(No longer shown since the plan was
+  trimmed to the prototype, and its code is gone, SHR-440.)* Plan's stop
+  card and the Life plan give the stop year on the budget's figures beside
+  the one on recorded months (lib/forecast.js, budgetInputs). The Life plan also says what each basis
   spends and saves a month, and whether the chosen stop year lasts on the
   budget. Everything else still runs on the recorded months; choosing the
   basis, and when records start counting, is 2.9.
@@ -2620,8 +2621,9 @@ the budget. Plan now shows the first two, reused rather than made a fourth
 time.
 
 - **Saving:** the month just ended, the one Review opens on, against the
-  budget's savings target for it (`savingCheck`, which Review's "Catch up on
-  saving" now uses too). A running month has its pay still to come.
+  budget's savings target for it, as Review's "Catch up on saving" did. A
+  running month has its pay still to come. *(No screen shows it any more,
+  and its code is gone, SHR-440.)*
 - **Cash reserve:** the open current, savings and cash accounts (the
   cash-cover set), as months of the plan's spending on its chosen basis,
   against what the kept goals hold, like an emergency fund. Without a kept
@@ -3836,8 +3838,9 @@ The shared pieces now do this for every screen at once:
   with the time on hover and still announced to screen readers.
 - **At most one line of help per block.** Anything longer (how a figure is
   worked out, why it may differ, what a feed does) sits behind "How this is
-  worked out", a closed disclosure (screens/Explain.jsx). Warnings, errors
-  and statuses never go there; they stay in view. This PR moves the longest
+  worked out", a closed disclosure. *(Its component was replaced by the
+  kit's (i) and is gone, SHR-440.)* Warnings, errors and statuses never go
+  there; they stay in view. This PR moves the longest
   passages (Budget's household share, the Investments feed note, Settings →
   Household's currency and members notes, the planning basis line, the Life
   plan's assumptions); each screen's own PR trims the rest.

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { allocatedValue, cashPerMonth, cashSetAside, doneMonth, fundInPriority, goalCostAtDate, goalPace, goalProgress, goalStatuses, isDone, monthlyNeed, scopedGoalRows } from './goals';
+import { allocatedValue, cashSetAside, doneMonth, goalCostAtDate, goalPace, goalProgress, goalStatuses, isDone, monthlyNeed, scopedGoalRows } from './goals';
 
 const NOW = new Date(2026, 8, 24, 12); // 24 September 2026
 
@@ -139,56 +139,6 @@ describe('goals priced at today\'s cost', () => {
   });
 });
 
-describe('fundInPriority', () => {
-  const now = new Date(2026, 8, 27);
-  const row = (id, priority, date, cost, saved = 0) => ({ goal: { id, priority, target_date: date }, progress: { target: cost, saved } });
-
-  it('discounts each goal to what it needs today, at the expected return', () => {
-    const { goals } = fundInPriority({ rows: [row('a', null, '2036-09-01', 1000)], freeMoney: 0, returnPct: 10, now });
-    expect(goals[0].neededToday).toBeCloseTo(1000 / 1.1 ** 10, 6);
-    expect(goals[0].topUp).toBeCloseTo(goals[0].neededToday, 6);
-  });
-
-  it('covers goals in priority order, then unnumbered ones by date, until the money runs out', () => {
-    const rows = [row('late', null, '2030-01-01', 100), row('second', 2, '2027-01-01', 100), row('first', 1, '2040-01-01', 100), row('soon', null, '2028-01-01', 100)];
-    const result = fundInPriority({ rows, freeMoney: 250, returnPct: 0, now });
-    expect(result.goals.map((g) => g.goal.id)).toEqual(['first', 'second', 'soon', 'late']);
-    expect(result.goals.map((g) => g.pct)).toEqual([1, 1, 0.5, 0]);
-    expect(result.topUp).toBe(150);
-    expect(result.freeLeft).toBe(0);
-  });
-
-  it('counts what is already set aside for a goal before the free money', () => {
-    const result = fundInPriority({ rows: [row('a', 1, '2027-01-01', 100, 60), row('b', 2, '2027-01-01', 100)], freeMoney: 50, returnPct: 0, now });
-    expect(result.goals[0]).toMatchObject({ saved: 60, fromFree: 40, pct: 1 });
-    expect(result.goals[1]).toMatchObject({ fromFree: 10, topUp: 90 });
-  });
-
-  it('leaves undated goals out', () => {
-    expect(fundInPriority({ rows: [row('a', 1, null, 100)], freeMoney: 0, returnPct: 5, now }).goals).toEqual([]);
-  });
-
-  it('spreads the top-up into a monthly saving, invested at the same return, that is worth exactly the top-up today', () => {
-    const result = fundInPriority({ rows: [row('a', 1, '2031-09-01', 100_000)], freeMoney: 20_000, returnPct: 6, now });
-    const g = result.goals[0];
-    expect(g.monthsLeft).toBe(60);
-    const i = 1.06 ** (1 / 12) - 1;
-    // Sixty payments at that rate, valued today.
-    const worthToday = g.monthly * ((1 - (1 + i) ** -60) / i);
-    expect(worthToday).toBeCloseTo(g.topUp, 6);
-    expect(result.monthly).toBeCloseTo(g.monthly, 9);
-  });
-
-  it('needs nothing a month for a goal already covered, and the whole top-up for one due now', () => {
-    const covered = fundInPriority({ rows: [row('a', 1, '2031-09-01', 100)], freeMoney: 1000, returnPct: 6, now });
-    expect(covered.goals[0].monthly).toBe(0);
-    const due = fundInPriority({ rows: [row('a', 1, '2026-09-30', 100)], freeMoney: 0, returnPct: 0, now });
-    expect(due.goals[0]).toMatchObject({ monthsLeft: 0, monthly: 100 });
-    // A lump sum due now is not a monthly rate, so the total leaves it out.
-    expect(due.monthly).toBe(0);
-  });
-});
-
 // Planning audit, 1.5: one status per goal, from the one rule for its kind.
 describe('goalStatuses', () => {
   const now = new Date(2026, 9, 20);
@@ -268,14 +218,6 @@ describe('goalStatuses', () => {
     expect(byName(goalStatuses({ ...args, timeline: [{ year: 2033, short: 0 }, { year: 2034, short: 0 }] })).Villa).toMatchObject({ state: 'beyond', year: 2035 });
   });
 
-  it('gives the cash a month as it really falls: down once the first date passes', () => {
-    const schedule = cashPerMonth(goalStatuses(args));
-    expect(schedule.now).toBeCloseTo(1500 + 8000 / 6, 6);
-    expect(schedule.until).toBe('Dec 2026');
-    expect(schedule.after).toBeCloseTo(8000 / 6, 6);
-    expect(cashPerMonth(goalStatuses({ ...args, goals: [goals[2]] }))).toBeNull();
-  });
-
   it('halves a shared goal in one person\'s view, as every joint figure is', () => {
     const rows = byName(goalStatuses({ ...args, scopeMemberId: 'm1' }));
     expect(rows.Trip).toMatchObject({ cash: 2000, remaining: 4000 });
@@ -286,7 +228,6 @@ describe('goalStatuses', () => {
     const done = goals.map((g) => (g.id === 'Licence' ? { ...g, done_at: '2026-10-01T08:00:00Z' } : g));
     const rows = byName(goalStatuses({ ...args, goals: done }));
     expect(rows.Licence).toBeUndefined();
-    expect(cashPerMonth(Object.values(rows)).now).toBeCloseTo(8000 / 6, 6);
     expect(isDone(done[1])).toBe(true);
     expect(isDone(goals[0])).toBe(false);
     expect(doneMonth(done[1])).toBe('Oct 2026');
@@ -313,11 +254,9 @@ describe('goalStatuses', () => {
     expect(byName(goalStatuses({ ...args, goals: short })).Emergency).toMatchObject({ state: 'saving', remaining: 6000, plan: { enough: null, months: 6, byLabel: 'Apr 2027' } });
   });
 
-  it('halves a shared goal\'s plan in one person\'s view, and totals the plans beside the need', () => {
+  it('halves a shared goal\'s plan in one person\'s view', () => {
     const planned = goals.map((g) => (g.id === 'Trip' ? { ...g, planned_monthly: 1400 } : g));
     expect(byName(goalStatuses({ ...args, goals: planned, scopeMemberId: 'm1' })).Trip).toMatchObject({ planned: 700, plan: { enough: true } });
-    expect(cashPerMonth(goalStatuses({ ...args, goals: planned })).planned).toBe(1400);
-    expect(cashPerMonth(goalStatuses(args)).planned).toBeNull();
   });
 });
 

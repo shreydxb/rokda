@@ -8,7 +8,7 @@ import './charts.css';
 // The kit's charts (the revamp, phase 3; design/prototype/js/charts.js),
 // drawn at the width they are given and sharing the app's chart interaction:
 // hover, touch or the arrow keys pick a point, and the screen shows it in a
-// readout of its own (src/charts/Charts.jsx).
+// readout of its own, so a value is never only reachable by hovering.
 
 const finite = (v) => typeof v === 'number' && Number.isFinite(v);
 

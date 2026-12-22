@@ -2,8 +2,8 @@ import { nearestIndex } from './scale';
 
 // How every chart answers the keyboard and the pointer: the arrow keys, Home
 // and End move the pick once the chart has focus; hover or touch picks the
-// nearest column or point. Shared by src/charts/Charts.jsx and the kit's
-// charts (src/design-system/charts.jsx).
+// nearest column or point, for the kit's charts
+// (src/design-system/charts.jsx).
 // With nothing picked, the keys step from where the chart rests: its last
 // point, or `restIndex` where that is somewhere else (a chart that runs on
 // past today starts from today, SHR-387).

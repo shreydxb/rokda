@@ -2,7 +2,7 @@ import { incomesFromStop, MARKET_FALL, realReturn, scenarioSets } from './foreca
 import { parseDay } from './day';
 import { andList } from './words';
 import { debtsWithAccounts, minimumOnlyPayoff, payoffMonthLabel } from './debt';
-import { agesIn, costInYear, costsAfterWork, datedIncomesOnTimeline, earliestStop, goalsOnTimeline, lifePlan, noStopCause, planEndYear, yearLeft } from './lifePlan';
+import { costInYear, costsAfterWork, datedIncomesOnTimeline, earliestStop, goalsOnTimeline, lifePlan, planEndYear, yearLeft } from './lifePlan';
 
 // The life plan's basis: who it is for, the loans in its spending, the
 // returns it uses, the stop it gives, and how sure that is (the range, the
@@ -223,9 +223,8 @@ export function lifePlanBasis({ people, assumptions, inputs, startNetWorth, star
 
 // The year work stops under Baseline and Conservative side by side, the range
 // every headline gives rather than one zero-margin year at one return
-// (Planning audit, 3.12): whether the money lasts to the end and what is left
-// then, or the year it runs short, and the earliest year that lasts with
-// nothing to spare. `basisFor(fcSet)` is lifePlanBasis for that scenario with
+// (Planning audit, 3.12): whether the money lasts to the end, or the year it
+// runs short. `basisFor(fcSet)` is lifePlanBasis for that scenario with
 // everything else held as it is, the stop year included.
 export const RANGE_SETS = ['baseline', 'conservative'];
 export function stopRange(basisFor) {
@@ -236,14 +235,11 @@ export function stopRange(basisFor) {
     return {
       key,
       label: basis.selected.label,
-      stopYear: basis.stopYear,
       endYear: basis.endYear,
       lasts: result.lasts,
       shortYear: result.shortYear,
       // Short while still working: a goal the pot cannot pay.
       shortWorking: shortRow?.working ?? false,
-      left: result.left,
-      earliest: earliestStop(basis.args),
     };
   });
 }
@@ -329,67 +325,20 @@ export function rupeeDrift(basis) {
   return { drift: RUPEE_DRIFT, stopYear, endYear, rupees, steady: outcome(0), weaker: outcome(RUPEE_DRIFT) };
 }
 
-// "Baseline lasts to 2080 with AED 2.1M left · Conservative runs out in 2071":
-// the range in words, for the screens that quote it. `fmt` formats an amount
-// in today's money, currency code included.
-export function rangeText(range, fmt) {
-  return range
-    .map((r) =>
-      r.lasts
-        ? `${r.label} lasts to ${r.endYear} with ${fmt(r.left)} left`
-        : `${r.label} ${r.shortWorking ? 'falls short for a goal' : 'runs out'} in ${r.shortYear}`
-    )
-    .join(' · ');
-}
-
-// The household's one answer to "when could we stop working": the first year
-// the saved life plan lasts to the end. The Plan summary shows it rather than
-// a rule of its own, so it agrees with the Life plan tab. Null
-// until someone's age is set, or while there is nothing to project from.
+// The saved plan's own stop year and whether it lasts, for a screen that sums
+// the plan up (Overview's Plan strip), so it agrees with Plan. Null until
+// someone's age is set, or while there is nothing to project from.
 export function lifePlanStop({ members, memberLife, inputs, ...rest }) {
   const people = planPeople(members, memberLife);
   if (people.length === 0 || !inputs?.ready) return null;
-  const basis = lifePlanBasis({ people, inputs, ...rest });
-  const earliest = earliestStop(basis.args);
-  const saved = lifePlan(basis.args);
+  const { stopYear, stopAssumed } = lifePlanBasis({ people, inputs, ...rest });
   return {
-    people,
-    // Baseline and Conservative at the plan's own stop year (stopRange).
+    stopYear,
+    stopAssumed,
+    // Baseline and Conservative at that year (stopRange).
     range: stopRange((fcSet) => lifePlanBasis({ people, inputs, ...rest, fcSet })),
-    stopAges: agesIn(people, basis.stopYear),
-    endYear: basis.endYear,
-    earliest,
-    whyNone: earliest === null ? noStopCause(basis.args) : null,
-    ages: earliest !== null ? agesIn(people, earliest) : null,
-    // Whether the plan's own stop year lasts, and the year it runs short if not.
-    lasts: saved.lasts,
-    shortYear: saved.shortYear,
-    // Its year-by-year timeline, which Goals reads each later goal's state from.
-    rows: saved.rows,
-    // The loans counted in spending until they clear, and what they owe.
-    loans: basis.loans,
-    owedOnLoans: basis.owedOnLoans,
-    // The costs that start when work stops, and what they come to then.
-    costs: basis.costs,
-    costsAtStop: basis.costsAtStop,
-    stopYear: basis.stopYear,
-    stopAssumed: basis.stopAssumed,
     leftOut: membersLeftOut(members, memberLife),
-    // Spending once work stops, in today's money, and which choice it is, so a
-    // screen that gives the answer can say what the answer assumes.
-    spend: basis.spendChoice.value,
-    spendKey: basis.spendChoice.key,
-    spendLabel: basis.spendChoice.label,
   };
-}
-
-// "spending AED 90,000 a year after work stops (today's, less what stops)":
-// the spending a stop year rests on, for the screens that lead with one, and
-// the costs that start then on top of it. `fmt` formats an amount in today's
-// money, currency code included.
-export function spendAfterText(stop, fmt) {
-  const costs = stop.costsAtStop > 0 ? `, plus ${fmt(stop.costsAtStop)} a year of costs that start then` : '';
-  return `spending ${fmt(stop.spend)} a year after work stops (${spendHow(stop)})${costs}`;
 }
 
 // What the plan takes the costs that start when work stops to be, said under
@@ -407,18 +356,6 @@ export function costsText(costs, fmt) {
     return parts.join(', ');
   };
   return `Costs that start when work stops, on top of the spending: ${costs.map(one).join('; ')}.`;
-}
-
-// How that spending was chosen, in a few words. Only a figure saved for the
-// plan is "your plan"; one the app works out says how (Planning audit, 1.3).
-export function spendHow(stop) {
-  return (
-    {
-      planned: 'your plan',
-      less: "today's, less what stops",
-      lean: 'essentials only',
-    }[stop.spendKey] ?? (stop.spendLabel === 'Budgeted' ? 'as budgeted' : 'as today')
-  );
 }
 
 // "Partner A 60 · Partner B 60": the ages of everyone still planned for.

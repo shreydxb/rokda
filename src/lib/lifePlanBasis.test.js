@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { AFTER_WORK_RETURN_GAP, CASH_RETURN_DEFAULT, RUPEE_DRIFT, STRESS_FALLS, afterWorkReturn, agesLabel, costsText, defaultStopPerson, lifePlanBasis, lifePlanStop, loansInSpending, loansText, marketFall, membersLeftOut, planPeople, rangeText, rupeeDrift, spendAfterText, stopRange, stressTest } from './lifePlanBasis';
+import { AFTER_WORK_RETURN_GAP, CASH_RETURN_DEFAULT, RUPEE_DRIFT, STRESS_FALLS, afterWorkReturn, costsText, defaultStopPerson, lifePlanBasis, lifePlanStop, loansInSpending, loansText, marketFall, membersLeftOut, planPeople, rupeeDrift, stopRange, stressTest } from './lifePlanBasis';
 import { costInYear, costsAfterWork, earliestStop, lifePlan, potNeededAt } from './lifePlan';
 import { MARKET_FALL, realReturn, scenarioSets } from './forecast';
 
@@ -26,7 +26,7 @@ const base = {
   incomes: [],
 };
 
-describe('lifePlanStop: the one answer to when work can stop', () => {
+describe('lifePlanStop: the saved plan, summed up', () => {
   const members = [
     { id: 'm1', display_name: 'Partner A' },
     { id: 'm2', display_name: 'Partner B' },
@@ -38,30 +38,13 @@ describe('lifePlanStop: the one answer to when work can stop', () => {
   const inputs = { ready: true, monthlySaving: 6000, annualSpend: 48000, source: 'history' };
   const args = { members, memberLife, assumptions: null, inputs, startNetWorth: 200_000, startYear: 2026 };
 
-  it('is the first year the saved plan lasts, as the Life plan tab finds it', () => {
-    const stop = lifePlanStop(args);
-    const basis = lifePlanBasis({ ...args, people: planPeople(members, memberLife) });
-    expect(stop.earliest).toBe(earliestStop(basis.args));
-    expect(stop.endYear).toBe(2079);
-    expect(agesLabel(stop.ages)).toBe(`Partner A ${stop.earliest - 1994} · Partner B ${stop.earliest - 1994}`);
-    expect(lifePlan({ ...basis.args, retireYear: stop.earliest }).lasts).toBe(true);
-  });
-
-  it('carries what the answer assumes: spending after work stops, and whether the saved stop year lasts', () => {
-    const stop = lifePlanStop(args);
-    expect(stop).toMatchObject({ spend: 48000, spendKey: 'today', spendLabel: "Today's", lasts: true, shortYear: null });
-    const short = lifePlanStop({ ...args, assumptions: { retirement_year: 2027, retirement_annual_spend: 500_000 } });
-    expect(short).toMatchObject({ spend: 500_000, spendKey: 'planned', lasts: false });
-    expect(short.shortYear).toBeGreaterThanOrEqual(2027);
-  });
-
-  it('says in words how spending after work stops was chosen', () => {
-    const fmt = (v) => `AED ${v}`;
-    expect(spendAfterText({ spend: 1, spendKey: 'planned', spendLabel: 'Planned' }, fmt)).toBe('spending AED 1 a year after work stops (your plan)');
-    expect(spendAfterText({ spend: 1, spendKey: 'less', spendLabel: 'Less what stops' }, fmt)).toBe("spending AED 1 a year after work stops (today's, less what stops)");
-    expect(spendAfterText({ spend: 1, spendKey: 'today', spendLabel: "Today's" }, fmt)).toBe('spending AED 1 a year after work stops (as today)');
-    expect(spendAfterText({ spend: 1, spendKey: 'today', spendLabel: 'Budgeted' }, fmt)).toBe('spending AED 1 a year after work stops (as budgeted)');
-    expect(spendAfterText({ spend: 1, spendKey: 'lean', spendLabel: 'Essentials' }, fmt)).toBe('spending AED 1 a year after work stops (essentials only)');
+  it('gives the saved stop year and whether it lasts, as stopRange does', () => {
+    const saved = { ...args, assumptions: { retirement_year: 2027, retirement_annual_spend: 500_000 } };
+    const stop = lifePlanStop(saved);
+    expect(stop.stopYear).toBe(2027);
+    expect(stop.range).toEqual(stopRange((fcSet) => lifePlanBasis({ ...saved, people: planPeople(members, memberLife), fcSet })));
+    expect(stop.range[0]).toMatchObject({ key: 'baseline', lasts: false });
+    expect(lifePlanStop(args).range[0]).toMatchObject({ lasts: true, shortYear: null, endYear: 2079 });
   });
 
   it('says when the stop year is assumed, and whose 60th birthday it is', () => {
@@ -189,24 +172,21 @@ describe('stopRange', () => {
   const inputs = { ready: true, monthlySaving: 3000, annualSpend: 48000, source: 'actual' };
   const basisFor = (stop) => (fcSet) => lifePlanBasis({ people, assumptions: { retirement_year: stop }, inputs, startNetWorth: 100000, startYear: 2026, fcSet });
 
-  it('gives each scenario at the same stop year, with what is left or when it runs out, and its earliest year', () => {
-    const range = stopRange(basisFor(2050));
-    expect(range.map((r) => [r.key, r.label, r.stopYear])).toEqual([
-      ['baseline', 'Baseline', 2050],
-      ['conservative', 'Conservative', 2050],
-    ]);
-    const [baseline, conservative] = range;
-    // Conservative's lower return and higher inflation leave less, or none.
-    expect(baseline.lasts ? baseline.left : -Infinity).toBeGreaterThan(conservative.lasts ? conservative.left : -1);
-    expect(conservative.earliest === null || conservative.earliest >= baseline.earliest).toBe(true);
+  it('gives each scenario at the same stop year: lasting to the end, or the year it runs short', () => {
+    const [baseline, conservative] = stopRange(basisFor(2050));
+    expect([baseline.key, baseline.label, conservative.key, conservative.label]).toEqual(['baseline', 'Baseline', 'conservative', 'Conservative']);
+    for (const r of [baseline, conservative]) {
+      const result = lifePlan(basisFor(2050)(r.key).args);
+      expect(r).toMatchObject({ endYear: 2075, lasts: result.lasts, shortYear: result.shortYear, shortWorking: false });
+    }
+    // Conservative's lower return and higher inflation never last longer.
+    expect(conservative.shortYear ?? Infinity).toBeLessThanOrEqual(baseline.shortYear ?? Infinity);
   });
 
-  it('says the range in words', () => {
-    const fmt = (v) => `AED ${Math.round(v).toLocaleString('en-US')}`;
-    const lasts = { label: 'Baseline', lasts: true, endYear: 2075, left: 1200000 };
-    const out = { label: 'Conservative', lasts: false, shortYear: 2068, shortWorking: false };
-    expect(rangeText([lasts, out], fmt)).toBe('Baseline lasts to 2075 with AED 1,200,000 left · Conservative runs out in 2068');
-    expect(rangeText([{ ...out, shortYear: 2030, shortWorking: true }], fmt)).toBe('Conservative falls short for a goal in 2030');
+  it('says when the money runs short while still working', () => {
+    const goals = [{ id: 'g', name: 'Villa', target_amount: 5_000_000, target_date: '2030-06-01', is_shared: true }];
+    const [baseline] = stopRange((fcSet) => lifePlanBasis({ people, assumptions: { retirement_year: 2050 }, inputs, startNetWorth: 100000, startYear: 2026, goals, fcSet }));
+    expect(baseline).toMatchObject({ lasts: false, shortYear: 2030, shortWorking: true });
   });
 });
 
@@ -289,27 +269,25 @@ describe('costs that start when work stops', () => {
     expect(lifePlan({ ...args, startYear: 2050, startPot: needed, annualSaving: 0, costs: rising }).rows[0].costs).toBeCloseTo(10000 * 1.03 ** 24, 6);
   });
 
-  it('carries through the basis and the stop answer', () => {
+  it('carries through the basis, and moves the earliest stop year later', () => {
     const members = [{ id: 'm1', display_name: 'Partner A' }];
     const memberLife = [{ member_id: 'm1', birth_year: 1990, life_expectancy: 85 }];
     const inputs = { ready: true, monthlySaving: 3000, annualSpend: 48000, source: 'actual' };
     const args = { members, memberLife, assumptions: { retirement_year: 2050 }, inputs, startNetWorth: 100000, startYear: 2026, costs: [cover, visa] };
-    const stop = lifePlanStop(args);
-    expect(stop.costsAtStop).toBe(12000);
-    expect(stop.costs.map((c) => c.name)).toEqual(['Health cover', 'Visa fees']);
-    expect(lifePlanStop({ ...args, costs: [] }).earliest).toBeLessThan(stop.earliest);
     const basis = lifePlanBasis({ ...args, people: planPeople(members, memberLife) });
     expect(basis.costsAtStop).toBe(12000);
+    expect(basis.costs.map((c) => c.name)).toEqual(['Health cover', 'Visa fees']);
+    const without = lifePlanBasis({ ...args, people: planPeople(members, memberLife), costs: [] });
+    expect(earliestStop(without.args)).toBeLessThan(earliestStop(basis.args));
   });
 
-  it('says what the costs are, and adds them to the spending a stop year rests on', () => {
+  it('says what the costs are', () => {
     const fmt = (v) => `AED ${Math.round(v).toLocaleString('en-US')}`;
     const costs = costsAfterWork([{ ...cover, rise_pct: '3' }, { ...visa, starts_after_years: 1, lasts_years: 10 }], null, 2026);
     expect(costsText(costs, fmt)).toBe(
       'Costs that start when work stops, on top of the spending: Health cover AED 10,000 a year for each person, rising 3% a year above inflation from now; Visa fees AED 2,000 a year, from 1 year after work stops, for 10 years.'
     );
     expect(costsText([], fmt)).toBeNull();
-    expect(spendAfterText({ spend: 1, spendKey: 'planned', costsAtStop: 2 }, (v) => `AED ${v}`)).toBe('spending AED 1 a year after work stops (your plan), plus AED 2 a year of costs that start then');
   });
 });
 

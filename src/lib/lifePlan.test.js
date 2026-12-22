@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { agesIn, datedIncomesOnTimeline, earliestStop, extraSavingNeeded, goalsOnTimeline, lifePlan, maxRetirementSpend, noStopCause, planEndYear, potNeededAt, yearLeft } from './lifePlan';
+import { agesIn, datedIncomesOnTimeline, earliestStop, extraSavingNeeded, goalsOnTimeline, lifePlan, maxRetirementSpend, planEndYear, potNeededAt, yearLeft } from './lifePlan';
 import { lifePlanBasis } from './lifePlanBasis';
 import { realReturn } from './forecast';
 
@@ -158,25 +158,6 @@ describe('lifePlan: the timeline', () => {
     // figure and this does not (outside review, B-14, named honestly).
     const inToday = potNeededAt(adviser);
     expect(Math.abs(inToday * 1.07 ** 18 - 134_876_610)).toBeLessThan(5);
-  });
-});
-
-describe('noStopCause: why no year lasts', () => {
-  it('names a goal the pot cannot pay even while working', () => {
-    expect(noStopCause({ ...base, startPot: 0, goals: [{ name: 'Villa', year: 2027, amount: 10_000_000 }] })).toEqual({ kind: 'goal', goal: 'Villa', year: 2027 });
-  });
-
-  it('says when more is spent than earned', () => {
-    expect(noStopCause({ ...base, annualSaving: -6_000 })).toEqual({ kind: 'spending' });
-  });
-
-  it('otherwise says the saving is not enough', () => {
-    expect(noStopCause({ ...base, startPot: 0, annualSaving: 1_000, retireSpend: 500_000 })).toEqual({ kind: 'short' });
-  });
-
-  it('says when everyone is past the age the plan runs to', () => {
-    const outlived = [{ name: 'Partner A', birthYear: 1940, lifeExpectancy: 84 }];
-    expect(noStopCause({ ...base, people: outlived })).toEqual({ kind: 'ended' });
   });
 });
 
