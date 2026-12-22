@@ -311,10 +311,8 @@ export function forecastInputs(transactions, startNetWorth, now = new Date(), pl
 }
 
 // The same inputs on the budget's figures, however many months are recorded:
-// the plan as the household wrote it down. Where the plan rests on the
-// records, the screens that give the answer show the budget's beside them
-// rather than dropping it from view (Planning audit, 1.2). Null without a
-// budget or an account valuation to start from.
+// the plan as the household wrote it down. Null without a budget or an
+// account valuation to start from.
 export function budgetInputs(plan, startNetWorth, monthCount = 0) {
   if (!plan || startNetWorth === null) return null;
   return {

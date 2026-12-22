@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { planStart, planningModel } from './planningModel';
 import { forecastInputs, budgetPlan } from './forecast';
-import { lifePlanStop, loansInSpending } from './lifePlanBasis';
+import { earliestStop } from './lifePlan';
+import { lifePlanBasis, lifePlanStop, loansInSpending } from './lifePlanBasis';
 
 // Planning audit, 3.12: one place every Planning tab's figures come from.
 describe('planningModel', () => {
@@ -58,30 +59,24 @@ describe('planningModel', () => {
       startYear: 2026,
       now,
     });
-    expect(stop.earliest).toBe(direct.earliest);
+    expect(stop).toEqual(direct);
     expect(stop.range.map((r) => r.key)).toEqual(['baseline', 'conservative']);
     expect(stop.stopYear).toBe(2050);
-  });
-
-  it('gives the budget\'s figures beside the records, and nothing on them without a budget', () => {
-    expect(model.budgetBasis).toMatchObject({ source: 'budget', monthlySaving: 7000 });
-    expect(model.basis({ budget: true }).args.annualSaving).toBe(84000);
-    expect(model.basis().args.annualSaving).toBe(72000);
-    expect(planningModel({ accounts, transactions, data, members, now }).stop({ budget: true })).toBeNull();
   });
 
   it('follows the chosen basis', () => {
     const chosen = planningModel({ accounts, transactions, budgets, categories, data: { ...data, assumptions: { planning_basis: 'budget' } }, members, now });
     expect(chosen.inputs).toMatchObject({ source: 'budget', why: 'chosen' });
-    expect(chosen.budgetBasis).toBeNull();
+    expect(chosen.basis().args.annualSaving).toBe(84000);
+    expect(model.basis().args.annualSaving).toBe(72000);
   });
 
   it('counts the costs that start when work stops (3.13)', () => {
     const costs = [{ id: 'c1', name: 'Health cover', amount: '8000', currency: 'AED', per_person: true, rise_pct: '0', starts_after_years: 0, lasts_years: null }];
     const withCosts = planningModel({ accounts, transactions, budgets, categories, data: { ...data, afterWorkCosts: costs }, members, now });
-    expect(withCosts.stop().costsAtStop).toBe(8000);
+    expect(withCosts.basis().costsAtStop).toBe(8000);
     expect(withCosts.basis().args.costs).toHaveLength(1);
-    expect(model.stop().costsAtStop).toBe(0);
+    expect(model.basis().costsAtStop).toBe(0);
   });
 
   // Planning audit, 4.19: cash and rupees in what the plan starts from.
@@ -107,8 +102,8 @@ describe('planningModel', () => {
   });
 
   it('earns less on cash than the plan once did, so the same household stops later or no sooner', () => {
-    const withoutCash = lifePlanStop({ members, memberLife: data.memberLife, assumptions: null, inputs: model.inputs, startNetWorth: 200000, loans: model.loans, startYear: 2026, now });
-    expect(model.stop().earliest).toBeGreaterThanOrEqual(withoutCash.earliest);
+    const withoutCash = lifePlanBasis({ people: model.people, assumptions: null, inputs: model.inputs, startNetWorth: 200000, loans: model.loans, startYear: 2026, now });
+    expect(earliestStop(model.basis().args)).toBeGreaterThanOrEqual(earliestStop(withoutCash.args));
   });
 });
 

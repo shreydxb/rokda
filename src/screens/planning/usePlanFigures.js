@@ -75,7 +75,7 @@ export function usePlanFigures({ household = null, members, me, accounts, transa
 
   // The planning model, built in one place for every tab (lib/planningModel.js;
   // Planning audit, 3.12): the start, the basis, what stops, the loans, and
-  // the Life plan's answer on the saved plan and on the budget's figures.
+  // the Life plan's answer on the saved plan.
   const { memberLife, independenceIncome, afterWorkCosts, debts: debtRows } = data;
   const model = useMemo(
     () =>

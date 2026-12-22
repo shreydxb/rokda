@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { nearestIndex, niceTicks, stackSegments, yScale } from './scale';
+import { nearestIndex, niceTicks, yScale } from './scale';
 import { formatCompact } from '../lib/money';
 
 describe('niceTicks', () => {
@@ -50,24 +50,6 @@ describe('nearestIndex', () => {
     expect(nearestIndex(-10, 100, 4)).toBe(0);
     expect(nearestIndex(500, 100, 4)).toBe(3);
     expect(nearestIndex(10, 100, 0)).toBeNull();
-  });
-});
-
-describe('stackSegments', () => {
-  it('stacks positives upward in order', () => {
-    expect(stackSegments([100, 50, 25])).toEqual([
-      [0, 100],
-      [100, 150],
-      [150, 175],
-    ]);
-  });
-
-  it('stacks negatives downward rather than as money held', () => {
-    expect(stackSegments([-40, 100, -10])).toEqual([
-      [-40, 0],
-      [0, 100],
-      [-50, -40],
-    ]);
   });
 });
 

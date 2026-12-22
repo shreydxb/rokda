@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { debtsWithAccounts, extraPaymentEffect, interestText, minimumOnlyPayoff, minimumOnlyText, payoffMonthLabel, simulatePayoffPlan } from './debt';
+import { debtsWithAccounts, extraPaymentEffect, interestText, minimumOnlyPayoff, minimumOnlyText, orderDebts, payoffMonthLabel, simulatePayoffPlan } from './debt';
 
 // QA / SHR-228: simulatePayoffPlan lost the unused part of a minimum payment
 // in the very month it went unused, instead of carrying it into the same
@@ -224,5 +224,21 @@ describe('extraPaymentEffect: a debt that never clears at its minimum', () => {
     expect(effect.months).toBe(simulatePayoffPlan(debts, 500).months);
     expect(effect.minimums.months).toBeNull();
     expect(effect.saves).toBeNull();
+  });
+});
+
+describe('orderDebts', () => {
+  const debts = [
+    { id: 'small', balance: '1000', apr_pct: '3', custom_rank: 1 },
+    { id: 'dear', balance: '9000', apr_pct: '20', custom_rank: 3 },
+    { id: 'mid', balance: '5000', apr_pct: '8', custom_rank: 2 },
+  ];
+  const ids = (strategy) => orderDebts(debts, strategy).map((d) => d.id);
+
+  it('puts the highest rate first, the smallest balance first for snowball, and falls back to the highest rate', () => {
+    expect(ids('avalanche')).toEqual(['dear', 'mid', 'small']);
+    expect(ids('snowball')).toEqual(['small', 'mid', 'dear']);
+    expect(ids('custom')).toEqual(['dear', 'mid', 'small']);
+    expect(debts[0].id).toBe('small');
   });
 });

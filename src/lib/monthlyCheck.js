@@ -1,23 +1,8 @@
-import { monthIncome, monthSpendBreakdown } from './budget';
 import { liquidTotalAed, unvaluedLiquidAccounts } from './cashCover';
 
-// Plan's monthly check (Planning audit, 2.11), made of checks the app already
-// makes rather than a fourth: Review's saving against the budget's savings
-// target, and the liquid cash Overview and the Telegram bot's cash-cover
-// check count, as months of spending.
-
-// A month's saving against its savings target in the budget: income less all
-// spending, as Review checks it when the month is reviewed. Null when the
-// budget sets no target for that month.
-export function savingCheck({ year, month }, { transactions = [], budgets = [], categories = [] }, now = new Date()) {
-  const savingsIds = new Set(categories.filter((c) => c.is_savings).map((c) => c.id));
-  const target = budgets
-    .filter((b) => Number(b.year) === year && Number(b.month) === month && savingsIds.has(b.category_id))
-    .reduce((s, b) => s + Number(b.amount), 0);
-  if (!(target > 0)) return null;
-  const saved = monthIncome(transactions, year, month, null, now) - monthSpendBreakdown(transactions, [], year, month, null, now).total;
-  return { target, saved, short: Math.max(0, target - saved) };
-}
+// The household's cash reserve (Planning audit, 2.11), from the liquid cash
+// Overview and the Telegram bot's cash-cover check count, as months of
+// spending.
 
 // The cash reserve: the open current, savings and cash accounts, as months of
 // the plan's spending (`monthlySpend`, on its chosen basis), against the money
