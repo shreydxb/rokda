@@ -1,7 +1,7 @@
 // Overview's Income is what has been recorded so far this period. Pay lands
 // late in the month, so before payday it read 0 with nothing to say why.
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter } from 'react-router';
 import { renderScreen } from '../test/renderScreen';
 
 vi.mock('../lib/supabaseClient', () => ({ supabase: {} }));

@@ -1,6 +1,6 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { screen, fireEvent, within, act } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router';
 import { renderScreen } from '../../test/renderScreen';
 import { householdYearMonth } from '../../lib/day';
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import DebtEditor from './DebtEditor';
 
 // A debt opened through the address, `?debt={id}` (the revamp, phase 6b;

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router';
 import { renderScreen } from '../../test/renderScreen';
 import { ScopeProvider } from '../../lib/ScopeContext';
 import { CurrencyProvider } from '../../lib/CurrencyContext';

@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { Card, Chip } from '../../design-system/kit';
 import { isTransfer } from '../../lib/transactionKind';
 import { categoryParts } from '../../lib/splits';

@@ -1,6 +1,6 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import Login from './Login';
 
 const auth = vi.hoisted(() => ({ resetPasswordForEmail: vi.fn(async () => ({ error: null })), linkError: '', session: null }));

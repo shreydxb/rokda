@@ -1,4 +1,4 @@
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router';
 
 // A screen's tab, kept in the address (`?tab=recurring`) so a link can open
 // the tab it means, and Back returns to the tab you came from. Switching tabs

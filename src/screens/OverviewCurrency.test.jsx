@@ -2,7 +2,7 @@
 // convert the net worth and leave income, spend and the chart in AED, so
 // 18,000 of income read as 18,000 dollars next to a converted net worth.
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter } from 'react-router';
 import { renderScreen } from '../test/renderScreen';
 
 vi.mock('../lib/supabaseClient', () => ({ supabase: {} }));

@@ -1,4 +1,4 @@
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router';
 
 // A screen's month, kept in the address as `?month=YYYY-MM`, so Back from the
 // records it opened, and a reload, return to the month that was on screen

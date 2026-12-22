@@ -5,7 +5,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { screen, cleanup } from '@testing-library/react';
 import { renderScreen } from '../test/renderScreen';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter } from 'react-router';
 
 // A database that answers every read with nothing, so each editor opens as
 // it would for a new household.

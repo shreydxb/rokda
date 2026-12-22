@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router';
 import { supabase } from '../lib/supabaseClient';
 
 // The Inbox page (and Money, which reads the same records) announces the

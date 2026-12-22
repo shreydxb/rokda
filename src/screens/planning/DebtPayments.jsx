@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { EmptyState } from '../../design-system/kit';
 import { activityHref } from '../../lib/activityLink';
 import { parseDay } from '../../lib/day';

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNow } from '../../lib/useNow';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router';
 import { useScope } from '../../lib/ScopeContext';
 import { resolveScopeMemberId } from '../../lib/scope';
 import { isPosted, parseDay } from '../../lib/day';

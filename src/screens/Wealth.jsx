@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navigate, useSearchParams } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router';
 import { useTab } from '../lib/useTab';
 import { tabHref } from '../lib/activityLink';
 import { monthFromParam } from '../lib/useMonthParam';

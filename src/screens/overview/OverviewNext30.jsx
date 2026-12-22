@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { tabHref } from '../../lib/activityLink';
 import { nativeAmountLabel } from '../../lib/recurring';
 import { Card, Chip } from '../../design-system/kit';

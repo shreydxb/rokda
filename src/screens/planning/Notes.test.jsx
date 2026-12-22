@@ -2,7 +2,7 @@ import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { useState } from 'react';
 import { act, render as plainRender } from '@testing-library/react';
 import { screen, fireEvent, waitFor, within } from '@testing-library/dom';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router';
 import { renderScreen } from '../../test/renderScreen';
 import { ScopeProvider } from '../../lib/ScopeContext';
 import { CurrencyProvider } from '../../lib/CurrencyContext';

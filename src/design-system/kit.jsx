@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { useDrawerFocus } from '../lib/useDrawerFocus';
 import Icon from './Icon';
 import './kit.css';

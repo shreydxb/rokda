@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router';
 
 // Household scope: 'both' | 'me' | 'partner'. 'partner' is a stable role key —
 // the display label shown for it (e.g. in AppShell's scope toggle) comes from
