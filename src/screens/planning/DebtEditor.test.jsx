@@ -282,6 +282,48 @@ describe('DebtEditor: a balance put back after a lost answer', () => {
       [38000, 38000],
     ]);
   });
+
+  it('puts a card\'s credit back as it was, not as the 0 the form shows', async () => {
+    calls.failDebt = { message: 'Failed to fetch' };
+    const card = { ...LOAN, id: 'card', name: 'Bank card', type: 'credit_card', balance: -200, balance_aed: -200 };
+    const debt = { id: 'd1', name: 'Card plan', note: '', balance: 0, apr_pct: 3.5, minimum_payment: 100, is_shared: true, account_id: 'card' };
+    const { onSaved } = renderEditor({ debt, debts: [debt], accounts: [card] });
+    expect(screen.getByLabelText('Balance owed').value).toBe('0');
+    type(screen.getByLabelText('Balance owed'), '100');
+    fireEvent.click(screen.getByText('Save changes'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Failed to fetch'));
+    type(screen.getByLabelText('Balance owed'), '0');
+    fireEvent.click(screen.getByText('Save changes'));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(calls.writes.map((w) => [w.balance, w.openedBalance])).toEqual([
+      [100, -200],
+      [-200, -200],
+    ]);
+  });
+
+  it('remembers each account a balance was sent to', async () => {
+    const other = { ...LOAN, id: 'loan2', name: 'Home loan', balance: 90000, balance_aed: 90000 };
+    renderEditor({ accounts: [LOAN, other] });
+    type(field('Name'), 'Car loan');
+    fillTerms();
+    const save = async (account, balance) => {
+      calls.failDebt = { message: 'Failed to fetch' };
+      const sent = calls.writes.length;
+      type(screen.getByLabelText('Account'), account);
+      if (balance) type(screen.getByLabelText('Balance owed'), balance);
+      await waitFor(() => expect(screen.getByText('Add debt').disabled).toBe(false));
+      fireEvent.click(screen.getByText('Add debt'));
+      await waitFor(() => expect(calls.writes.length).toBe(sent + 1));
+    };
+    await save('loan', '36000');
+    await save('loan2', '80000');
+    await save('loan');
+    expect(calls.writes.map((w) => [w.balance, w.openedBalance])).toEqual([
+      [36000, 38000],
+      [80000, 90000],
+      [38000, 38000],
+    ]);
+  });
 });
 
 describe('DebtEditor: a debt deleted elsewhere', () => {
