@@ -1,6 +1,6 @@
 // Synced copy of src/lib/statements.js, trimmed to the statement dates the
 // Telegram bot asks about -- see scope.js in this same directory for why.
-import { atDayOfMonth, isoDay, parseDay, startOfDay } from './day.js';
+import { atDayOfMonth, parseDay, startOfDay } from './day.js';
 
 // The statements a card has closed before today, newest first. A statement
 // closing today is not included: its last day's spending can still arrive,
