@@ -45,8 +45,11 @@ function initialForm(debt, linked) {
 // has a Payments tab beside its details: what was paid on it, from the
 // records filed under its payment category (DebtPayments.jsx).
 export default function DebtEditor({ debt, householdId, members, accounts = [], debts = [], categories = [], transactions = [], tab = 'details', onTab, onClose, onSaved }) {
+  // A new debt's name, from when its drawer opens, so a save sent again after
+  // a lost answer finds the first one (save_debt's p_new_debt_id; SHR-457).
+  const [newId] = useState(() => (debt ? null : crypto.randomUUID()));
   // Open loan and card accounts no other debt already plans for: one plan per loan.
-  const takenByOthers = new Set(debts.filter((d) => d.account_id && d.id !== debt?.id).map((d) => d.account_id));
+  const takenByOthers = new Set(debts.filter((d) => d.account_id && d.id !== (debt?.id ?? newId)).map((d) => d.account_id));
   const liabilityAccounts = accounts.filter((a) => (a.type === 'loan' || a.type === 'credit_card') && !takenByOthers.has(a.id) && (!isArchived(a) || a.id === debt?.account_id));
   const [form, setForm] = useState(() => initialForm(debt, accounts.find((a) => a.id === debt?.account_id)));
   // The account balance the form was filled from. A balance is written back
@@ -62,6 +65,9 @@ export default function DebtEditor({ debt, householdId, members, accounts = [], 
   const linkedOwnerName = linkedOwner ? (linkedOwner.is_shared ? 'Shared' : (members.find((m) => m.id === linkedOwner.owner_member_id)?.display_name ?? 'Shared')) : null;
   // A balance in another currency is kept in Wealth, where its currency is.
   const foreign = linked && String(linked.currency ?? 'AED').toUpperCase() !== 'AED';
+  // Accounts a failed save sent a balance to. Its answer may have been lost,
+  // so later tries send the balance even when it is the opening one.
+  const [balanceSentTo, setBalanceSentTo] = useState([]);
   const [dirty, setDirty] = useState(false);
   // The kit's drawer answers Escape on itself (lib/useCloseGuard.js).
   // Escape steps back out of a delete waiting to be confirmed before it
@@ -147,7 +153,8 @@ export default function DebtEditor({ debt, householdId, members, accounts = [], 
     // new balance entered here is a new balance for the account, confirmed
     // now, written only over the one the editor showed.
     const openedBalance = linked ? (filledFrom?.id === linked.id ? filledFrom.balance : linked.balance) : null;
-    const typedBalance = linked && !foreign && Number(form.balance) !== amountOwed(linked, openedBalance);
+    const openingFigure = linked && Number(form.balance) === amountOwed(linked, openedBalance);
+    const typedBalance = linked && !foreign && (balanceSentTo.includes(linked.id) || !openingFigure);
     const payload = {
       household_id: householdId,
       name: form.name.trim(),
@@ -166,9 +173,12 @@ export default function DebtEditor({ debt, householdId, members, accounts = [], 
       p_debt_id: debt?.id ?? null,
       p_debt: payload,
       p_new_account: form.account === NEW,
-      p_balance: typedBalance ? Number(form.balance) : null,
+      // The opening figure goes back as stored: a card in credit shows 0.
+      p_balance: !typedBalance ? null : openingFigure ? openedBalance : Number(form.balance),
       p_opened_balance: typedBalance ? openedBalance : null,
+      p_new_debt_id: newId,
     });
+    if (saveError && typedBalance) setBalanceSentTo((ids) => [...ids, linked.id]);
     if (saveError?.code === 'P0002') return fail("This debt wasn't saved: it may have been deleted elsewhere. Close it and open Goals & debts again.");
     if (saveError) return fail(saveError.message);
     if (!saved) return fail(`${linked.name}'s balance was changed after you opened this, so neither it nor the debt was saved. Cancel and open the debt again to see the new balance.`);

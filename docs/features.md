@@ -666,7 +666,8 @@ went: Overview's Plan strip and To do say what it said.
   - **A debt** opens through its address (`/planning?debt={id}`) in the
     kit's drawer: the balance, the account that carries it (or Create a
     loan account), name, note, rate, minimum, original amount, owner and the
-    category its payments are filed under. Its **Payments** tab
+    category its payments are filed under. A new debt saved again after the
+    connection dropped is saved once. Its **Payments** tab
     (`&view=payments`) lists every payment filed under that category (a
     split record's line included), newest first, with the date, the account
     it came from and the amount; above them, what has been paid so far, how

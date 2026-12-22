@@ -2021,6 +2021,17 @@ begin
   if (not ok or not exists (select 1 from debts d join accounts a on a.id = d.account_id where d.name = 'Our loan' and a.balance = 900)) is not false then
     raise exception 'one write FAILED: a member couldn''t add a debt with its loan account';
   end if;
+  -- A new debt named as another household's debt or account (SHR-457) reaches neither.
+  begin
+    perform save_debt(null, '{"household_id": "d1000000-0000-0000-0000-000000000001", "name": "Taken", "note": "", "balance": 1, "apr_pct": 1, "minimum_payment": 1, "is_shared": true, "original_amount": null, "owner_member_id": null, "account_id": null, "payment_category_id": null}', p_new_debt_id => 'f9000000-0000-0000-0000-000000000004');
+    raise exception 'one write FAILED: a new debt was written onto another household''s';
+  exception when unique_violation then null;
+  end;
+  begin
+    perform save_debt(null, '{"household_id": "d1000000-0000-0000-0000-000000000001", "name": "Taken", "note": "", "balance": 1, "apr_pct": 1, "minimum_payment": 1, "is_shared": true, "original_amount": null, "owner_member_id": null, "account_id": null, "payment_category_id": null}', p_new_account => true, p_new_debt_id => 'f4000000-0000-0000-0000-000000000002');
+    raise exception 'one write FAILED: a new debt''s loan account was written onto another household''s account';
+  exception when insufficient_privilege then null;
+  end;
   raise notice 'one write ok: a member''s one-write saves stay in their household';
 end $$;
 

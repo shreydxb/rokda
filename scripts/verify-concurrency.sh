@@ -78,11 +78,11 @@ show_callers() {
   tail -n +1 "$OUT/a" "$OUT/b" >&2
 }
 
-check() { # name expected actual, each "owners;replies"
+check() { # name expected actual, each "counts;replies"
   if [ "$2" = "$3" ]; then
-    echo "  ok   $1 (owners;replies=$3)"
+    echo "  ok   $1 (counts;replies=$3)"
   else
-    echo "  FAIL $1 — expected owners;replies=$2, got $3" >&2
+    echo "  FAIL $1 — expected counts;replies=$2, got $3" >&2
     show_callers
     fail=1
   fi
@@ -128,6 +128,16 @@ else
   show_callers
   fail=1
 fi
+
+echo "verify-concurrency: a new debt saved again while its first save is still running (SHR-457)"
+# Neither would see the other's debt; the second waits, then finds it.
+seed
+DEBT="select save_debt(null, '{\"household_id\": \"d1000000-0000-4000-8000-000000000001\", \"name\": \"Loan\", \"note\": \"\", \"balance\": 900, \"apr_pct\": 4, \"minimum_payment\": 50, \"is_shared\": true, \"original_amount\": null, \"owner_member_id\": null, \"account_id\": null, \"payment_category_id\": null}', p_new_account => true, p_new_debt_id => 'b1000000-0000-4000-8000-000000000457');"
+overlap a "$DEBT" &
+overlap b "$DEBT" &
+wait
+check "two overlapping saves of one new debt add one debt and one loan account" "1,1;t exit 0,t exit 0" \
+  "$(psql -At -d "$DB" -c "select (select count(*) from debts) || ',' || (select count(*) from accounts)");$(replies '^t$')"
 
 echo "verify-concurrency: two deliveries of the same Telegram update (SHR-303)"
 # Telegram retries a webhook it thinks failed, so the same update_id can arrive
