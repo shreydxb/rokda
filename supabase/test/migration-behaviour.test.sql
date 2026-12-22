@@ -7336,6 +7336,13 @@ begin
     raise exception 'named debt FAILED: a linked balance saved again was refused';
   end if;
 
+  -- An edit's typed balance, saved again the same way.
+  perform save_debt(linked, terms || jsonb_build_object('account_id', loan, 'balance', 38000), p_balance => 38000, p_opened_balance => 39000);
+  ok := save_debt(linked, terms || jsonb_build_object('account_id', loan, 'balance', 38000), p_balance => 38000, p_opened_balance => 39000);
+  if (not ok or (select balance from accounts where id = loan) <> 38000) is not false then
+    raise exception 'named debt FAILED: an edited balance saved again was refused';
+  end if;
+
   -- The same debt entered as a new one is another debt.
   perform save_debt(null, terms, p_new_account => true, p_new_debt_id => other);
   if ((select count(*) from debts) <> debts_before + 3 or (select count(distinct account_id) from debts where id in (first, linked, other)) <> 3) is not false then

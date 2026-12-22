@@ -65,6 +65,9 @@ export default function DebtEditor({ debt, householdId, members, accounts = [], 
   const linkedOwnerName = linkedOwner ? (linkedOwner.is_shared ? 'Shared' : (members.find((m) => m.id === linkedOwner.owner_member_id)?.display_name ?? 'Shared')) : null;
   // A balance in another currency is kept in Wealth, where its currency is.
   const foreign = linked && String(linked.currency ?? 'AED').toUpperCase() !== 'AED';
+  // The account a failed save sent a balance to. Its answer may have been
+  // lost, so later tries send the balance even when it is the opening one.
+  const [balanceSentTo, setBalanceSentTo] = useState(null);
   const [dirty, setDirty] = useState(false);
   // The kit's drawer answers Escape on itself (lib/useCloseGuard.js).
   // Escape steps back out of a delete waiting to be confirmed before it
@@ -150,7 +153,7 @@ export default function DebtEditor({ debt, householdId, members, accounts = [], 
     // new balance entered here is a new balance for the account, confirmed
     // now, written only over the one the editor showed.
     const openedBalance = linked ? (filledFrom?.id === linked.id ? filledFrom.balance : linked.balance) : null;
-    const typedBalance = linked && !foreign && Number(form.balance) !== amountOwed(linked, openedBalance);
+    const typedBalance = linked && !foreign && (balanceSentTo === linked.id || Number(form.balance) !== amountOwed(linked, openedBalance));
     const payload = {
       household_id: householdId,
       name: form.name.trim(),
@@ -173,6 +176,7 @@ export default function DebtEditor({ debt, householdId, members, accounts = [], 
       p_opened_balance: typedBalance ? openedBalance : null,
       p_new_debt_id: newId,
     });
+    if (saveError && typedBalance) setBalanceSentTo(linked.id);
     if (saveError?.code === 'P0002') return fail("This debt wasn't saved: it may have been deleted elsewhere. Close it and open Goals & debts again.");
     if (saveError) return fail(saveError.message);
     if (!saved) return fail(`${linked.name}'s balance was changed after you opened this, so neither it nor the debt was saved. Cancel and open the debt again to see the new balance.`);

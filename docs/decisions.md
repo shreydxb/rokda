@@ -6300,8 +6300,10 @@ of its writes (SHR-434, from the outside review's fourth pass).
   while the first is still running waits for it.
 - **A typed balance already on the account counts as saved**, for a new debt
   and an edited one: the first try put it there. A different balance typed
-  between the two tries is still refused as changed elsewhere, since the
-  database can't tell whose the first one was; nothing is doubled.
+  between the two tries, the opening one included, is still refused as
+  changed elsewhere, since the database can't tell whose the first one was;
+  nothing is doubled. Known limit: a balance typed for one account, its
+  answer lost, stays on that account if another is then chosen.
 
 ## The release check needs the Telegram secret and reads every migration row
 

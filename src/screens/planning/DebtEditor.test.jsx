@@ -262,6 +262,28 @@ describe('DebtEditor: a balance changed while it is open', () => {
   });
 });
 
+// SHR-457: the first try may have written its balance, so typing the opening
+// one again is a change too. Left out, the save passed and the account kept
+// the first try's figure.
+describe('DebtEditor: a balance put back after a lost answer', () => {
+  it('sends the opening balance, so the database can refuse it', async () => {
+    calls.failDebt = { message: 'Failed to fetch' };
+    const debt = { id: 'd1', name: 'Car loan', note: '', balance: 38000, apr_pct: 3.5, minimum_payment: 2193, is_shared: true, account_id: 'loan' };
+    renderEditor({ debt, debts: [debt] });
+    type(screen.getByLabelText('Balance owed'), '36000');
+    fireEvent.click(screen.getByText('Save changes'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Failed to fetch'));
+    calls.moved = true;
+    type(screen.getByLabelText('Balance owed'), '38000');
+    fireEvent.click(screen.getByText('Save changes'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/balance was changed after you opened this/));
+    expect(calls.writes.map((w) => [w.balance, w.openedBalance])).toEqual([
+      [36000, 38000],
+      [38000, 38000],
+    ]);
+  });
+});
+
 describe('DebtEditor: a debt deleted elsewhere', () => {
   it('says it was not saved, in words, not the database\'s', async () => {
     calls.failDebt = { code: 'P0002', message: 'debt d1 not found' };
