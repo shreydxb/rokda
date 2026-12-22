@@ -4,8 +4,8 @@
 // owner's private list (names, card digits and the like, kept outside the
 // repo in the PRIVATE_WORDS secret, one per line or comma-separated).
 //
-// Only lines the change adds are read, so text already in the history does
-// not block new work. A line carrying `check-private: allow` is skipped, for
+// Only the lines the change adds, and the names of files it adds or renames,
+// are read, so text already in the history does not block new work. A line carrying `check-private: allow` is skipped, for
 // the rare fixture that has to look like a secret.
 //
 //   node scripts/check-private.mjs --base origin/main   (lines added since base)
@@ -15,7 +15,7 @@
 // checked" must never read as "ok" (SHR-429).
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 // Each rule names what it found without printing the match whole, so a real
@@ -52,12 +52,16 @@ function mask(s) {
   return s.length <= 6 ? '***' : `${s.slice(0, 3)}…${s.slice(-2)}`;
 }
 
-// lines: [{ file, line, text }]. Returns [{ file, line, rule, sample }].
+// lines: [{ file, line, text }]; a file's own name is one too, with line
+// 'name', and is read even where the contents are skipped.
+// Returns [{ file, line, rule, sample }].
 export function findPrivate(lines, words = []) {
   const wordRes = words.map((w) => ({ w, re: new RegExp(`(^|[^A-Za-z0-9])${escape(w)}($|[^A-Za-z0-9])`, 'i') }));
   const found = [];
-  for (const { file, line, text } of lines) {
-    if (SKIP_FILES.some((re) => re.test(file))) continue;
+  for (const { file, line, text: raw } of lines) {
+    if (line !== 'name' && SKIP_FILES.some((re) => re.test(file))) continue;
+    // UTF-16 text has a NUL beside every plain letter, so match without them too.
+    const text = raw.includes('\0') ? `${raw} ${raw.replaceAll('\0', '')}` : raw;
     if (text.includes('check-private: allow')) continue;
     for (const { name, re } of SECRET_RULES) {
       const m = text.match(re);
@@ -111,17 +115,19 @@ function main(argv) {
     process.exit(1);
   }
   let lines;
+  let names = [];
   if (argv.includes('--stdin')) {
     lines = readFileSync(0, 'utf8').split('\n').map((text, i) => ({ file: '<stdin>', line: i + 1, text }));
   } else {
     const at = argv.indexOf('--base');
     const base = at >= 0 ? argv[at + 1] : 'origin/main';
     // --text: .gitattributes can mark a file as not diffable, and git then prints none of its lines.
-    const diff = execFileSync('git', ['-c', 'core.quotePath=false', 'diff', '--unified=0', '--no-color', '--no-ext-diff', '--no-textconv', '--text', `${base}...HEAD`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-    lines = addedLines(diff);
+    const gitDiff = (...args) => execFileSync('git', ['-c', 'core.quotePath=false', 'diff', ...args, `${base}...HEAD`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    lines = addedLines(gitDiff('--unified=0', '--no-color', '--no-ext-diff', '--no-textconv', '--text'));
+    names = gitDiff('--name-only', '--diff-filter=ACR', '-z').split('\0').filter(Boolean).map((file) => ({ file, line: 'name', text: file }));
   }
   if (!words.length) console.log('check-private: PRIVATE_WORDS is not set; checking keys and personal email addresses only.');
-  const found = findPrivate(lines, words);
+  const found = findPrivate([...names, ...lines], words);
   for (const f of found) console.log(`${f.file}:${f.line}  ${f.rule} (${f.sample})`);
   if (found.length) {
     console.log(`\ncheck-private: ${found.length} finding(s). Take them out of the change: this repository is public (AGENTS.md).`);
@@ -131,5 +137,6 @@ function main(argv) {
 }
 
 // pathToFileURL, not file:// plus the path: on Windows the two never matched, so
-// the check exited without scanning anything (SHR-425).
-if (import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2));
+// the check exited without scanning anything (SHR-425). realpathSync, because
+// through a symbolic link they don't match either (SHR-429).
+if (import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) main(process.argv.slice(2));

@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -129,6 +129,14 @@ describe('the command', () => {
     expect(stdout).toContain('a.js:1  word on the private list');
   });
 
+  it('scans when started through a symbolic link', () => {
+    commit({ 'a.js': 'Zebrafinch\n' });
+    const link = join(dir, '..', 'link.mjs');
+    symlinkSync(script, link);
+    script = link;
+    expect(run('Zebrafinch', '--require-words').status).toBe(1);
+  });
+
   it.each([['unset', undefined], ['empty', ''], ['only separators and short words', ' ,\nab\n']])('fails with --require-words when the list is %s', (_, words) => {
     commit({ 'a.js': 'fine\n' });
     const { status, stdout } = run(words, '--require-words');
@@ -153,10 +161,24 @@ describe('the command', () => {
     ['in a file named with an accent', { 'café.js': 'Zebrafinch\n' }, 'café.js:1'],
     ['in a file marked as not diffable', { '.gitattributes': '*.dat -diff\n', 'a.dat': 'Zebrafinch\n' }, 'a.dat:1'],
     ['after an added line starting with "++ "', { 'a.md': '++ x\nZebrafinch\n' }, 'a.md:2'],
+    ['in text saved as UTF-16', { 'a.txt': Buffer.from('one\nZebrafinch\n', 'utf16le') }, 'a.txt:2'],
+    ['in the name of a file', { 'Zebrafinch-notes.md': 'fine\n' }, 'Zebrafinch-notes.md:name'],
+    ['in the name of a file whose contents are skipped', { 'statement-Zebrafinch.pdf': 'fine\n' }, 'statement-Zebrafinch.pdf:name'],
   ])('finds a word %s', (_, files, where) => {
     commit(files);
     const { status, stdout } = run('Zebrafinch', '--require-words');
     expect(status).toBe(1);
     expect(stdout).toContain(where);
+  });
+
+  it('finds a word in the new name of a renamed file, not in one that was there', () => {
+    git('checkout', '-q', 'main');
+    commit({ 'old.md': 'fine\nfine too\n', 'Zebrafinch.md': 'here before\n' });
+    git('checkout', '-q', '-B', 'change');
+    commit({ 'Zebrafinch.md': 'changed\n' });
+    expect(run('Zebrafinch', '--require-words').status).toBe(0);
+    git('mv', 'old.md', 'a-zebrafinch.md');
+    git('commit', '-q', '-m', 'rename');
+    expect(run('Zebrafinch', '--require-words').stdout).toContain('a-zebrafinch.md:name');
   });
 });

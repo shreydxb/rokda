@@ -533,7 +533,9 @@ The required contexts must match the CI job names exactly:
 `install / lint / test / build`, `fresh database from supabase/migrations`,
 `Edge Functions type-check and handler tests`, `browser checks (Playwright,
 desktop)`, `migrations applied to production` (these last three since 15 Dec
-2026) and `nothing private in the change` (since 22 Dec 2026, SHR-429).
+2026) and `nothing private in the change` (since 22 Dec 2026, SHR-429; it
+reads the repository secret `PRIVATE_WORDS`, the owner's private word list,
+and fails without it).
 `deployed Edge Functions match this commit` left the list on 16 Dec
 2026: it runs only on `main` (SHR-413), so a pull request never reports it. Check what GitHub enforces
 with `gh api repos/shreydxb/rokda/rulesets/23318829`. A context named here but never

@@ -8,9 +8,10 @@ name: CI
 #
 # No job that runs a pull request's code holds a production secret
 # (SHR-413), or the owner's private word list (SHR-429): on a pull request
-# GitHub runs this file as the pull request has it. The release job below runs only on main, in the `production`
-# environment, which only main may use. The Edge Function comparison is in
-# functions.yml, which runs only on main.
+# GitHub runs this file as the pull request has it. The release job below
+# runs only on main, in the `production` environment, which only main may
+# use. The Edge Function comparison is in functions.yml, which runs only on
+# main.
 on:
   push:
     branches: [main]
@@ -23,8 +24,8 @@ concurrency:
 jobs:
   # The repository is public: fail a pull request that adds a key, a personal
   # email address, or a word from the owner's private list (the PRIVATE_WORDS
-  # secret). Only the lines the pull request adds are read (AGENTS.md, "The
-  # repository is public").
+  # secret). Only the lines the pull request adds, and its new file names, are
+  # read (AGENTS.md, "The repository is public").
   #
   # This job holds the list, so it runs nothing from the pull request: no
   # install, and main's copy of the script. The pull request is only the text

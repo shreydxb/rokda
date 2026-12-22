@@ -13,8 +13,8 @@ that had already installed the pull request's packages, with the list loaded.
 ## Approaches
 
 1. **Refuse forks (chosen).** GitHub gives a fork's pull request no
-   repository secrets, so with "no list, no pass" its check fails and it can't
-   merge. Every pull request so far came from this repository. Whoever can
+   repository secrets, so with "no list, no pass" its check fails, and the
+   owner doesn't merge it. Every pull request so far came from this repository. Whoever can
    push a branch here is trusted with the list.
 2. **Check forks from a second workflow** that runs from `main` after CI and
    reports back. It would cover forks, and keep the list from branches here
@@ -32,7 +32,8 @@ that had already installed the pull request's packages, with the list loaded.
   it prints the note, as now.
 - **Every added line is read**: in a file whose name git quotes, in a file
   `.gitattributes` marks as not diffable, and after an added line that starts
-  with `++ `.
+  with `++ `. Added after the review: text saved as UTF-16, and the names of
+  added and renamed files.
 - **The new check is required** in the `main` ruleset, an owner step before
   the merge.
 

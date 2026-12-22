@@ -6489,15 +6489,17 @@ pull request's own copy of the script with the list loaded (SHR-429; design:
   On a developer's machine, where the list isn't, it still prints a note and
   checks keys and email addresses.
 - **Pull requests from forks are not accepted.** GitHub gives them no
-  secrets, so their check fails and they can't merge. Checking them would
-  take a second workflow with write access, for contributors the project
-  doesn't have. The list stays a repository secret, so whoever can push a
-  branch here is trusted with it: the owner and the agents.
+  secrets, so their check fails, and the owner doesn't merge them. Checking
+  them would take a second workflow with write access, for contributors the
+  project doesn't have. The list stays a repository secret, so whoever can
+  push a branch here is trusted with it: the owner and the agents.
 - **The list never meets a pull request's code.** The check is a job of its
   own that installs nothing and runs `main`'s copy of the script on the
   pull request's text. A change to the script takes effect once merged.
-- **Every added line is read.** A file name with an accent, a file marked as
-  not diffable, or an added line starting with `++ ` used to hide lines from
-  the check.
+- **Every added line is read, and every new file name.** A file name with an
+  accent, a file marked as not diffable, or an added line starting with
+  `++ ` used to hide lines from the check, and text saved as UTF-16 never
+  matched. Names count even for the files whose contents are skipped, such
+  as PDFs and images.
 - **It is a required check** (`docs/main-ruleset.json`): as a separate job
   it would otherwise fail without stopping a merge.
