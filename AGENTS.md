@@ -324,11 +324,12 @@ su postgres -c "psql -c \"alter user postgres password 'postgres'\""
 export PGHOST=localhost PGUSER=postgres PGPASSWORD=postgres
 ```
 
-Then:
+Then, one at a time: each build changes roles the whole server shares, and
+two at once can fail with "tuple concurrently updated".
 
 ```sh
 bash scripts/verify-migrations.sh
-bash scripts/verify-concurrency.sh   # one copy at a time: it changes roles the whole server shares
+bash scripts/verify-concurrency.sh
 # then, for each of rokda_behaviour and rokda_rls: create the database, load
 # supabase/test/platform-shim.sql and every migration in order, and run
 # supabase/test/migration-behaviour.test.sql / rls-policies.test.sql
