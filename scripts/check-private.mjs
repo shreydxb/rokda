@@ -10,6 +10,9 @@
 //
 //   node scripts/check-private.mjs --base origin/main   (lines added since base)
 //   node scripts/check-private.mjs --stdin < file        (any text)
+//
+// CI adds --require-words: with no word list the check fails, because "not
+// checked" must never read as "ok" (SHR-429).
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -69,20 +72,33 @@ export function findPrivate(lines, words = []) {
   return found;
 }
 
-// Turns `git diff --unified=0` output into the lines it adds.
+// Turns `git diff --unified=0` output into the lines it adds. Each hunk's
+// header says how many lines it removes and adds, and they are counted: an
+// added line can itself start with "++ " and look like a file header.
 export function addedLines(diff) {
   const out = [];
   let file = null;
   let next = 0;
+  let removed = 0;
+  let added = 0;
   for (const raw of diff.split('\n')) {
-    if (raw.startsWith('+++ ')) {
-      file = raw.startsWith('+++ b/') ? raw.slice(6) : null;
-    } else if (raw.startsWith('@@')) {
-      const m = raw.match(/\+(\d+)/);
-      next = m ? Number(m[1]) : 0;
-    } else if (file && raw.startsWith('+')) {
+    if (removed > 0 && raw.startsWith('-')) {
+      removed -= 1;
+    } else if (added > 0 && raw.startsWith('+')) {
       out.push({ file, line: next, text: raw.slice(1) });
       next += 1;
+      added -= 1;
+    } else if (raw.startsWith('+++ ')) {
+      // Git quotes a name with unusual characters, and ends one with a space
+      // in it with a tab.
+      file = raw.slice(4).replace(/\t$/, '').replace(/^"(.*)"$/, '$1').replace(/^b\//, '');
+    } else {
+      const m = raw.match(/^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/);
+      if (m) {
+        removed = Number(m[1] ?? 1);
+        next = Number(m[2]);
+        added = Number(m[3] ?? 1);
+      }
     }
   }
   return out;
@@ -90,13 +106,18 @@ export function addedLines(diff) {
 
 function main(argv) {
   const words = parseWords(process.env.PRIVATE_WORDS);
+  if (!words.length && argv.includes('--require-words')) {
+    console.log('check-private: the PRIVATE_WORDS secret is missing or empty, so this change was not checked. GitHub never gives it to a pull request from a fork, and forks are not accepted (docs/decisions.md). On a branch of this repository, set it under Settings, Secrets and variables, Actions.');
+    process.exit(1);
+  }
   let lines;
   if (argv.includes('--stdin')) {
     lines = readFileSync(0, 'utf8').split('\n').map((text, i) => ({ file: '<stdin>', line: i + 1, text }));
   } else {
     const at = argv.indexOf('--base');
     const base = at >= 0 ? argv[at + 1] : 'origin/main';
-    const diff = execFileSync('git', ['diff', '--unified=0', '--no-color', '--no-ext-diff', `${base}...HEAD`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    // --text: .gitattributes can mark a file as not diffable, and git then prints none of its lines.
+    const diff = execFileSync('git', ['-c', 'core.quotePath=false', 'diff', '--unified=0', '--no-color', '--no-ext-diff', '--no-textconv', '--text', `${base}...HEAD`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     lines = addedLines(diff);
   }
   if (!words.length) console.log('check-private: PRIVATE_WORDS is not set; checking keys and personal email addresses only.');

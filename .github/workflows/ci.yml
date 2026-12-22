@@ -7,8 +7,8 @@ name: CI
 # because each merge's release check matters.
 #
 # No job that runs a pull request's code holds a production secret
-# (SHR-413): on a pull request GitHub runs this file as the pull request has
-# it. The release job below runs only on main, in the `production`
+# (SHR-413), or the owner's private word list (SHR-429): on a pull request
+# GitHub runs this file as the pull request has it. The release job below runs only on main, in the `production`
 # environment, which only main may use. The Edge Function comparison is in
 # functions.yml, which runs only on main.
 on:
@@ -21,15 +21,44 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # The repository is public: fail a pull request that adds a key, a personal
+  # email address, or a word from the owner's private list (the PRIVATE_WORDS
+  # secret). Only the lines the pull request adds are read (AGENTS.md, "The
+  # repository is public").
+  #
+  # This job holds the list, so it runs nothing from the pull request: no
+  # install, and main's copy of the script. The pull request is only the text
+  # it reads. Keep it that way: a step that runs the pull request's code here
+  # could print the list. A change to the script takes effect once merged.
+  #
+  # A fork's pull request never receives the secret, so it fails here: forks
+  # are not accepted (docs/decisions.md).
+  private:
+    name: nothing private in the change
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # Two commits deep: the merge commit, and its first parent (main).
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Take the check from main
+        run: git show HEAD^1:scripts/check-private.mjs > "$RUNNER_TEMP/check-private.mjs"
+
+      - name: Nothing private in the change
+        env:
+          PRIVATE_WORDS: ${{ secrets.PRIVATE_WORDS }}
+        run: node "$RUNNER_TEMP/check-private.mjs" --base HEAD^1 --require-words
+
   verify:
     name: install / lint / test / build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          # Two commits deep, so a pull request's merge commit has its first
-          # parent (main) to compare against in the privacy check below.
-          fetch-depth: 2
 
       - uses: actions/setup-node@v4
         with:
@@ -42,16 +71,6 @@ jobs:
 
       - name: Lint (application source only)
         run: npm run lint
-
-      # The repository is public: fail a pull request that adds a key, a
-      # personal email address, or a word from the owner's private list
-      # (the PRIVATE_WORDS secret). Only the lines the pull request adds are
-      # read (AGENTS.md, "The repository is public").
-      - name: Nothing private in the change
-        if: github.event_name == 'pull_request'
-        env:
-          PRIVATE_WORDS: ${{ secrets.PRIVATE_WORDS }}
-        run: node scripts/check-private.mjs --base HEAD^1
 
       - name: Test
         run: npm test

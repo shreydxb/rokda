@@ -1,4 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { addedLines, findPrivate, parseWords } from './check-private.mjs';
 
 // The fake secrets are assembled at run time so this file does not itself
@@ -67,5 +71,92 @@ describe('addedLines', () => {
       { file: 'src/a.js', line: 4, text: 'first' },
       { file: 'src/a.js', line: 5, text: 'second' },
     ]);
+  });
+
+  it('reads an added line that looks like a file header, and the lines after it', () => {
+    const diff = ['--- a/a.md', '+++ b/a.md', '@@ -1 +1,2 @@', '--- x', '+++ x', '+after'].join('\n');
+    expect(addedLines(diff)).toEqual([
+      { file: 'a.md', line: 1, text: '++ x' },
+      { file: 'a.md', line: 2, text: 'after' },
+    ]);
+  });
+
+  it('reads past the note that a file has no newline at its end', () => {
+    const diff = ['--- a/a.md', '+++ b/a.md', '@@ -1 +1 @@', '-old', '\\ No newline at end of file', '+new'].join('\n');
+    expect(addedLines(diff)).toEqual([{ file: 'a.md', line: 1, text: 'new' }]);
+  });
+
+  it('reads a file whose name git quotes, or ends with a tab', () => {
+    const diff = ['+++ "b/a\\"b.js"', '@@ -0,0 +1 @@', '+one', '+++ b/a b.png\t', '@@ -0,0 +1 @@', '+two'].join('\n');
+    expect(addedLines(diff).map((l) => l.file)).toEqual(['a\\"b.js', 'a b.png']);
+  });
+});
+
+// Run as CI and a developer run it: a process, in a git repository. The copy
+// sits in a folder with a space, where it once exited without scanning.
+describe('the command', () => {
+  let dir;
+  let script;
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, stdio: 'pipe' });
+  const commit = (files) => {
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+    git('add', '-A');
+    git('commit', '-q', '-m', 'change');
+  };
+  const run = (words, ...flags) => {
+    const env = { ...process.env, PRIVATE_WORDS: words };
+    if (words === undefined) delete env.PRIVATE_WORDS;
+    const { status, stdout } = spawnSync(process.execPath, [script, '--base', 'main', ...flags], { cwd: dir, env, encoding: 'utf8' });
+    return { status, stdout };
+  };
+
+  beforeEach(() => {
+    const root = mkdtempSync(join(tmpdir(), 'check private '));
+    dir = join(root, 'repo');
+    mkdirSync(dir);
+    script = join(root, 'check-private.mjs');
+    copyFileSync(resolve('scripts/check-private.mjs'), script);
+    git('init', '-q', '-b', 'main');
+    git('commit', '-q', '--allow-empty', '-m', 'start');
+    git('checkout', '-q', '-b', 'change');
+  });
+  afterEach(() => rmSync(join(dir, '..'), { recursive: true, force: true }));
+
+  it('scans when its path has a space in it', () => {
+    commit({ 'a.js': 'Zebrafinch\n' });
+    const { status, stdout } = run('Zebrafinch', '--require-words');
+    expect(status).toBe(1);
+    expect(stdout).toContain('a.js:1  word on the private list');
+  });
+
+  it.each([['unset', undefined], ['empty', ''], ['only separators and short words', ' ,\nab\n']])('fails with --require-words when the list is %s', (_, words) => {
+    commit({ 'a.js': 'fine\n' });
+    const { status, stdout } = run(words, '--require-words');
+    expect(status).toBe(1);
+    expect(stdout).toContain('PRIVATE_WORDS');
+    expect(stdout).not.toContain('ok');
+  });
+
+  it('passes with a note when the list is missing and not required', () => {
+    commit({ 'a.js': 'fine\n' });
+    const { status, stdout } = run(undefined);
+    expect(status).toBe(0);
+    expect(stdout).toContain('PRIVATE_WORDS is not set');
+  });
+
+  it('passes a clean change with the list', () => {
+    commit({ 'a.js': 'fine\n' });
+    expect(run('Zebrafinch', '--require-words').status).toBe(0);
+  });
+
+  it.each([
+    ['in a file named with an accent', { 'café.js': 'Zebrafinch\n' }, 'café.js:1'],
+    ['in a file marked as not diffable', { '.gitattributes': '*.dat -diff\n', 'a.dat': 'Zebrafinch\n' }, 'a.dat:1'],
+    ['after an added line starting with "++ "', { 'a.md': '++ x\nZebrafinch\n' }, 'a.md:2'],
+  ])('finds a word %s', (_, files, where) => {
+    commit(files);
+    const { status, stdout } = run('Zebrafinch', '--require-words');
+    expect(status).toBe(1);
+    expect(stdout).toContain(where);
   });
 });

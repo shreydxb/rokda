@@ -506,7 +506,7 @@ at 16:26:05, with `event: workflow_run`.
 
 Recorded in `docs/main-ruleset.json`: a repository ruleset targeting the default
 branch that restricts deletions, blocks force pushes, requires a pull request,
-and requires the five CI checks listed below.
+and requires the six CI checks listed below.
 
 Three choices in it are deliberate rather than defaults:
 
@@ -532,8 +532,9 @@ array means nothing is enforced, whatever this file says.
 The required contexts must match the CI job names exactly:
 `install / lint / test / build`, `fresh database from supabase/migrations`,
 `Edge Functions type-check and handler tests`, `browser checks (Playwright,
-desktop)` and `migrations applied to production` (the last three since 15 Dec
-2026). `deployed Edge Functions match this commit` left the list on 16 Dec
+desktop)`, `migrations applied to production` (these last three since 15 Dec
+2026) and `nothing private in the change` (since 22 Dec 2026, SHR-429).
+`deployed Edge Functions match this commit` left the list on 16 Dec
 2026: it runs only on `main` (SHR-413), so a pull request never reports it. Check what GitHub enforces
 with `gh api repos/shreydxb/rokda/rulesets/23318829`. A context named here but never
 reported blocks every merge; a job renamed in `ci.yml` without being renamed
