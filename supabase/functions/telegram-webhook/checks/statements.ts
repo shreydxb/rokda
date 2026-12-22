@@ -1,8 +1,8 @@
 // Part of the Telegram webhook (index.ts), split out by responsibility in
 // the round 2 cleanup (SHR-383). Moved, not changed.
-import { householdDay, householdToday } from "../../_shared/applib/day.js";
+import { householdDay, householdToday, isoDay } from "../../_shared/applib/day.js";
 import { statementAlreadySettledMessage, statementAnswer, statementAskDue, statementDoneMessage, statementLookupFailedMessage, statementNotSavedMessage, statementNotYetMessage, statementQuestion, statementSentMessage } from "../../_shared/applib/statementReminder.js";
-import { closedStatementDates, isoDay, statementDueDate, statementPeriodStart } from "../../_shared/applib/statements.js";
+import { closedStatementDates, statementDueDate, statementPeriodStart } from "../../_shared/applib/statements.js";
 import { isPrivateChat } from "../../_shared/applib/telegramChat.js";
 import { edit, encodeChoice, type Keyboard } from "../choices.ts";
 import { openProposals } from "../confirmations.ts";

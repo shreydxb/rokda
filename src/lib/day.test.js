@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { householdDay, householdToday, householdYearMonth, isPosted } from './day';
+import { householdDay, householdToday, householdYearMonth, isoDay, isPosted } from './day';
 
 // QA: "financial timezone handling — not revalidated end-to-end".
 //
@@ -71,6 +71,15 @@ describe('household calendar day', () => {
   it('always produces a storable YYYY-MM-DD', () => {
     expect(householdToday(new Date('2026-03-05T08:00:00Z'))).toBe('2026-03-05');
     expect(householdToday(new Date('2026-11-09T00:00:00Z'))).toBe('2026-11-09');
+  });
+});
+
+describe('isoDay', () => {
+  it('writes a date, a stored day or a timestamp as its local calendar day', () => {
+    expect(isoDay(new Date(2026, 9, 3))).toBe('2026-10-03');
+    expect(isoDay(new Date(2026, 0, 9, 23, 59))).toBe('2026-01-09');
+    expect(isoDay('2026-10-03')).toBe('2026-10-03');
+    expect(isoDay('2026-10-03T12:00:00')).toBe('2026-10-03');
   });
 });
 

@@ -6,6 +6,7 @@ import { pickCategory } from "../_shared/applib/merchants.js";
 import { logTelegramCall, postToAiService } from "./ai.ts";
 import { OPENROUTER_API_KEY, PARSE_MODEL, supabase } from "./env.ts";
 import { ALREADY_RECORDED_DAYS, alreadyRecordedAll } from "../_shared/applib/alreadyRecorded.js";
+import { findDuplicate } from "../_shared/applib/duplicates.js";
 import { fileableCategories as sharedFileable } from "../_shared/applib/fileableCategories.js";
 import { ReadFailed } from "./tools.ts";
 
@@ -449,9 +450,8 @@ export async function matchCategoryFromMerchantHistory(knowledge: CategoryKnowle
 }
 
 
-// Same check as src/lib/duplicates.js findDuplicate (merchant + amount +
-// account, within 3 days), ported server-side. The Inbox review screen
-// already flags this, but the "yes"/reaction fast-confirm path skips the
+// Reads the records around an entry's date and applies the app's own check
+// (applib/duplicates.js). The "yes"/reaction fast-confirm path skips the
 // Inbox entirely -- without this, a resent message with everything already
 // resolved could get confirmed straight into a second real transaction with
 // no warning at all. A check that cannot read throws ReadFailed, and every
@@ -466,9 +466,7 @@ export async function findDuplicateTransaction(
   // after the other: the second is not a repeat of the first.
   excludeIds: string[] = [],
 ): Promise<{ id: string; amount: number; occurred_at: string } | null> {
-  const normMerchant = merchant?.trim().toLowerCase();
-  const numAmount = amount != null ? Number(amount) : null;
-  if (!accountId || !normMerchant || !numAmount || !occurredAt) return null;
+  if (!accountId || !merchant?.trim() || !Number(amount) || !occurredAt) return null;
   const occurred = new Date(occurredAt).getTime();
   const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -477,19 +475,14 @@ export async function findDuplicateTransaction(
   const day = (offset: number) => new Date(occurred + offset * DAY_MS).toISOString().slice(0, 10);
   const { data: rows, error } = await supabase
     .from("transactions")
-    .select("id, amount, merchant, occurred_at")
+    .select("id, account_id, amount, merchant, occurred_at")
     .eq("household_id", householdId)
     .eq("account_id", accountId)
     .gte("occurred_at", day(-4))
     .lte("occurred_at", day(4));
   if (error) throw new ReadFailed("transactions");
 
-  const match = (rows ?? []).find((t: { id: string; amount: number; merchant: string | null; occurred_at: string }) => {
-    if (excludeIds.includes(t.id)) return false;
-    if ((t.merchant ?? "").trim().toLowerCase() !== normMerchant) return false;
-    if (Math.abs(Math.abs(Number(t.amount)) - numAmount) > 0.01) return false;
-    const diffDays = Math.abs(new Date(t.occurred_at).getTime() - occurred) / DAY_MS;
-    return diffDays <= 3;
-  });
+  const others = (rows ?? []).filter((t: { id: string }) => !excludeIds.includes(t.id));
+  const match = findDuplicate({ account_id: accountId, merchant, amount, occurred_at: occurredAt }, others);
   return match ? { id: match.id, amount: Number(match.amount), occurred_at: match.occurred_at } : null;
 }

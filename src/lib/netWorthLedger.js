@@ -1,9 +1,9 @@
-import { atDayOfMonth, isPosted, parseDay, startOfDay } from './day';
+import { atDayOfMonth, isoDay, isPosted, parseDay, startOfDay } from './day';
 import { scopedValue } from './scope';
 import { accountTypeLabel, accountValueAed, isArchived, isBalanceConfirmed, isLiabilityAccount } from './accounts';
 import { balanceStatus, daysSinceBalanceConfirmed } from './balance';
 import { nextDueDate, utilisation } from './creditCard';
-import { isoDay, statementDueDate } from './statements';
+import { statementDueDate } from './statements';
 import { spendDelta } from './transactionKind';
 
 // Wealth -> Net worth's accounts ledger (the revamp, phase 5a;

@@ -137,8 +137,12 @@ const EMPTY_STATE = {
   loadedAt: null,
 };
 
-export function useOverviewData(householdId) {
-  return useSources(householdId, SOURCES, EMPTY_STATE);
+// Overview reads debts with Planning's records (usePlanningData), so it leaves
+// them out here (SHR-441).
+const SOURCES_WITHOUT_DEBTS = SOURCES.filter((source) => source.key !== 'debts');
+
+export function useOverviewData(householdId, { debts = true } = {}) {
+  return useSources(householdId, debts ? SOURCES : SOURCES_WITHOUT_DEBTS, EMPTY_STATE);
 }
 
 // The six of these that Planning's tabs read. Planning used to load all
@@ -164,8 +168,3 @@ export function useInboxInputs(householdId) {
 }
 
 export { isLiabilityAccount } from '../lib/accounts';
-
-const LIQUID_TYPES = new Set(['checking', 'savings', 'cash']);
-export function isLiquidAccount(account) {
-  return LIQUID_TYPES.has(account.type);
-}

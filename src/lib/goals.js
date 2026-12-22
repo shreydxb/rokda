@@ -1,6 +1,6 @@
 import { formatMoney } from './money';
 import { parseDay, startOfDay } from './day';
-import { accountValueAed, isArchived, isLiabilityAccount } from './accounts';
+import { accountValueAed, isArchived, isCashAccount, isLiabilityAccount } from './accounts';
 import { PLANNING_DEFAULTS } from './planningDefaults';
 
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -231,8 +231,6 @@ export function monthlyNeed(goal, progress, now = new Date()) {
 // state is the Life plan's and the two tabs can't disagree (Planning audit,
 // 1.5). Kept money, an emergency fund, is held in cash whatever its date.
 export const NEAR_TERM_MONTHS = 36;
-// The accounts Overview's cash cover counts (overviewMath.js).
-const CASH_TYPES = new Set(['checking', 'savings', 'cash']);
 
 // Whole calendar months from this one to the target's; negative once past.
 export function monthsUntil(targetDate, now = new Date()) {
@@ -266,7 +264,7 @@ function linkedCashAccounts(goalId, allocations, accounts) {
   return allocations
     .filter((a) => a.goal_id === goalId && a.account_id)
     .map((allocation) => ({ allocation, account: accounts.find((acc) => acc.id === allocation.account_id) }))
-    .filter(({ account }) => accountCanBackGoal(account) && CASH_TYPES.has(account.type));
+    .filter(({ account }) => accountCanBackGoal(account) && isCashAccount(account));
 }
 
 // How much a month has gone into a goal held in cash lately, from the same one

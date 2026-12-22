@@ -1,4 +1,4 @@
-import { parseDay } from './day';
+import { isoDay, parseDay } from './day';
 import { monthFromParam, monthParam } from './useMonthParam';
 
 // Where a summary sends you to see its records, and what Activity reads back
@@ -15,10 +15,6 @@ const KINDS = new Set(['expense', 'income', 'refund', 'transfer']);
 const VIEWS = new Set(['calendar', 'merchants']);
 const SORTS = new Set(['newest', 'oldest', 'largest', 'smallest']);
 const pad = (n) => String(n).padStart(2, '0');
-
-export function isoDay(date) {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
 
 // A month (1-12) as an inclusive date range.
 export function monthRange(year, month) {

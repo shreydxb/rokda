@@ -142,6 +142,48 @@ Deno.test("a weekly or monthly message may still be sent on the two days after i
   assertEquals(sendablePeriod("2027-01-02", "monthly"), "2026-12");
 });
 
+// Runs with the clock on one day, so a check that only sends on some days can
+// be tested on any.
+async function onDay(iso: string, run: () => Promise<void>): Promise<void> {
+  const RealDate = globalThis.Date;
+  const at = new RealDate(iso).getTime();
+  globalThis.Date = class extends RealDate {
+    constructor(...args: unknown[]) {
+      super(...((args.length ? args : [at]) as [number]));
+    }
+    static override now(): number {
+      return at;
+    }
+  } as DateConstructor;
+  try {
+    await run();
+  } finally {
+    globalThis.Date = RealDate;
+  }
+}
+
+// SHR-441: the two briefs share one loop. 2 November 2026 is a Monday, so
+// both are due.
+freshTest("the weekly brief and the monthly review go out together, once each", async () => {
+  await onDay("2026-11-02T05:00:00Z", async () => {
+    backend.tables.brief_sends = [];
+    await (await handler(dailyCheck())).body?.cancel();
+    const texts = backend.telegramSent.map((m) => String(m.body.text));
+    const morning = texts.find((t) => t.includes("This week:\n"));
+    assert(morning, texts.join("\n---\n"));
+    assert(morning.includes("October"), morning);
+    assert(morning.indexOf("This week:") < morning.indexOf("October"), morning);
+    const sends = () => backend.tables.brief_sends.filter((r) => r.kind !== "balance_checkin").map((r) => [r.household_id, r.kind, r.period_key]).sort();
+    assertEquals(sends(), [[HOUSEHOLD, "monthly", "2026-10"], [HOUSEHOLD, "weekly", "2026-11-02"]]);
+
+    // Run again the same morning: neither goes out twice.
+    backend.telegramSent.length = 0;
+    await (await handler(dailyCheck())).body?.cancel();
+    assert(!backend.telegramSent.some((m) => String(m.body.text).includes("This week:")), "the brief was sent twice");
+    assertEquals(sends().length, 2);
+  });
+});
+
 // The revamp, phase 8c: the morning is one message, then each question.
 freshTest("the morning message comes before the day's questions, with Open Overview under it", async () => {
   backend.tables.recurring_nudges = [];

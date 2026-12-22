@@ -1,12 +1,6 @@
 // Synced copy of src/lib/statements.js, trimmed to the statement dates the
 // Telegram bot asks about -- see scope.js in this same directory for why.
-import { atDayOfMonth, parseDay, startOfDay } from './day.js';
-
-// A day as stored: YYYY-MM-DD, read in local time like every stored date.
-export function isoDay(date) {
-  const d = new Date(date);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
+import { atDayOfMonth, isoDay, parseDay, startOfDay } from './day.js';
 
 // The statements a card has closed before today, newest first. A statement
 // closing today is not included: its last day's spending can still arrive,

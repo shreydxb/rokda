@@ -11,7 +11,7 @@
 // statement_reconciliations. Bot-only, like autopay.js.
 import { autopayReactionDecision } from './autopay.js';
 import { day } from './botFormat.js';
-import { householdToday, parseDay } from './day.js';
+import { householdToday, isoDay, parseDay } from './day.js';
 
 const REMIND_DAYS_BEFORE_DUE = 3;
 const REMIND_DAYS_AFTER_CLOSE = 10;
@@ -19,7 +19,7 @@ const REMIND_DAYS_AFTER_CLOSE = 10;
 function shiftIso(iso, days) {
   const d = parseDay(iso);
   d.setDate(d.getDate() + days);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return isoDay(d);
 }
 
 // Whether this morning's check asks about a waiting statement: 'first' when

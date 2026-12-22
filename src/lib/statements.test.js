@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { closedStatementDates, isoDay, recordedSpend, statementDueDate, statementPeriodStart, statementRows, statementRowsForMonth, statementsToCheck, statementTransactions } from './statements';
+import { closedStatementDates, recordedSpend, statementDueDate, statementPeriodStart, statementRows, statementRowsForMonth, statementsToCheck, statementTransactions } from './statements';
+import { isoDay } from './day';
 
 const day = (s) => new Date(`${s}T12:00:00`);
 const days = (dates) => dates.map(isoDay);

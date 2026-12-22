@@ -42,6 +42,20 @@ const HOLDING = { id: 'h1', name: 'VWRA', value_aed: 10_000, is_shared: true };
 
 // QA-10 / SHR-251: hooks turned a failed query into an empty array, so a failed
 // holdings fetch looked exactly like "no investments".
+describe('debts on Overview', () => {
+  it('are left out when asked, and read otherwise (SHR-441)', async () => {
+    reads.length = 0;
+    const without = renderHook(() => useOverviewData('household-1', { debts: false }));
+    await waitFor(() => expect(without.result.current.loading).toBe(false));
+    expect(reads).not.toContain('debts');
+    without.unmount();
+
+    const withDebts = renderHook(() => useOverviewData('household-1'));
+    await waitFor(() => expect(withDebts.result.current.loading).toBe(false));
+    expect(reads.filter((table) => table === 'debts')).toHaveLength(1);
+  });
+});
+
 describe('QA-10: a failed load is not an empty one', () => {
   beforeEach(() => {
     responses.clear();

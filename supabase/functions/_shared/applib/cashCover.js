@@ -5,7 +5,7 @@
 // what's coming due soon, or is that liquidity really sitting somewhere
 // else (an FD, a brokerage account) that isn't a same-day source of cash.
 
-import { accountValueAed, isArchived, unvaluedAccounts, unvaluedNote } from './accounts.js';
+import { accountValueAed, isArchived, isCashAccount, unvaluedAccounts, unvaluedNote } from './accounts.js';
 import { parseDay } from './day.js';
 
 // Deliberately excludes: credit_card/loan (liabilities, not cover),
@@ -14,10 +14,8 @@ import { parseDay } from './day.js';
 // to assume it's spendable). A household with real liquidity spread across
 // other buckets will show a shortfall here -- that's the honest answer, not
 // a bug in the check.
-const LIQUID_ACCOUNT_TYPES = new Set(['checking', 'savings', 'cash']);
-
 export function isLiquidAccount(account) {
-  return !isArchived(account) && LIQUID_ACCOUNT_TYPES.has(account?.type);
+  return !isArchived(account) && isCashAccount(account);
 }
 
 export function liquidTotalAed(accounts = []) {

@@ -22,6 +22,8 @@ vi.mock('../lib/useHousehold', () => ({
 const planningOver = {};
 // What Overview asked Planning's hook for.
 const planningAsked = [];
+// And what it asked its own hook for.
+const overviewAsked = [];
 vi.mock('./usePlanningData', async () => {
   const { emptyPlanning } = await import('../test/planningStub');
   return {
@@ -76,7 +78,7 @@ function reset() {
 
 vi.mock('./useOverviewData', async (importOriginal) => ({
   ...(await importOriginal()),
-  useOverviewData: () => ({
+  useOverviewData: (...args) => overviewAsked.push(args) && ({
     loading: false,
     categories: CATEGORIES,
     netWorthSnapshots: [{ id: 's1', snapshot_date: '2026-10-01', assets: 20000, liabilities: 0 }],
@@ -211,6 +213,14 @@ describe('Overview cockpit', () => {
     await open();
     expect(planningAsked.length).toBeGreaterThan(0);
     expect(planningAsked.every(([, options]) => options?.notes === false)).toBe(true);
+  });
+
+  // SHR-441: Planning's hook reads debts, so Overview's own does not.
+  it('reads debts once', async () => {
+    overviewAsked.length = 0;
+    await open();
+    expect(overviewAsked.length).toBeGreaterThan(0);
+    expect(overviewAsked.every(([, options]) => options?.debts === false)).toBe(true);
   });
 
   it('says All clear with nothing to do', async () => {
