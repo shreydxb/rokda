@@ -45,8 +45,11 @@ function initialForm(debt, linked) {
 // has a Payments tab beside its details: what was paid on it, from the
 // records filed under its payment category (DebtPayments.jsx).
 export default function DebtEditor({ debt, householdId, members, accounts = [], debts = [], categories = [], transactions = [], tab = 'details', onTab, onClose, onSaved }) {
+  // A new debt's name, from when its drawer opens, so a save sent again after
+  // a lost answer finds the first one (save_debt's p_new_debt_id; SHR-457).
+  const [newId] = useState(() => (debt ? null : crypto.randomUUID()));
   // Open loan and card accounts no other debt already plans for: one plan per loan.
-  const takenByOthers = new Set(debts.filter((d) => d.account_id && d.id !== debt?.id).map((d) => d.account_id));
+  const takenByOthers = new Set(debts.filter((d) => d.account_id && d.id !== (debt?.id ?? newId)).map((d) => d.account_id));
   const liabilityAccounts = accounts.filter((a) => (a.type === 'loan' || a.type === 'credit_card') && !takenByOthers.has(a.id) && (!isArchived(a) || a.id === debt?.account_id));
   const [form, setForm] = useState(() => initialForm(debt, accounts.find((a) => a.id === debt?.account_id)));
   // The account balance the form was filled from. A balance is written back
@@ -168,6 +171,7 @@ export default function DebtEditor({ debt, householdId, members, accounts = [], 
       p_new_account: form.account === NEW,
       p_balance: typedBalance ? Number(form.balance) : null,
       p_opened_balance: typedBalance ? openedBalance : null,
+      p_new_debt_id: newId,
     });
     if (saveError?.code === 'P0002') return fail("This debt wasn't saved: it may have been deleted elsewhere. Close it and open Goals & debts again.");
     if (saveError) return fail(saveError.message);
