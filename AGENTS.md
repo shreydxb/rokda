@@ -155,7 +155,7 @@ closes a task adds a Run line:
 **Merged and live:** shreydxb/rokda#123, migration `20261215…` applied.
 Checked: release check green, the screen shows the new column.
 Left: nothing. / Left: the bot side, in SHR-456.
-Run: claude-opus-5-5, effort medium · this task +12,400 output,
+Run: claude-opus-5-6, effort medium · this task +12,400 output,
 +3,100,000 cache-read tokens, +2.10 USD (API-equivalent, as reported) ·
 sub-agents, for reference: reviewer (opus) 30,505 tokens.
 
@@ -275,9 +275,13 @@ model. Start a sub-agent without asking when this section, a step in
 
 | Job handed off | Model |
 |---|---|
-| Searching the code, reading web pages or docs | Haiku |
-| A planned task, tests, routine fixes | Sonnet |
-| Debugging something odd, the review before a merge | Opus |
+| Searching the code, reading web pages or docs | Haiku 5.5 |
+| A planned task, tests, routine fixes | Sonnet 5.6 |
+| Debugging something odd, the review before a merge | Opus 5.6 |
+
+Start one by its short name (`haiku`, `sonnet`, `opus`), which Claude Code
+points at the newest version. If a sub-agent reports an older version than
+the table's, tell the owner.
 
 Leave effort at its default. Two reviewers live in `.claude/agents/`, with
 their model in the file; another tool can be given a file as its
