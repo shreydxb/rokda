@@ -53,6 +53,9 @@
           },
           {
             "context": "migrations applied to production"
+          },
+          {
+            "context": "nothing private in the change"
           }
         ]
       }
