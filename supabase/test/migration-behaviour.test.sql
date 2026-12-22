@@ -7268,11 +7268,87 @@ begin
     raise exception 'one write FAILED: a missing debt was reported saved';
   exception when no_data_found then null;
   end;
-  if (has_function_privilege('anon', 'public.save_debt(uuid, jsonb, boolean, numeric, numeric)', 'execute')
-      or not has_function_privilege('authenticated', 'public.save_debt(uuid, jsonb, boolean, numeric, numeric)', 'execute')) is not false then
+  if (has_function_privilege('anon', 'public.save_debt(uuid, jsonb, boolean, numeric, numeric, uuid)', 'execute')
+      or not has_function_privilege('authenticated', 'public.save_debt(uuid, jsonb, boolean, numeric, numeric, uuid)', 'execute')) is not false then
     raise exception 'one write FAILED: save_debt is callable by anyone, or not by a member';
   end if;
   raise notice 'one write ok: a debt''s balance, its new account and its terms are saved together';
+end $$;
+
+-- SHR-457: a new debt is named when its drawer opens (p_new_debt_id), so a
+-- save sent again after a lost answer finds the first and writes the form as
+-- it now stands onto it. Each pair of calls below is that: the first answer
+-- is dropped.
+do $$
+declare
+  hh constant uuid := '11111111-1111-1111-1111-111111111111';
+  me constant uuid := '22222222-2222-2222-2222-222222222222';
+  loan constant uuid := '4457bbbb-0000-0000-0000-000000000001';
+  first constant uuid := '4457bbbb-0000-0000-0000-000000000002';
+  linked constant uuid := '4457bbbb-0000-0000-0000-000000000003';
+  other constant uuid := '4457bbbb-0000-0000-0000-000000000004';
+  terms jsonb := jsonb_build_object('household_id', hh, 'name', 'Lost loan', 'note', '', 'balance', 5000, 'original_amount', null,
+    'apr_pct', 4, 'minimum_payment', 100, 'is_shared', true, 'owner_member_id', null, 'account_id', null, 'payment_category_id', null);
+  debts_before int;
+  accounts_before int;
+  d record;
+  a record;
+  ok boolean;
+begin
+  insert into accounts (id, household_id, name, type, balance, is_shared) values (loan, hh, 'Old loan', 'loan', 40000, true);
+  select count(*) into debts_before from debts;
+  select count(*) into accounts_before from accounts;
+
+  perform save_debt(null, terms, p_new_account => true, p_new_debt_id => first);
+  ok := save_debt(null, terms || jsonb_build_object('name', 'Lost loan, renamed', 'balance', 4500, 'is_shared', false, 'owner_member_id', me), p_new_account => true, p_new_debt_id => first);
+  select * into d from debts where id = first;
+  select * into a from accounts where id = d.account_id;
+  if (not ok or (select count(*) from debts) <> debts_before + 1 or (select count(*) from accounts) <> accounts_before + 1
+      or d.name <> 'Lost loan, renamed' or d.balance <> 4500 or a.name <> 'Lost loan, renamed' or a.type <> 'loan' or a.balance <> 4500
+      or a.is_shared or a.owner_member_id <> me) is not false then
+    raise exception 'named debt FAILED: saved again, the debt was % and its account %', d, a;
+  end if;
+
+  -- Linked to another account on the second try: the loan account the first
+  -- try made goes, or net worth would count the loan twice.
+  ok := save_debt(null, terms || jsonb_build_object('account_id', loan), p_new_debt_id => first);
+  if (not ok or (select account_id from debts where id = first) <> loan or (select count(*) from accounts) <> accounts_before
+      or (select balance from accounts where id = loan) <> 40000) is not false then
+    raise exception 'named debt FAILED: linking another account on the second try left the first one, or changed the other';
+  end if;
+  -- And back again: the account it was linked to is not its own, so it stays.
+  ok := save_debt(null, terms, p_new_account => true, p_new_debt_id => first);
+  if (not ok or (select account_id from debts where id = first) = loan or (select count(*) from accounts) <> accounts_before + 1
+      or not exists (select 1 from accounts where id = loan and name = 'Old loan')) is not false then
+    raise exception 'named debt FAILED: going back to a new loan account touched the linked one';
+  end if;
+  -- Its own account chosen from the list, once the page has read it: kept.
+  ok := save_debt(null, terms || jsonb_build_object('account_id', (select account_id from debts where id = first)), p_new_debt_id => first);
+  if (not ok or (select account_id from debts where id = first) is null or (select count(*) from accounts) <> accounts_before + 1) is not false then
+    raise exception 'named debt FAILED: choosing the account it made removed it';
+  end if;
+
+  -- A new balance typed for a linked account: the second try finds its own
+  -- first write there, which is not a change made elsewhere.
+  perform save_debt(null, terms || jsonb_build_object('account_id', loan, 'balance', 39000), p_balance => 39000, p_opened_balance => 40000, p_new_debt_id => linked);
+  ok := save_debt(null, terms || jsonb_build_object('account_id', loan, 'balance', 39000), p_balance => 39000, p_opened_balance => 40000, p_new_debt_id => linked);
+  if (not ok or (select balance from accounts where id = loan) <> 39000 or (select count(*) from debts where account_id = loan) <> 1) is not false then
+    raise exception 'named debt FAILED: a linked balance saved again was refused';
+  end if;
+
+  -- An edit's typed balance, saved again the same way.
+  perform save_debt(linked, terms || jsonb_build_object('account_id', loan, 'balance', 38000), p_balance => 38000, p_opened_balance => 39000);
+  ok := save_debt(linked, terms || jsonb_build_object('account_id', loan, 'balance', 38000), p_balance => 38000, p_opened_balance => 39000);
+  if (not ok or (select balance from accounts where id = loan) <> 38000) is not false then
+    raise exception 'named debt FAILED: an edited balance saved again was refused';
+  end if;
+
+  -- The same debt entered as a new one is another debt.
+  perform save_debt(null, terms, p_new_account => true, p_new_debt_id => other);
+  if ((select count(*) from debts) <> debts_before + 3 or (select count(distinct account_id) from debts where id in (first, linked, other)) <> 3) is not false then
+    raise exception 'named debt FAILED: a second debt with the same details was not added';
+  end if;
+  raise notice 'named debt ok: a new debt saved again is one debt with one loan account';
 end $$;
 
 -- SHR-420: a holding's trades and dividends are in its currency, so once it

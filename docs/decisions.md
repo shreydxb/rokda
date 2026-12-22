@@ -6291,9 +6291,19 @@ of its writes (SHR-434, from the outside review's fourth pass).
   would be saved empty, and `update_transaction` removes only the record's
   own refund link. A debt deleted elsewhere is reported in a plain sentence,
   not the database's message.
-- **Not here:** a new debt whose save went through but whose answer was
-  lost is added again by the next try, as a new record was before "A new
-  record or transfer saved again is saved once".
+- **A new debt saved again is saved once** (SHR-457), as in "A new record or
+  transfer saved again is saved once": it is named when its drawer opens
+  (`save_debt`'s `p_new_debt_id`), and a save sent again after a lost answer
+  writes the form as it now stands onto the first. The loan account made
+  with it has the same id, so the next try updates that account, or removes
+  it when another account, or none, is chosen instead. A second save sent
+  while the first is still running waits for it.
+- **A typed balance already on the account counts as saved**, for a new debt
+  and an edited one: the first try put it there. A different balance typed
+  between the two tries, the opening one included, is still refused as
+  changed elsewhere, since the database can't tell whose the first one was;
+  nothing is doubled. Known limit: a balance typed for one account, its
+  answer lost, stays on that account if another is then chosen.
 
 ## The release check needs the Telegram secret and reads every migration row
 
