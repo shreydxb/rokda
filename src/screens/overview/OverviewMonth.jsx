@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
-import { activityHref, isoDay, tabHref } from '../../lib/activityLink';
+import { activityHref, tabHref } from '../../lib/activityLink';
+import { isoDay } from '../../lib/day';
 import { expectedDatesLabel } from '../../lib/expectedIncome';
 import { formatPct } from '../../lib/money';
 import { Card, KpiStrip, InfoButton, ProgressBar } from '../../design-system/kit';

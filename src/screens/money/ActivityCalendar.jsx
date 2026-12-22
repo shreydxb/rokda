@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { formatMoney } from '../../lib/money';
-import { dayKeyOf, dayTotals } from '../../lib/activity';
+import { dayTotals } from '../../lib/activity';
 import { Card, Modal } from '../../design-system/kit';
-import { parseDay } from '../../lib/day';
+import { isoDay, parseDay } from '../../lib/day';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -36,9 +36,9 @@ export default function ActivityCalendar({ rows, scopeMemberId = null, month, no
   for (let d = 1; d <= daysInMonth; d++) cells.push(new Date(year, monthIndex, d));
   while (cells.length % 7 !== 0) cells.push(null);
 
-  const today = dayKeyOf(new Date());
+  const today = isoDay(new Date());
   // A day of another month (the stepper moved on) is no longer chosen.
-  const selected = selectedKey && selectedKey.startsWith(dayKeyOf(month).slice(0, 8)) ? byDay.get(selectedKey) : null;
+  const selected = selectedKey && selectedKey.startsWith(isoDay(month).slice(0, 8)) ? byDay.get(selectedKey) : null;
 
   return (
     <>
@@ -55,7 +55,7 @@ export default function ActivityCalendar({ rows, scopeMemberId = null, month, no
           <div className="cal-grid">
             {cells.map((d, i) => {
               if (!d) return <div key={`empty-${i}`} className="cal-cell cal-cell-empty" />;
-              const key = dayKeyOf(d);
+              const key = isoDay(d);
               const bucket = byDay.get(key);
               return (
                 <button key={key} type="button" className="cal-cell" data-today={today === key} data-active={selectedKey === key} data-none={!bucket || undefined} aria-pressed={selectedKey === key} onClick={() => setSelectedKey(selectedKey === key ? null : key)}>

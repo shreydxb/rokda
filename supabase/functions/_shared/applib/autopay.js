@@ -11,14 +11,7 @@
 // question over Telegram.
 import { occurrenceAt } from './recurring.js';
 import { day, money } from './botFormat.js';
-import { parseDay, startOfDay } from './day.js';
-
-// A calendar day as YYYY-MM-DD, read in local time like every other stored
-// date (day.js).
-export function dayString(date) {
-  const d = new Date(date);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
+import { isoDay, parseDay, startOfDay } from './day.js';
 
 // The cycle an autopay bill is in on `today`: the occurrence most recently
 // due, on or before today, and the one after it. The bot asks from `due`
@@ -40,7 +33,7 @@ export function autopayCycle(row, today = new Date()) {
   while (n < 5000 && occurrenceAt(row.next_due_date, row.cadence, n + 1, every) <= day) n += 1;
   const due = occurrenceAt(row.next_due_date, row.cadence, n, every);
   if (row.ends_on && due > parseDay(row.ends_on)) return null;
-  return { due: dayString(due), next: dayString(occurrenceAt(row.next_due_date, row.cadence, n + 1, every)) };
+  return { due: isoDay(due), next: isoDay(occurrenceAt(row.next_due_date, row.cadence, n + 1, every)) };
 }
 
 // "3 Oct", for the question.

@@ -7,6 +7,7 @@ import {
   archivedAccounts,
   closurePlan,
   isArchived,
+  isCashAccount,
   selectableAccounts,
 } from './accounts';
 import { netWorthSummary, visibleAccounts } from '../screens/overviewMath';
@@ -21,6 +22,15 @@ const THREE_TX = [
   { id: 't2', account_id: 'card-1', amount: -50, occurred_at: '2026-07-01', is_shared: true },
   { id: 't3', account_id: 'card-1', amount: -25, occurred_at: '2026-08-01', is_shared: true },
 ];
+
+describe('isCashAccount', () => {
+  it('counts current, savings and cash accounts, open or closed, and nothing else', () => {
+    const cash = Object.keys(ACCOUNT_TYPE_LABELS).filter((type) => isCashAccount({ type }));
+    expect(cash).toEqual(['checking', 'savings', 'cash']);
+    expect(isCashAccount({ type: 'savings', archived_at: '2026-09-05T10:00:00Z' })).toBe(true);
+    expect(isCashAccount(null)).toBe(false);
+  });
+});
 
 describe('closing an account with history', () => {
   const closed = { ...CARD, archived_at: '2026-09-05T10:00:00Z' };

@@ -5933,6 +5933,9 @@ in one line only, a `shortcut:` comment for known limits, nothing about docs
   main model start them itself, and runs the `reviewer` before every merge
   or migration, its review posted on the issue. Effort stays at its
   default: forcing a level would raise the cost of every call.
+- **The versions are Opus 5.6, Sonnet 5.6 and Haiku 5.5** (22 Dec 2026).
+  `AGENTS.md` names them. The reviewers' files keep the short names, which
+  follow the newest version by themselves.
 
 ## Sessions: how they start, how they end, and what each task used
 

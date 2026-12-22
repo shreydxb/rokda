@@ -8,14 +8,8 @@
 // statement_reconciliations records the outcome. These helpers work out which
 // statements have closed and line them up with those records; the Telegram
 // bot uses the same dates to know what to ask about.
-import { atDayOfMonth, isPosted, parseDay, startOfDay } from './day';
+import { atDayOfMonth, isoDay, isPosted, parseDay, startOfDay } from './day';
 import { spendDelta } from './transactionKind';
-
-// A day as stored: YYYY-MM-DD, read in local time like every stored date.
-export function isoDay(date) {
-  const d = new Date(date);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
 
 // The statements a card has closed before today, newest first. A statement
 // closing today is not included: its last day's spending can still arrive,

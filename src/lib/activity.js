@@ -1,4 +1,4 @@
-import { isPosted, parseDay } from './day';
+import { isoDay, isPosted, parseDay } from './day';
 import { scopedValue } from './scope';
 import { applyToIncomeSpend } from './transactionKind';
 
@@ -35,11 +35,6 @@ export function shareOf(row, scopeMemberId, amount = row.amount) {
 
 const wholeAmount = (row) => row.amount;
 
-// A local calendar day as YYYY-MM-DD, the key the calendar groups by.
-export function dayKeyOf(date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
 // The calendar's days: each day's records with its income and net spend,
 // worked out exactly as the summary line works out the whole list, so the
 // days of a month add up to the list's totals for that month. Net spend can
@@ -47,7 +42,7 @@ export function dayKeyOf(date) {
 export function dayTotals(rows, scopeMemberId, amountOf = wholeAmount) {
   const byDay = new Map();
   for (const row of rows) {
-    const key = dayKeyOf(parseDay(row.occurred_at));
+    const key = isoDay(parseDay(row.occurred_at));
     if (!byDay.has(key)) byDay.set(key, { income: 0, spend: 0, items: [] });
     const day = byDay.get(key);
     applyToIncomeSpend(row, shareOf(row, scopeMemberId, amountOf(row)), day);

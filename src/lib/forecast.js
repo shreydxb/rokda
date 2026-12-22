@@ -1,5 +1,5 @@
 import { scopedValue } from './scope';
-import { monthKey, parseDay } from './day';
+import { isoDay, monthKey, parseDay } from './day';
 import { applyToIncomeSpend, isTransfer } from './transactionKind';
 import { categoryParts } from './splits';
 import { convertToAed } from './currency';
@@ -91,11 +91,7 @@ export function payMonthTransactions(transactions = [], recurring = [], now = ne
   return transactions.map((t) => {
     const match = matches.get(t);
     if (!match || monthKey(match.due) === monthKey(parseDay(t.occurred_at))) return t;
-    const { due } = match;
-    const y = due.getFullYear();
-    const m = String(due.getMonth() + 1).padStart(2, '0');
-    const d = String(due.getDate()).padStart(2, '0');
-    return { ...t, pay_month_date: `${y}-${m}-${d}` };
+    return { ...t, pay_month_date: isoDay(match.due) };
   });
 }
 

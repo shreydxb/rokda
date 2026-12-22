@@ -1,8 +1,8 @@
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 // A record like this already exists — same account, same merchant, same
-// amount, within a few days. Shared by the manual transaction form and the
-// Inbox review screen so a likely duplicate is caught the same way
+// amount, within a few days. Shared by the manual transaction form, the
+// Inbox review screen and the bot, so a likely duplicate is caught the same way
 // regardless of how the entry was created.
 export function findDuplicate(form, allTransactions, excludeId) {
   const merchant = form.merchant.trim().toLowerCase();

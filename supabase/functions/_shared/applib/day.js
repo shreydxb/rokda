@@ -35,6 +35,13 @@ export function endOfDayExclusive(date) {
   return d;
 }
 
+// A calendar day as stored, YYYY-MM-DD, in local time. Takes a Date or a
+// stored day.
+export function isoDay(date) {
+  const d = date instanceof Date ? date : parseDay(date);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 // Sortable month key. Zero-padded so lexical order is chronological order —
 // the previous `${year}-${month}` keys sorted "2026-10" before "2026-2".
 export function monthKey(date) {

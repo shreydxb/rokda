@@ -5,6 +5,13 @@ export function isArchived(account) {
   return account?.archived_at != null;
 }
 
+// Money that can be spent today: current, savings and cash accounts, open or
+// closed. A caller that wants open ones only says so.
+const CASH_TYPES = new Set(['checking', 'savings', 'cash']);
+export function isCashAccount(account) {
+  return CASH_TYPES.has(account?.type);
+}
+
 // The AED value of an account, or null when it genuinely is not known.
 //
 // `balance_aed` is written by the account trigger when the row is saved. A

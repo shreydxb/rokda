@@ -1,6 +1,6 @@
 import { scopedValue } from '../lib/scope';
-import { accountValueAed, isAccountValued, isArchived } from '../lib/accounts';
-import { clampToToday, daysBetweenDays, endOfDayExclusive, isPosted, monthKey, parseDay, startOfDay } from '../lib/day';
+import { accountValueAed, isAccountValued, isArchived, isCashAccount } from '../lib/accounts';
+import { clampToToday, daysBetweenDays, endOfDayExclusive, isoDay, isPosted, monthKey, parseDay, startOfDay } from '../lib/day';
 import { chartBuckets, periodBounds } from '../lib/period';
 import { scopedHoldingValue, visibleHoldings } from '../lib/holdings';
 import { isAwaitingFirstValuation } from '../lib/valuation';
@@ -9,7 +9,6 @@ import { upcomingItems } from '../lib/recurring';
 import { daysUntilDue, nextDueDate } from '../lib/creditCard';
 
 const LIABILITY_TYPES = new Set(['credit_card', 'loan']);
-const LIQUID_TYPES = new Set(['checking', 'savings', 'cash']);
 
 function visibleToScope(row, scopeMemberId) {
   if (scopeMemberId === null) return true;
@@ -99,7 +98,7 @@ export function startingNetWorth(accounts = [], holdings = []) {
 
 export function liquidAssets(accounts, scopeMemberId) {
   return visibleAccounts(accounts, scopeMemberId)
-    .filter((a) => LIQUID_TYPES.has(a.type))
+    .filter(isCashAccount)
     .reduce((sum, a) => sum + scopedValue(accountValueAed(a) ?? 0, a, scopeMemberId), 0);
 }
 
@@ -258,8 +257,7 @@ export function next30Items(recurring, attention, scopeMemberId, now = new Date(
 // cockpit). A card in another currency with no AED conversion is still a
 // bill, its amount unknown rather than zero (QA #4).
 export function next30Bills(items, accounts, scopeMemberId, now = new Date()) {
-  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const recurring = items.filter((i) => Number(i.amount) < 0 && !i.late && !i.unconfirmed).map((i) => ({ due_date: iso(i.dueDate), amount_aed: -Number(i.amount) }));
+  const recurring = items.filter((i) => Number(i.amount) < 0 && !i.late && !i.unconfirmed).map((i) => ({ due_date: isoDay(i.dueDate), amount_aed: -Number(i.amount) }));
   const credit_cards = [];
   for (const a of accounts) {
     if (a.type !== 'credit_card' || isArchived(a)) continue;
@@ -268,7 +266,7 @@ export function next30Bills(items, accounts, scopeMemberId, now = new Date()) {
     if ((aed ?? Number(a.balance ?? 0)) <= 0) continue;
     const days = daysUntilDue(a.due_day, now);
     if (days === null || days < 0 || days > 30) continue;
-    credit_cards.push({ due_date: iso(nextDueDate(a.due_day, now)), amount_owed_aed: aed === null ? null : Math.round(aed * 100) / 100 });
+    credit_cards.push({ due_date: isoDay(nextDueDate(a.due_day, now)), amount_owed_aed: aed === null ? null : Math.round(aed * 100) / 100 });
   }
   return { recurring, credit_cards };
 }

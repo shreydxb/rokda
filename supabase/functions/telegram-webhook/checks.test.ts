@@ -142,6 +142,83 @@ Deno.test("a weekly or monthly message may still be sent on the two days after i
   assertEquals(sendablePeriod("2027-01-02", "monthly"), "2026-12");
 });
 
+// Runs with the clock on one day, so a check that only sends on some days can
+// be tested on any.
+async function onDay(iso: string, run: () => Promise<void>): Promise<void> {
+  const RealDate = globalThis.Date;
+  const at = new RealDate(iso).getTime();
+  globalThis.Date = class extends RealDate {
+    constructor(...args: unknown[]) {
+      super(...((args.length ? args : [at]) as [number]));
+    }
+    static override now(): number {
+      return at;
+    }
+  } as DateConstructor;
+  try {
+    await run();
+  } finally {
+    globalThis.Date = RealDate;
+  }
+}
+
+// SHR-441: the two briefs share one loop. 2 November 2026 is a Monday, so
+// both are due.
+freshTest("the weekly brief and the monthly review go out together, once each", async () => {
+  await onDay("2026-11-02T05:00:00Z", async () => {
+    backend.tables.brief_sends = [];
+    await (await handler(dailyCheck())).body?.cancel();
+    const texts = backend.telegramSent.map((m) => String(m.body.text));
+    const morning = texts.find((t) => t.includes("This week:\n"));
+    assert(morning, texts.join("\n---\n"));
+    assert(morning.includes("October"), morning);
+    assert(morning.indexOf("This week:") < morning.indexOf("October"), morning);
+    const sends = () => backend.tables.brief_sends.filter((r) => r.kind !== "balance_checkin").map((r) => [r.household_id, r.kind, r.period_key]).sort();
+    assertEquals(sends(), [[HOUSEHOLD, "monthly", "2026-10"], [HOUSEHOLD, "weekly", "2026-11-02"]]);
+
+    // Run again the same morning: neither goes out twice.
+    backend.telegramSent.length = 0;
+    await (await handler(dailyCheck())).body?.cancel();
+    assert(!backend.telegramSent.some((m) => String(m.body.text).includes("This week:")), "the brief was sent twice");
+    assertEquals(sends().length, 2);
+  });
+});
+
+// The record is written only once the message has gone out, or a brief
+// Telegram refused would never be tried again.
+freshTest("a brief and a review Telegram refuses are not recorded, and both go out on the next run", async () => {
+  await onDay("2026-11-02T05:00:00Z", async () => {
+    backend.tables.brief_sends = [];
+    const sends = () => backend.tables.brief_sends.filter((r) => r.kind !== "balance_checkin").map((r) => r.kind).sort();
+    backend.faults.refuseFirstSends = 1000;
+    await (await handler(dailyCheck())).body?.cancel();
+    assertEquals(sends(), []);
+    backend.faults.refuseFirstSends = 0;
+    await (await handler(dailyCheck())).body?.cancel();
+    assert(backend.telegramSent.some((m) => String(m.body.text).includes("This week:")), "the brief was not tried again");
+    assertEquals(sends(), ["monthly", "weekly"]);
+  });
+});
+
+freshTest("one household's brief failing leaves the other's, and each says it gives cash cover", async () => {
+  const { runMonthlyBriefCheck, runWeeklyBriefCheck } = await import("./checks/briefs.ts");
+  const { Digest } = await import("./checks/digest.ts");
+  const other = "11111111-1111-4111-8111-222222222222";
+  backend.tables.household_members.push({ id: "22222222-2222-4222-8222-333333333333", household_id: other, display_name: "Other", telegram_user_id: PARTNER_TELEGRAM, role: "owner" });
+  await onDay("2026-11-02T05:00:00Z", async () => {
+    for (const run of [runWeeklyBriefCheck, runMonthlyBriefCheck]) {
+      const heads: Array<{ chatIds: number[]; opts: unknown }> = [];
+      const digest = new Digest();
+      digest.head = (chatIds, _text, _order, _record, opts) => {
+        if (chatIds.includes(TELEGRAM_USER)) throw new Error("this household's brief fails");
+        heads.push({ chatIds, opts });
+      };
+      assertEquals(await run(digest), { sent: 1 });
+      assertEquals(heads, [{ chatIds: [PARTNER_TELEGRAM], opts: { givesCashCover: true } }]);
+    }
+  });
+});
+
 // The revamp, phase 8c: the morning is one message, then each question.
 freshTest("the morning message comes before the day's questions, with Open Overview under it", async () => {
   backend.tables.recurring_nudges = [];

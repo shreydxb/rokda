@@ -1,7 +1,7 @@
 import { accountValueAed, isArchived } from './accounts';
 import { cashFlow } from './cashFlow';
 import { debtPayments } from './debtPayments';
-import { householdToday, parseDay } from './day';
+import { householdToday, isoDay, parseDay } from './day';
 import { AED_PER_USD, inrPerAedOn } from './fxHistory';
 import { isAwaitingFirstValuation } from './valuation';
 import { PART_GROUPS } from './netWorthInsights';
@@ -18,8 +18,6 @@ import { PART_GROUPS } from './netWorthInsights';
 // are typed in on their own days, and interest nobody recorded lands there.
 
 const DAY_MS = 86400000;
-
-const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 // The net worth a set of parts adds up to.
 export function partsNet(parts = {}) {

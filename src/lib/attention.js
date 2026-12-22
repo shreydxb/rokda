@@ -5,7 +5,7 @@ import { monthActualsByCategory } from './budget';
 import { spreadForMonths } from './spread';
 import { isClosedHolding, scopedHoldingValue, visibleHoldings } from './holdings';
 import { daysSincePriced, isStale } from './valuation';
-import { parseDay } from './day';
+import { isoDay, parseDay } from './day';
 import { daysUntilDue, nextDueDate } from './creditCard';
 import { balanceStatus } from './balance';
 import { accountValueAed } from './accounts';
@@ -51,7 +51,7 @@ function missingRecurringItems(recurring, transactions, scopeMemberId, now) {
     const expected = prevDue.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
     // The day it was due, so Mark paid can date the payment there: a payment
     // settles a bill only near its due date (fresh review of the cockpit).
-    const dueOn = `${prevDue.getFullYear()}-${String(prevDue.getMonth() + 1).padStart(2, '0')}-${String(prevDue.getDate()).padStart(2, '0')}`;
+    const dueOn = isoDay(prevDue);
     const income = Number(r.amount) > 0;
     // An autopay bill leaves the bank on its own; what is missing is the
     // confirmation, which the bot asks for every morning (docs/decisions.md,

@@ -5,7 +5,7 @@ import Withheld from '../planning/Withheld';
 import { useNow } from '../../lib/useNow';
 import { useScope } from '../../lib/ScopeContext';
 import { resolveScopeMemberId, scopedValue } from '../../lib/scope';
-import { accountTypeLabel, accountValueAed, archivedAccounts, unvaluedAccounts } from '../../lib/accounts';
+import { accountTypeLabel, accountValueAed, archivedAccounts, isCashAccount, unvaluedAccounts } from '../../lib/accounts';
 import { unconfirmedAccounts } from '../../lib/balance';
 import { historyState, pendingClose, unclosedMonths } from '../../lib/snapshots';
 import { buildNetWorthSeries, changeCaption, changeOverMonths, trendLabels } from '../../lib/netWorth';
@@ -20,7 +20,6 @@ import { netWorthBridge } from '../../lib/netWorthBridge';
 import { convertFromAed } from '../../lib/currency';
 import { useMoneyDisplay } from '../../lib/CurrencyContext';
 import { supabase } from '../../lib/supabaseClient';
-import { isLiquidAccount } from '../useOverviewData';
 import { incompleteNote, netWorthSummary, runwaySummary } from '../overviewMath';
 import { TrendLine } from '../../design-system/charts';
 import { Avatar, Card, Chip, EmptyState, Fold, InfoButton, ProgressBar, Segmented, StackBar, WarningRow } from '../../design-system/kit';
@@ -46,7 +45,7 @@ function composition(accounts, holdings, scopeMemberId) {
   for (const a of accounts) {
     const aed = accountValueAed(a);
     const value = aed === null ? 0 : scopedValue(aed, a, scopeMemberId);
-    const label = isLiquidAccount(a) ? 'Cash' : accountTypeLabel(a.type);
+    const label = isCashAccount(a) ? 'Cash' : accountTypeLabel(a.type);
     totals.set(label, (totals.get(label) ?? 0) + value);
   }
   for (const h of holdings) {

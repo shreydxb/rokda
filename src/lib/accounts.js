@@ -35,6 +35,13 @@ export function isArchived(account) {
   return account?.archived_at != null;
 }
 
+// Money that can be spent today: current, savings and cash accounts, open or
+// closed. A caller that wants open ones only says so.
+const CASH_TYPES = new Set(['checking', 'savings', 'cash']);
+export function isCashAccount(account) {
+  return CASH_TYPES.has(account?.type);
+}
+
 // A loan or a card: its balance is what is owed, not money the household has.
 const LIABILITY_TYPES = new Set(['credit_card', 'loan']);
 export function isLiabilityAccount(account) {

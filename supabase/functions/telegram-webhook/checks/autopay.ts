@@ -1,7 +1,7 @@
 // Part of the Telegram webhook (index.ts), split out by responsibility in
 // the round 2 cleanup (SHR-383). Moved, not changed.
 import { autopayCycle, autopayQuestion } from "../../_shared/applib/autopay.js";
-import { householdDay, householdToday, parseDay } from "../../_shared/applib/day.js";
+import { householdDay, householdToday, isoDay, parseDay } from "../../_shared/applib/day.js";
 import { discardUnaskedProposal } from "../confirmations.ts";
 import { autopayKeyboard } from "../proposalWords.ts";
 import { supabase } from "../env.ts";
@@ -46,7 +46,7 @@ export async function runAutopayCheck(): Promise<{ checked: number; asked: numbe
       const day = (offset: number) => {
         const d = parseDay(cycle.due);
         d.setDate(d.getDate() + offset);
-        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        return isoDay(d);
       };
       const recorded = await paymentRecorded({
         householdId,

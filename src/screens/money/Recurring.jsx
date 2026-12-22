@@ -7,10 +7,9 @@ import { billStatus, hasEnded, nativeAmountLabel, rollForward } from '../../lib/
 import { everyLabel, recurringStrip, statusWords } from '../../lib/recurringTotals';
 import { scopedValue } from '../../lib/scope';
 import { billPaymentInitial, billTransferInitial } from '../../lib/transactionForm';
-import { householdToday } from '../../lib/day';
+import { householdToday, isoDay } from '../../lib/day';
 import { billFromSubscription, findSubscriptions, yearlyTotal } from '../../lib/subscriptions';
 import { supabase } from '../../lib/supabaseClient';
-import { isoDay } from '../../lib/activityLink';
 import { Avatar, Card, Chip, EmptyState, Fold, InfoButton, KpiStrip } from '../../design-system/kit';
 import RecurringEditor from './RecurringEditor';
 import TransactionEditor from './TransactionEditor';

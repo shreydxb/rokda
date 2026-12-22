@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { autopayAmountOnly, autopayAnswer, autopayCycle, autopayQuestion, autopayReactionDecision, dayString } from './autopay.js';
+import { autopayAmountOnly, autopayAnswer, autopayCycle, autopayQuestion, autopayReactionDecision } from './autopay.js';
 
 const day = (s) => new Date(`${s}T00:00:00`);
 const emi = { next_due_date: '2026-10-03', cadence: 'monthly', interval_count: 1, ends_on: '2030-07-03' };
@@ -112,10 +112,6 @@ describe('autopayQuestion', () => {
   it('asks again on the days after, and leaves out an account it does not know', () => {
     expect(autopayQuestion(bill, { reminder: true, today: '2026-10-05' })).toBe('Car EMI · AED 2,000 · due 3 Oct from Bank. Gone out yet?');
     expect(autopayQuestion({ ...bill, accountName: null, amount: 2050.5 }, { today: '2026-10-03' })).toBe('Car EMI · AED 2,050.50 · due today. Gone out?');
-  });
-
-  it('formats a day in local time', () => {
-    expect(dayString(new Date(2026, 9, 3))).toBe('2026-10-03');
   });
 });
 

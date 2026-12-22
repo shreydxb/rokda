@@ -1,12 +1,11 @@
 // Synced copy of src/screens/overviewMath.js (trimmed to what the Telegram
 // assistant's tools need) -- see scope.js in this same directory for why.
 import { scopedValue } from './scope.js';
-import { accountValueAed, isArchived } from './accounts.js';
+import { accountValueAed, isArchived, isCashAccount } from './accounts.js';
 import { scopedHoldingValue, visibleHoldings } from './holdings.js';
 import { isAwaitingFirstValuation } from './valuation.js';
 
 const LIABILITY_TYPES = new Set(['credit_card', 'loan']);
-const LIQUID_TYPES = new Set(['checking', 'savings', 'cash']);
 
 function visibleToScope(row, scopeMemberId) {
   if (scopeMemberId === null) return true;
@@ -62,6 +61,6 @@ export function incompleteNote({ accounts = 0, holdings = 0 } = {}, { capitalise
 
 export function liquidAssets(accounts, scopeMemberId) {
   return visibleAccounts(accounts, scopeMemberId)
-    .filter((a) => LIQUID_TYPES.has(a.type))
+    .filter(isCashAccount)
     .reduce((sum, a) => sum + scopedValue(accountValueAed(a) ?? 0, a, scopeMemberId), 0);
 }
