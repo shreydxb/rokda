@@ -5,8 +5,9 @@
 // repo in the PRIVATE_WORDS secret, one per line or comma-separated).
 //
 // Only the lines the change adds, and the names of files it adds or renames,
-// are read, so text already in the history does not block new work. A line carrying `check-private: allow` is skipped, for
-// the rare fixture that has to look like a secret.
+// are read, so text already in the history does not block new work. A line
+// carrying `check-private: allow` is skipped, for the rare fixture that has to
+// look like a secret.
 //
 //   node scripts/check-private.mjs --base origin/main   (lines added since base)
 //   node scripts/check-private.mjs --stdin < file        (any text)
