@@ -538,7 +538,8 @@ Net worth, which holds the accounts.
   ex-date is left out of Earned, and it says how many), with this year so
   far and next year's expected (named by the months the twelve ahead hold);
   beside it "Coming up", the earned and declared dividends still to come
-  in, "Record" for one that arrived and Fix or Skip under "⋯", each row's
+  in (a declared one at the units the holding will have on its ex-date, an
+  announced split included), "Record" for one that arrived and Fix or Skip under "⋯", each row's
   form open on its own, so another row's doesn't take what was typed. "By holding"
   is a table grouped by market (the group row giving what is withheld there
   and the market's received and expected): each share's sector, rhythm,

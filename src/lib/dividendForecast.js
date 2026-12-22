@@ -1,7 +1,8 @@
 // The next twelve months of a holding's dividends, as a cash forecast
 // (SHR-366, spec 4.4). Each item is the holding's whole figure in its own
 // currency, before the screen's scope or dirhams. Labelled a projection on
-// screen: it assumes today's units, the holding's current withholding and
+// screen: it assumes today's units (and a split known to come before a
+// declared dividend's ex-date), the holding's current withholding and
 // fees, and that a share keeps paying what it paid.
 import { addDays, addMonths, daysBetween } from './dividendHistory';
 
@@ -12,21 +13,22 @@ import { addDays, addMonths, daysBetween } from './dividendHistory';
 const round4 = (n) => Math.round(n * 1e4) / 1e4;
 const round6 = (n) => Math.round(n * 1e6) / 1e6;
 const DAYS_A_MONTH = 30.4375;
+const ratioOf = (splits) => splits.reduce((product, s) => product * Number(s.ratio), 1);
 
 // An item's place in time, for ordering: a day, or the end of a month.
 const when = (item) => item.day ?? (item.month ? `${item.month}-32` : '9999');
 
-export function forecastHolding({ holding, payments = [], frequency, gapDays = 30, declared = [], earnedUnpaid = [], today }) {
+export function forecastHolding({ holding, payments = [], frequency, gapDays = 30, declared = [], earnedUnpaid = [], pendingSplits = [], today }) {
   const units = Number(holding.quantity) || 0;
   const currency = holding.currency;
   const taxPct = Number(holding.dividend_tax_pct ?? 0);
   const feePerShare = Number(holding.dividend_fee_per_share ?? 0);
-  const item = (kind, perShare, extra) => {
-    const gross = round4(units * perShare);
+  const item = (kind, perShare, extra, heldUnits = units) => {
+    const gross = round4(heldUnits * perShare);
     const withheld = round4((gross * taxPct) / 100);
     // Never more than is left after withholding, as the database caps them
     // (private.dividend_expected): a forecast is not a negative receipt.
-    const fees = Math.min(round4(units * feePerShare), round4(gross - withheld));
+    const fees = Math.min(round4(heldUnits * feePerShare), round4(gross - withheld));
     return { kind, day: null, month: null, gross, withheld, fees, net: round4(gross - withheld - fees), currency, ...extra };
   };
 
@@ -56,9 +58,14 @@ export function forecastHolding({ holding, payments = [], frequency, gapDays = 3
     status = 'not_held';
   } else {
     // Declared: counted in full, special part and all, since it is declared.
+    // Its amount is on its ex-date's basis, so it is paid on the units held
+    // then; for the yield, over today's price, only a split still to come
+    // counts (SHR-460).
     for (const e of declaredInYear) {
-      items.push(item('declared', Number(e.amount), { eventId: e.id, exDate: e.ex_date, day: e.pay_date ?? addDays(e.ex_date, gapDays) }));
-      perShareYear += Number(e.amount);
+      const before = pendingSplits.filter((s) => s.effective_date <= e.ex_date);
+      const extra = { eventId: e.id, exDate: e.ex_date, day: e.pay_date ?? addDays(e.ex_date, gapDays) };
+      items.push(item('declared', Number(e.amount), extra, units * ratioOf(before)));
+      perShareYear += Number(e.amount) * ratioOf(before.filter((s) => s.effective_date > today));
     }
     const ordinaries = payments.filter((p) => p.ordinary > 0);
     const last = ordinaries.at(-1);
