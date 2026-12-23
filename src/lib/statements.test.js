@@ -138,6 +138,13 @@ describe('statementRowsForMonth', () => {
     expect(rows.map((r) => r.account.id)).toEqual(['A']);
   });
 
+  // 00:30 on the 6th in Dubai, still the 5th in UTC and further west (SHR-467).
+  it('reads the day a card was added in Dubai, whatever zone the code runs in', () => {
+    const accounts = [card('C', 5, '2026-10-05T20:30:00Z')];
+    expect(statementRowsForMonth({ accounts, now: day('2026-10-17'), year: 2026, month: 10 })).toEqual([]);
+    expect(statementRows({ accounts, now: day('2026-10-17') })).toEqual([]);
+  });
+
   it('carries what was recorded about the statement', () => {
     const reconciliations = [{ account_id: 'A', statement_date: '2025-03-10', status: 'matched', statement_spend: 100 }];
     const [row] = statementRowsForMonth({ accounts: [card('A', 10)], reconciliations, now: day('2026-10-17'), year: 2025, month: 3 });

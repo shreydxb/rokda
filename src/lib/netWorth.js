@@ -1,3 +1,4 @@
+import { parseDay } from './day';
 import { pendingClose } from './snapshots';
 
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -7,7 +8,7 @@ const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'S
 // history and "now" always agree, since "now" isn't a snapshot at all.
 export function buildNetWorthSeries(snapshots, liveAssets, liveLiabilities, now = new Date()) {
   const series = snapshots.map((s) => {
-    const d = new Date(s.snapshot_date);
+    const d = parseDay(s.snapshot_date);
     return {
       date: d,
       label: `${MONTH_LABELS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`,

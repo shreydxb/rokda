@@ -156,6 +156,12 @@ describe('monthStatements', () => {
     const late = account('late', { type: 'credit_card', statement_day: 31 });
     expect(monthStatements({ year: 2026, month: 2 }, [late])[0].statementDate).toBe('2026-02-28');
   });
+
+  // 00:30 on the 6th in Dubai, still the 5th in UTC and further west (SHR-467).
+  it('leaves out a card added in Dubai the day after its statement closed', () => {
+    const added = account('added', { type: 'credit_card', statement_day: 5, created_at: '2026-09-05T20:30:00Z' });
+    expect(monthStatements(SEPT, [added])).toEqual([]);
+  });
 });
 
 describe('balancesToConfirm', () => {
@@ -169,6 +175,16 @@ describe('balancesToConfirm', () => {
       account('new', { balance_as_of: null, created_at: '2026-10-05T00:00:00Z' }),
     ];
     expect(balancesToConfirm(SEPT, accounts).map((a) => a.id)).toEqual(['old', 'never']);
+  });
+
+  // Each is 00:30 in Dubai, still the day before in UTC and further west (SHR-467).
+  it('reads the day an account was added, and its balance confirmed, in Dubai', () => {
+    const accounts = [
+      account('added 1 Oct', { balance_as_of: null, created_at: '2026-09-30T20:30:00Z' }),
+      account('confirmed 30 Sep', { balance_as_of: '2026-09-29T20:30:00Z' }),
+      account('confirmed 29 Sep', { balance_as_of: '2026-09-28T20:30:00Z' }),
+    ];
+    expect(balancesToConfirm(SEPT, accounts).map((a) => a.id)).toEqual(['confirmed 29 Sep']);
   });
 });
 

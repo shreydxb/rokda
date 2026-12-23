@@ -1,4 +1,4 @@
-import { atDayOfMonth, isoDay, isPosted, monthKey, parseDay } from './day';
+import { atDayOfMonth, householdDay, isoDay, isPosted, monthKey, parseDay } from './day';
 import { activityHref, monthRange, tabHref } from './activityLink';
 import { isDerivedBalance } from './accounts';
 import { snapshotMonthKeys, lastClosedMonth } from './snapshots';
@@ -103,7 +103,7 @@ export function monthStatements({ year, month }, accounts = [], reconciliations 
     if (account.type !== 'credit_card' || account.archived_at || !account.statement_day) continue;
     const close = atDayOfMonth(year, month - 1, account.statement_day);
     // A card added after this statement closed has nothing to check for it.
-    if (account.created_at && parseDay(account.created_at) > close) continue;
+    if (account.created_at && householdDay(new Date(account.created_at)) > close) continue;
     const statementDate = isoDay(close);
     const status = byKey.get(`${account.id}:${statementDate}`)?.status ?? 'unchecked';
     rows.push({ account, statementDate, status, settled: status === 'confirmed' || status === 'reconciled' });
@@ -119,8 +119,8 @@ export function balancesToConfirm({ year, month }, accounts = []) {
   const end = parseDay(monthRange(year, month).to);
   return accounts.filter((a) => {
     if (a.archived_at || isDerivedBalance(a)) return false;
-    if (a.created_at && parseDay(a.created_at) > end) return false;
-    return a.balance_as_of == null || parseDay(a.balance_as_of) < end;
+    if (a.created_at && householdDay(new Date(a.created_at)) > end) return false;
+    return a.balance_as_of == null || householdDay(new Date(a.balance_as_of)) < end;
   });
 }
 

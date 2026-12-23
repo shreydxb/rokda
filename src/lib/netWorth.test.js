@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { buildNetWorthSeries, changeCaption, changeOverMonths, trendLabels } from './netWorth';
 
 // The growth chart's month labels, as the prototype's grownCard sets them
@@ -13,6 +13,18 @@ describe('trendLabels', () => {
   });
   it('names only Today with nothing closed', () => {
     expect(trendLabels(series(1))).toEqual({ 0: 'Today' });
+  });
+});
+
+// A close's date is a calendar day: read as midnight UTC, it was the evening
+// before in New York, and the close was labelled the month before (SHR-467).
+describe('buildNetWorthSeries', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it.each(['America/New_York', 'UTC', 'Asia/Dubai'])('names a close by its own month in %s', (zone) => {
+    vi.stubEnv('TZ', zone);
+    const [close] = buildNetWorthSeries([{ snapshot_date: '2026-10-01', assets: 1000, liabilities: 0 }], 2000, 0, new Date(2026, 11, 21));
+    expect(close.label).toBe('Oct 26');
+    expect(close.date).toEqual(new Date(2026, 9, 1));
   });
 });
 
