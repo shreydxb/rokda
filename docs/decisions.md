@@ -6159,6 +6159,8 @@ save could still differ from the check (SHR-418).
   asks for a check, and going back reloads. If the check then finds that the
   dividend has moved on, it says the save probably went through and sends the
   member back to the list, since checking again would be refused each time.
+  A fix can't cause that refusal itself, so there it says only that the
+  dividend has changed.
 - **A trade is saved against the fund confirmations it was checked
   against,** like a dividend: the new fund's, and on a fix the fund it
   leaves, or on a delete the trade's own fund. A balance confirmed in

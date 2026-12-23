@@ -186,14 +186,14 @@ export default function DividendForm({ holding, dividend = null, action, account
     setBusy(false);
     if (mine !== checkSeqRef.current) return;
     if (error) {
-      setMessage(`Couldn't check this dividend: ${error.message}. Nothing was saved.`);
+      setMessage(`Couldn't check this dividend: ${error.message}. ${unsure ? 'Your save may still have gone through.' : 'Nothing was saved.'}`);
       return;
     }
     if (!data?.ok) {
       // After a save with no answer, "check it again" would only be refused
-      // the same way each time.
+      // the same way each time. A fix can't have caused this refusal itself.
       setMessage(unsure && data?.error === 'wrong_status'
-        ? 'This dividend has changed, so your save probably went through. Go back to dividends to see it.'
+        ? `This dividend has changed${action === 'fix' ? ' since you opened it' : ', so your save probably went through'}. Go back to dividends to see it.`
         : dividendRefusalMessage(data?.error));
       return;
     }

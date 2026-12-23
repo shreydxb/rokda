@@ -302,6 +302,22 @@ describe('DividendForm: a save that got no answer', () => {
     expect(screen.getByRole('alert').textContent).toBe('This dividend has changed, so your save probably went through. Go back to dividends to see it.');
   });
 
+  it("still says the save may have gone through when the check gets no answer either", async () => {
+    await saveWithNoAnswer();
+    answers.preview_dividend = new Error('Failed to fetch');
+    await press('Check');
+    expect(screen.getByRole('alert').textContent).toBe("Couldn't check this dividend: Failed to fetch. Your save may still have gone through.");
+  });
+
+  // A fix never puts a dividend in a state that refuses the same fix again,
+  // so a refusal means something else changed it.
+  it('does not credit a fix with a change it cannot have made', async () => {
+    await saveWithNoAnswer({ action: 'fix' });
+    answers.preview_dividend = { ok: false, error: 'wrong_status' };
+    await press('Check');
+    expect(screen.getByRole('alert').textContent).toBe('This dividend has changed since you opened it. Go back to dividends to see it.');
+  });
+
   it('leaves without a reload when nothing was sent', async () => {
     const { onSaved, onCancel } = open();
     await press('Back to dividends');
