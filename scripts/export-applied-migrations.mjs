@@ -37,8 +37,8 @@
 // elsewhere (which is what the release check does).
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
 import { fingerprint, framingFingerprint, FINGERPRINT_VERSION } from './compare-migrations.mjs';
+import { isEntryPoint } from './entry-point.mjs';
 
 // How the platform STORED a migration decides how to read it back -- see the
 // long note at the top of compare-migrations.mjs. The CLI and dashboard record
@@ -258,9 +258,7 @@ export function fetchLedgerViaPsql({ dbUrl, exec = execFileSync, env = process.e
   return rows;
 }
 
-const isMainModule = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
-
-if (isMainModule) {
+if (isEntryPoint(import.meta.url, process.argv[1])) {
   const out = process.argv[2] ?? 'docs/applied-migrations.json';
   const projectRef = process.env.SUPABASE_PROJECT_REF;
   const accessToken = process.env.SUPABASE_ACCESS_TOKEN;

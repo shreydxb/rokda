@@ -26,7 +26,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { isEntryPoint } from './entry-point.mjs';
 
 export const FUNCTIONS_DIR = 'supabase/functions';
 
@@ -451,9 +451,7 @@ export function rowLine(row) {
   return `${LABELS[row.state]}${row.slug.padEnd(24)} repo=${(row.repoDigest ?? '—').slice(0, 12)} deployed=${(row.deployedDigest ?? '—').slice(0, 12)} ${row.state}${jwt}${status}`;
 }
 
-const isMainModule = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
-
-if (isMainModule) {
+if (isEntryPoint(import.meta.url, process.argv[1])) {
   const args = process.argv.slice(2);
   const requireDeployed = args.includes('--require-deployed');
   const baseConfigAt = args.indexOf('--base-config');

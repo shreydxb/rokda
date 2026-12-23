@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { checkRunsUrl, cloudflareVerdict, isEntryPoint } from './wait-for-cloudflare.mjs';
+import { spawnSync } from 'node:child_process';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { checkRunsUrl, cloudflareVerdict, waitForDeploy } from './wait-for-cloudflare.mjs';
 
 const run = (over = {}) => ({
   name: 'Cloudflare Pages',
@@ -66,12 +67,76 @@ describe('checkRunsUrl', () => {
   });
 });
 
-describe('isEntryPoint', () => {
-  it('recognises the script run from a path with a space in it', () => {
-    expect(isEntryPoint('file:///tmp/a%20b/wait-for-cloudflare.mjs', '/tmp/a b/wait-for-cloudflare.mjs')).toBe(true);
+// SHR-409: one bad answer from GitHub failed the release check at once, though
+// the next look, 15 seconds later, would have found the deploy.
+describe('waitForDeploy', () => {
+  const reports = (...runs) => () => Response.json({ check_runs: runs });
+  const refuses = (status, headers) => () => new Response('{}', { status, headers });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
-  it('is false when the module is imported by another script', () => {
-    expect(isEntryPoint('file:///tmp/wait-for-cloudflare.mjs', '/tmp/other.mjs')).toBe(false);
+  // GitHub gives each answer in turn, and the last one from then on.
+  async function wait(...answers) {
+    let asked = 0;
+    vi.stubGlobal('fetch', async () => answers[Math.min(asked++, answers.length - 1)]());
+    const done = waitForDeploy({ repo: 'owner/repo', sha: 'abc1234def', token: 'token', waitSeconds: 60 });
+    await vi.runAllTimersAsync();
+    return { ...(await done), asked };
+  }
+
+  it('says the commit is deployed once Cloudflare reports it', async () => {
+    expect(await wait(reports(), reports(run()))).toEqual({ ok: true, message: 'Cloudflare Pages deployed abc1234.', asked: 2 });
+  });
+
+  it('stops at once when the deploy failed', async () => {
+    expect(await wait(reports(run({ conclusion: 'failure' })))).toMatchObject({ ok: false, message: expect.stringContaining('deploy of abc1234 failed'), asked: 1 });
+  });
+
+  it.each([
+    ['GitHub is having trouble', refuses(502)],
+    ['GitHub asks for fewer requests', refuses(429)],
+    ['the hourly limit is spent', refuses(403, { 'x-ratelimit-remaining': '0' })],
+    ['GitHub says when to come back', refuses(403, { 'retry-after': '60' })],
+    ['GitHub cannot be reached', () => Promise.reject(new TypeError('fetch failed'))],
+    ['the answer is cut short', () => new Response('{"check_runs": [')],
+  ])('asks again when %s', async (_, answer) => {
+    expect(await wait(answer, answer, reports(run()))).toMatchObject({ ok: true, asked: 3 });
+  });
+
+  it.each([401, 403, 404])('stops at once on a %i, which asking again will not change', async (status) => {
+    expect(await wait(refuses(status))).toMatchObject({ ok: false, message: expect.stringContaining(`GitHub answered ${status}`), asked: 1 });
+  });
+
+  it('fails at the deadline when GitHub never answered, and does not blame Cloudflare', async () => {
+    const { ok, message, asked } = await wait(refuses(502));
+    expect({ ok, asked }).toEqual({ ok: false, asked: 5 });
+    expect(message).toContain('GitHub answered 502');
+    expect(message).not.toContain('never reported');
+  });
+
+  it('fails at the deadline when Cloudflare never reported, whatever went wrong before', async () => {
+    const { ok, message } = await wait(refuses(502), reports());
+    expect(ok).toBe(false);
+    expect(message).toContain('Cloudflare Pages never reported');
+    expect(message).not.toContain('502');
+  });
+});
+
+// "ten" became a deadline that never comes, so the job ran until GitHub ended it.
+describe('CLOUDFLARE_WAIT_SECONDS', () => {
+  it.each(['ten', '10m', '-1', ' '])('refuses "%s" rather than waiting for ever', (value) => {
+    const { status, stderr } = spawnSync(process.execPath, ['scripts/wait-for-cloudflare.mjs', 'abc1234def'], {
+      encoding: 'utf8',
+      env: { GITHUB_TOKEN: 'token', GITHUB_REPOSITORY: 'owner/repo', CLOUDFLARE_WAIT_SECONDS: value },
+      timeout: 4_000,
+    });
+    expect(stderr).toContain('CLOUDFLARE_WAIT_SECONDS');
+    expect(status).toBe(2);
   });
 });

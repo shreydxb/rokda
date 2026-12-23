@@ -27,6 +27,8 @@ fi
 
 # Pinned: this runs with the production token in its environment, so it runs
 # a version that was chosen, not whatever npm serves that day (SHR-413).
+# Moving it to 4.x: `functions download` below then takes --remote=<ref>, as
+# --project-ref is gone there (SHR-409).
 SUPABASE="${SUPABASE_CLI:-npx --yes supabase@3.6.0}"
 # Overridable only so the retry loop below can be exercised against a local
 # stand-in (scripts/verify-function-parity.test.mjs); production uses the real

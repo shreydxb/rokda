@@ -555,16 +555,40 @@ test('the Content-Security-Policy is in force: an injected script does not run',
 });
 
 // The QR code library is a chunk of its own (vite.config.js), for the Telegram
-// link drawer alone. Inside the vendor chunk every page fetched it.
-test('the QR code chunk is not fetched by a screen without the Telegram link drawer', async ({ page }) => {
+// link drawer alone. Inside the vendor chunk every page fetched it. Collects
+// each fetch of it by this page.
+function watchQrChunk(page) {
   const qr = readdirSync(new URL('../dist/assets', import.meta.url)).find((file) => /^qr-.+\.js$/.test(file));
   expect(qr, 'the build has no QR code chunk of its own').toBeTruthy();
   const fetched = [];
   page.on('request', (request) => { if (request.url().endsWith(`/assets/${qr}`)) fetched.push(new URL(request.url()).pathname); });
+  return fetched;
+}
+
+test('the QR code chunk is not fetched by a screen without the Telegram link drawer', async ({ page }) => {
+  const fetched = watchQrChunk(page);
   await stubSupabase(page);
   for (const route of ROUTES) await gotoReady(page, route.path);
   await gotoReady(page, '/settings?tab=telegram');
   expect(fetched).toEqual([]);
+});
+
+// Had the chunk failed to load, the drawer would sit on its empty box and
+// nothing here would have noticed (SHR-453).
+test("a member's link drawer draws its QR code, and fetches the chunk once", async ({ page }) => {
+  const errors = watchErrors(page);
+  const fetched = watchQrChunk(page);
+  await stubSupabase(page, { rpc: { generate_telegram_link_code: '0123456789abcdef0123456789abcdef' } });
+  await gotoReady(page, '/settings?tab=telegram');
+  await page.getByRole('button', { name: 'Link Sam' }).click();
+
+  const drawer = page.getByRole('dialog', { name: 'Link Sam' });
+  await expect(drawer.getByRole('link', { name: 'Open Telegram' }), 'the build has no bot name: set VITE_TELEGRAM_BOT for it (AGENTS.md, "Checks before pushing")').toBeVisible();
+  const code = drawer.getByRole('img', { name: 'QR code to open Telegram' });
+  await expect(code).toBeVisible();
+  await expect(code.locator('path'), 'the QR code has no squares').toHaveAttribute('d', /^(M\d+ \d+h1v1h-1z){100,}$/);
+  expect(fetched).toHaveLength(1);
+  expect(errors, 'console/page errors in the link drawer').toEqual([]);
 });
 
 // A receipt photo in the Inbox is an <img> from a signed Storage URL on the

@@ -13,7 +13,7 @@
 //
 //   GITHUB_TOKEN=... GITHUB_REPOSITORY=owner/repo node scripts/wait-for-cloudflare.mjs <sha>
 
-import { pathToFileURL } from 'node:url';
+import { isEntryPoint } from './entry-point.mjs';
 
 const CLOUDFLARE_APP = 'cloudflare-workers-and-pages';
 const CHECK_NAME = 'Cloudflare Pages';
@@ -37,11 +37,42 @@ export function checkRunsUrl(repo, sha) {
   return `https://api.github.com/repos/${repo}/commits/${sha}/check-runs?check_name=${encodeURIComponent(CHECK_NAME)}&filter=all&per_page=100`;
 }
 
-// Whether this module is the script node was asked to run. Comparing against
-// pathToFileURL keeps a path with a space working: a plain `file://` + path
-// would never match, and the gate would exit 0 having checked nothing.
-export function isEntryPoint(metaUrl, argv1) {
-  return Boolean(argv1) && metaUrl === pathToFileURL(argv1).href;
+// Passes on its own, so worth asking again: GitHub's own trouble, or its rate
+// limit, which it sends as a 429 or as a 403 with one of these headers.
+function isTemporary(res) {
+  return res.status >= 500 || res.status === 429 || (res.status === 403 && (res.headers.has('retry-after') || res.headers.get('x-ratelimit-remaining') === '0'));
+}
+
+// { checkRuns }, or { error, temporary } when GitHub didn't give them. A
+// request that hangs is given up after 30 s, so there is time to ask again.
+async function readCheckRuns(url, token) {
+  try {
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(30_000) });
+    if (!res.ok) return { error: `GitHub answered ${res.status}`, temporary: isTemporary(res) };
+    return { checkRuns: (await res.json()).check_runs || [] };
+  } catch (error) {
+    return { error: `no usable answer from GitHub: ${error.cause?.code ?? error.message}`, temporary: true };
+  }
+}
+
+export async function waitForDeploy({ repo, sha, token, waitSeconds }) {
+  const commit = sha.slice(0, 7);
+  const url = checkRunsUrl(repo, sha);
+  const deadline = Date.now() + waitSeconds * 1000;
+  for (;;) {
+    const { checkRuns, error, temporary } = await readCheckRuns(url, token);
+    if (error && !temporary) return { ok: false, message: `Cloudflare's report on ${commit} can't be read (${error}), so nothing shows the site is serving it.` };
+    const verdict = error ? 'unread' : cloudflareVerdict(checkRuns);
+    if (verdict === 'success') return { ok: true, message: `Cloudflare Pages deployed ${commit}.` };
+    if (verdict === 'failure') {
+      return { ok: false, message: `Cloudflare Pages reports its deploy of ${commit} failed. The site is not serving this commit; see the Cloudflare Pages check on the commit.` };
+    }
+    if (Date.now() >= deadline) {
+      const why = { unread: `Cloudflare's report still couldn't be read (${error})`, pending: 'Cloudflare Pages was still deploying', missing: 'Cloudflare Pages never reported on it' }[verdict];
+      return { ok: false, message: `After ${waitSeconds}s ${why}, so nothing shows the site is serving ${commit}. Check the Cloudflare dashboard (Workers & Pages → rokda-home → Deployments).` };
+    }
+    await new Promise((r) => setTimeout(r, 15000));
+  }
 }
 
 async function main(sha) {
@@ -50,31 +81,16 @@ async function main(sha) {
     console.error('usage: GITHUB_TOKEN=... GITHUB_REPOSITORY=owner/repo node scripts/wait-for-cloudflare.mjs <sha>');
     process.exit(2);
   }
-  const waitSeconds = Number(process.env.CLOUDFLARE_WAIT_SECONDS || 600);
-  const url = checkRunsUrl(GITHUB_REPOSITORY, sha);
-  const deadline = Date.now() + waitSeconds * 1000;
-  let verdict = 'missing';
-  for (;;) {
-    const res = await fetch(url, { headers: { Authorization: `Bearer ${GITHUB_TOKEN}`, Accept: 'application/vnd.github+json' } });
-    if (!res.ok) {
-      console.error(`wait-for-cloudflare: GitHub answered ${res.status} reading check runs.`);
-      process.exit(1);
-    }
-    verdict = cloudflareVerdict((await res.json()).check_runs || []);
-    if (verdict === 'success') {
-      console.log(`wait-for-cloudflare: Cloudflare Pages deployed ${sha.slice(0, 7)}.`);
-      return;
-    }
-    if (verdict === 'failure') {
-      console.error(`::error::Cloudflare Pages reports its deploy of ${sha.slice(0, 7)} failed. The site is not serving this commit; see the Cloudflare Pages check on the commit.`);
-      process.exit(1);
-    }
-    if (Date.now() >= deadline) break;
-    await new Promise((r) => setTimeout(r, 15000));
+  // Anything but a number would make a deadline that never comes.
+  const waitSeconds = process.env.CLOUDFLARE_WAIT_SECONDS || '600';
+  if (!/^\d+$/.test(waitSeconds)) {
+    console.error(`wait-for-cloudflare: CLOUDFLARE_WAIT_SECONDS must be a whole number of seconds, not "${waitSeconds}".`);
+    process.exit(2);
   }
-  const why = verdict === 'pending' ? 'was still deploying' : 'never reported on it';
-  console.error(`::error::After ${waitSeconds}s Cloudflare Pages ${why}, so nothing shows the site is serving ${sha.slice(0, 7)}. Check the Cloudflare dashboard (Workers & Pages → rokda-home → Deployments).`);
-  process.exit(1);
+  const { ok, message } = await waitForDeploy({ repo: GITHUB_REPOSITORY, sha, token: GITHUB_TOKEN, waitSeconds: Number(waitSeconds) });
+  if (ok) console.log(`wait-for-cloudflare: ${message}`);
+  else console.error(`::error::${message}`);
+  process.exit(ok ? 0 : 1);
 }
 
 if (isEntryPoint(import.meta.url, process.argv[1])) main(process.argv[2]);

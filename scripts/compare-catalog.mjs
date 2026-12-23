@@ -15,7 +15,7 @@
 //
 // scripts/verify-release.sh produces both files; run that instead.
 import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { isEntryPoint } from './entry-point.mjs';
 
 // kind|name|hash, one object per line, as psql -At -F '|' prints the
 // fingerprint query. The name may not contain '|'; the hash never does.
@@ -75,9 +75,7 @@ export function summarize(catalog) {
   return counts;
 }
 
-const isMainModule = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
-
-if (isMainModule) {
+if (isEntryPoint(import.meta.url, process.argv[1])) {
   const [builtPath, livePath] = process.argv.slice(2);
   if (!builtPath || !livePath) {
     console.error('usage: node scripts/compare-catalog.mjs <fresh-build.txt> <production.txt>');

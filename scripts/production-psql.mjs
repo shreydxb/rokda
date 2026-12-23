@@ -10,7 +10,7 @@
 //
 //   node scripts/production-psql.mjs <psql arguments...>
 import { spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { isEntryPoint } from './entry-point.mjs';
 import { assertSameProject, redact, splitDbUrl } from './export-applied-migrations.mjs';
 
 export function runProductionPsql({ dbUrl, projectRef, args, spawn = spawnSync, env = process.env }) {
@@ -44,9 +44,7 @@ export function runProductionPsql({ dbUrl, projectRef, args, spawn = spawnSync, 
   };
 }
 
-const isMainModule = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
-
-if (isMainModule) {
+if (isEntryPoint(import.meta.url, process.argv[1])) {
   let result;
   try {
     result = runProductionPsql({
