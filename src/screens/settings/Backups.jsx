@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabaseClient';
 import { EXPORT_DUE_DAYS, backupStatus } from '../../lib/backups';
 import { daysBetweenDays, householdDay, householdToday, parseDay } from '../../lib/day';
@@ -20,6 +20,8 @@ export default function Backups({ household, members = [], data, loading }) {
   const [form, setForm] = useState(() => ({ kind: 'export', result: 'passed', done_on: householdToday(), note: '' }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
+  // Details sent and not known to be saved -> the id they were sent under.
+  const unsureIdsRef = useRef(new Map());
 
   if (loading) return <div className="ov-skel" aria-busy="true" />;
 
@@ -43,16 +45,24 @@ export default function Backups({ household, members = [], data, loading }) {
     setError(null);
     try {
       // Who recorded it is set by the database, from the signed-in member.
-      const { error: insertError } = await supabase.from('backup_records').insert({
-        household_id: household.id,
-        kind: form.kind,
-        result: form.result,
-        done_on: form.done_on,
-        note: form.note.trim() || null,
-      });
-      if (insertError) throw insertError;
+      const row = { household_id: household.id, kind: form.kind, result: form.result, done_on: form.done_on, note: form.note.trim() || null };
+      // The same details keep one id until they are saved, so recording them
+      // again after a lost answer can't add a second row. Changed details are
+      // a record of their own: a record is never edited (SHR-466).
+      const key = JSON.stringify(row);
+      if (!unsureIdsRef.current.has(key)) unsureIdsRef.current.set(key, crypto.randomUUID());
+      const { error: insertError } = await supabase.from('backup_records').insert({ ...row, id: unsureIdsRef.current.get(key) });
+      // 23505 is the id refused: the try before saved it.
+      if (insertError && insertError.code !== '23505') throw insertError;
+      unsureIdsRef.current.delete(key);
     } catch (err) {
-      setError(`Couldn’t record the backup: ${err.message}. Press Record to try again.`);
+      // Only a refusal by the database carries a code. Without one the save
+      // may have gone through and only its answer been lost: History is read
+      // again to show it.
+      if (!err.code) reload();
+      setError(err.code
+        ? `Couldn’t record the backup: ${err.message}. Press Record to try again.`
+        : `Couldn’t tell whether the backup was recorded (${err.message}). Press Record again: the same details won’t be listed twice.`);
       return;
     } finally {
       setSaving(false);

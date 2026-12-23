@@ -739,9 +739,10 @@ went: Overview's Plan strip and To do say what it said.
 - **Backups**: when the data was last exported and last restored from an
   export, each with a chip (OK, Late, Failed or Missing), a form to record
   one (`backup_records`; not while the household hasn't loaded, and a
-  failed save says so and can be pressed again), and the history as a
-  table. Needs attention says
-  when an export is more than 35 days old or the last one failed.
+  failed save says so, or that it can't tell when no answer came, and can be
+  pressed again without listing the same details twice), and the history as
+  a table. Needs attention says when an export is more than 35 days old or
+  the last one failed.
 
 ## Telegram bot (`supabase/functions/telegram-webhook`)
 
