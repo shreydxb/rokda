@@ -42,21 +42,23 @@ export function trendLabels(series) {
 }
 
 // Change from N months before the latest point to the latest point, using
-// whatever snapshot is closest to that target month (there may be gaps).
+// whatever close is nearest to that target month (there may be gaps). Today's
+// own point is never the baseline: with the month just ended unclosed it was
+// the nearest, and no change showed (SHR-463).
 export function changeOverMonths(series, monthsAgo) {
   if (series.length < 2) return null;
   const latest = series[series.length - 1];
   const targetTime = new Date(latest.date.getFullYear(), latest.date.getMonth() - monthsAgo, 1).getTime();
   let closest = null;
   let closestDiff = Infinity;
-  for (const point of series) {
+  for (const point of series.slice(0, -1)) {
     const diff = Math.abs(point.date.getTime() - targetTime);
     if (diff < closestDiff) {
       closest = point;
       closestDiff = diff;
     }
   }
-  if (!closest || closest === latest) return null;
+  if (!closest) return null;
   const monthsSpanned = Math.round((latest.date - closest.date) / (30.44 * 86400000));
   if (monthsSpanned < monthsAgo * 0.75) return null; // not enough history yet
   const absolute = latest.net - closest.net;
