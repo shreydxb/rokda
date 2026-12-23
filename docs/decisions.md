@@ -6503,6 +6503,14 @@ the December review (SHR-411, pass 4; SHR-439):
 - **Recording a backup needs the household.** Record is disabled until it
   has loaded, and the form says to try again above. Any failed save frees
   the button, says what failed, and keeps what was typed.
+- **A backup recorded again after a lost answer is listed once** (SHR-466).
+  The form sends an id that stays the same while the details do, until they
+  are saved, and the database refusing it means the first try was saved.
+  Details changed in between are recorded on their own, and both are listed
+  if the first try went through: a record is never edited, and taking the
+  change for the first save would silently drop it. With no answer the
+  message says it can't tell, not that nothing was saved. Leaving the page
+  forgets the id, so History is the check then.
 - **A receipt photo that can't be loaded says so, with Try again.** That
   covers a link that can't be fetched and an image that fails, as on a link
   past its five minutes. Try again fetches a fresh link. A photo already on

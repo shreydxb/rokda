@@ -4,16 +4,25 @@ import { act } from 'react';
 import { renderScreen } from '../../test/renderScreen';
 
 // The screen's only write: recording a backup. The client is mocked so the
-// test sees exactly what it sends.
+// test sees exactly what it sends. Like the table, it refuses an id it already
+// has; `answerLost` saves the row and loses the answer, as supabase-js reports
+// a dropped connection.
 const inserts = [];
+const saved = new Map();
 let insertError = null;
 let insertThrows = null;
+let answerLost = false;
 vi.mock('../../lib/supabaseClient', () => ({
   supabase: {
     from: (table) => ({
       insert: (row) => {
         inserts.push({ table, row });
-        return insertThrows ? Promise.reject(insertThrows) : Promise.resolve({ error: insertError });
+        if (insertThrows) return Promise.reject(insertThrows);
+        if (insertError) return Promise.resolve({ error: insertError });
+        const id = row.id ?? crypto.randomUUID();
+        if (saved.has(id)) return Promise.resolve({ error: { code: '23505', message: 'duplicate key value violates unique constraint "backup_records_pkey"' } });
+        saved.set(id, row);
+        return Promise.resolve({ error: answerLost ? { code: '', message: 'TypeError: Failed to fetch' } : null });
       },
     }),
   },
@@ -32,14 +41,21 @@ const latest = () => screen.getByRole('region', { name: 'Latest' });
 const line = (kind) => within(latest()).getByText(kind).closest('.st-row');
 const form = () => screen.getByRole('region', { name: 'Record a backup' });
 const history = () => screen.getByRole('region', { name: 'History' });
+const pressRecord = () =>
+  act(async () => {
+    fireEvent.click(within(form()).getByRole('button', { name: 'Record' }));
+  });
+const notes = () => [...saved.values()].map((row) => row.note);
 
 // Settings -> Backups like the prototype (the revamp, phase 7b): Latest with a
 // chip each, a labelled form, and the history as a table.
 describe('Settings -> Backups', () => {
   beforeEach(() => {
     inserts.length = 0;
+    saved.clear();
     insertError = null;
     insertThrows = null;
+    answerLost = false;
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-10-15T10:00:00'));
   });
@@ -122,13 +138,13 @@ describe('Settings -> Backups', () => {
       fireEvent.click(within(form()).getByRole('button', { name: 'Record' }));
     });
     expect(inserts).toEqual([
-      { table: 'backup_records', row: { household_id: 'h1', kind: 'restore_drill', result: 'passed', done_on: '2026-10-15', note: 'Scratch project, deleted after' } },
+      { table: 'backup_records', row: { id: expect.any(String), household_id: 'h1', kind: 'restore_drill', result: 'passed', done_on: '2026-10-15', note: 'Scratch project, deleted after' } },
     ]);
     expect(reload).toHaveBeenCalled();
   });
 
   it('says so when recording fails', async () => {
-    insertError = { message: 'permission denied' };
+    insertError = { code: '42501', message: 'permission denied' };
     const { reload } = renderBackups();
     await act(async () => {
       fireEvent.click(within(form()).getByRole('button', { name: 'Record' }));
@@ -145,9 +161,47 @@ describe('Settings -> Backups', () => {
     await act(async () => {
       fireEvent.click(within(form()).getByRole('button', { name: 'Record' }));
     });
-    expect(within(form()).getByRole('alert').textContent).toBe('Couldn’t record the backup: Failed to fetch. Press Record to try again.');
+    expect(within(form()).getByRole('alert').textContent).toBe('Couldn’t tell whether the backup was recorded (Failed to fetch). Press Record again: the same details won’t be listed twice.');
     expect(within(form()).getByRole('button', { name: 'Record' }).disabled).toBe(false);
     expect(within(form()).getByLabelText('Note').value).toBe('Kept offline');
+  });
+
+  // SHR-466: the second save added an identical row.
+  it('records a backup once when the first answer is lost and Record is pressed again', async () => {
+    answerLost = true;
+    const { reload } = renderBackups();
+    fireEvent.change(within(form()).getByLabelText('Note'), { target: { value: 'Kept offline' } });
+    await pressRecord();
+    expect(within(form()).getByRole('alert').textContent).toBe('Couldn’t tell whether the backup was recorded (TypeError: Failed to fetch). Press Record again: the same details won’t be listed twice.');
+    expect(reload).not.toHaveBeenCalled();
+
+    answerLost = false;
+    await pressRecord();
+    expect(inserts).toHaveLength(2);
+    expect(notes()).toEqual(['Kept offline']);
+    expect(within(form()).queryByRole('alert')).toBeNull();
+    expect(within(form()).getByLabelText('Note').value).toBe('');
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  // A record is never edited, so what was changed must not be dropped as
+  // "already saved".
+  it('records changed details as their own record after a lost answer', async () => {
+    answerLost = true;
+    renderBackups();
+    fireEvent.change(within(form()).getByLabelText('Note'), { target: { value: 'Kept offline' } });
+    await pressRecord();
+    answerLost = false;
+    fireEvent.change(within(form()).getByLabelText('Note'), { target: { value: 'Kept in the safe' } });
+    await pressRecord();
+    expect(notes()).toEqual(['Kept offline', 'Kept in the safe']);
+  });
+
+  it('still records the same details twice when the first was answered', async () => {
+    renderBackups();
+    await pressRecord();
+    await pressRecord();
+    expect(saved.size).toBe(2);
   });
 
   it('will not record while the household has not loaded, and says what to retry', async () => {

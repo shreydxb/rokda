@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabaseClient';
 import { EXPORT_DUE_DAYS, backupStatus } from '../../lib/backups';
 import { daysBetweenDays, householdDay, householdToday, parseDay } from '../../lib/day';
@@ -20,6 +20,7 @@ export default function Backups({ household, members = [], data, loading }) {
   const [form, setForm] = useState(() => ({ kind: 'export', result: 'passed', done_on: householdToday(), note: '' }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
+  const attemptRef = useRef(null);
 
   if (loading) return <div className="ov-skel" aria-busy="true" />;
 
@@ -43,16 +44,22 @@ export default function Backups({ household, members = [], data, loading }) {
     setError(null);
     try {
       // Who recorded it is set by the database, from the signed-in member.
-      const { error: insertError } = await supabase.from('backup_records').insert({
-        household_id: household.id,
-        kind: form.kind,
-        result: form.result,
-        done_on: form.done_on,
-        note: form.note.trim() || null,
-      });
-      if (insertError) throw insertError;
+      const row = { household_id: household.id, kind: form.kind, result: form.result, done_on: form.done_on, note: form.note.trim() || null };
+      // The same details keep one id until they are saved, so recording them
+      // again after a lost answer can't add a second row. Changed details are
+      // a record of their own: a record is never edited (SHR-466).
+      const key = JSON.stringify(row);
+      if (attemptRef.current?.key !== key) attemptRef.current = { key, id: crypto.randomUUID() };
+      const { error: insertError } = await supabase.from('backup_records').insert({ ...row, id: attemptRef.current.id });
+      // 23505 is the id refused: the try before saved it.
+      if (insertError && insertError.code !== '23505') throw insertError;
+      attemptRef.current = null;
     } catch (err) {
-      setError(`Couldn’t record the backup: ${err.message}. Press Record to try again.`);
+      // Only a refusal by the database carries a code. Without one the save
+      // may have gone through and only its answer been lost.
+      setError(err.code
+        ? `Couldn’t record the backup: ${err.message}. Press Record to try again.`
+        : `Couldn’t tell whether the backup was recorded (${err.message}). Press Record again: the same details won’t be listed twice.`);
       return;
     } finally {
       setSaving(false);
