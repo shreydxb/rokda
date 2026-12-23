@@ -54,19 +54,23 @@ let holdingFilters: (string | null)[] = [];
 let dividendSymbols: Record<string, unknown>[] | null = [];
 let dividendRecords: Record<string, unknown>[] = [];
 let earnCalls = 0;
+// The checks on record, as dividend_feed_state lists them: longest ago first.
+let feedState: Record<string, unknown>[] = [];
+let feedStateOrders: (string | null)[] = [];
 // The FDs fd-accrual finds, what it wrote to each, and one whose write fails.
 let fdAccounts: Record<string, unknown>[] = [];
 let fdFilters: string[] = [];
 let fdPatches: { id: string | null; body: Record<string, unknown> }[] = [];
 let failFdUpdate: string | null = null;
-// A price or rate provider's answer for this test, by host name, in place of
-// the default below.
-// Database writes refused in this test, by name: "set_holding_price",
-// "holdings GET", "holdings PATCH", "fx_rates", "fx_rate_history" or
-// "households". And the order each read of the holdings asked for.
+// Database calls refused in this test, by name: "set_holding_price",
+// "holdings GET", "holdings PATCH", "fx_rates", "fx_rate_history",
+// "households", "dividend_feed_state" or "earn_dividends". And the order each
+// read of the holdings asked for.
 let refuse = new Set<string>();
 let holdingOrders: (string | null)[] = [];
 const refusal = (name: string) => json({ code: "42501", message: `refused ${name}` }, 403);
+// A provider's answer for this test, by host name, in place of the default
+// below.
 let providerAnswer: Record<string, (req: Request, url: URL) => Response | Promise<Response>> = {};
 
 function json(body: unknown, status = 200): Response {
@@ -132,6 +136,11 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.origin === SUPABASE_URL && url.pathname === "/rest/v1/rpc/dividend_symbols") {
     return dividendSymbols === null ? new Response(null, { status: 204 }) : json(dividendSymbols);
   }
+  if (url.origin === SUPABASE_URL && url.pathname === "/rest/v1/dividend_feed_state") {
+    if (refuse.has("dividend_feed_state")) return refusal("dividend_feed_state");
+    feedStateOrders.push(url.searchParams.get("order"));
+    return json(feedState);
+  }
   if (url.origin === SUPABASE_URL && url.pathname === "/rest/v1/rpc/record_dividend_fetch") {
     dividendRecords.push(await req.json());
     return json({ ok: true, listed: 0, changed_past: 0 });
@@ -189,8 +198,9 @@ const priceRefresh = registered("price-refresh");
 const PRICE_TIMING = { ...priceModule.timing };
 const dividendModule = await import("../dividend-refresh/index.ts");
 const dividendRefresh = registered("dividend-refresh");
+const DIVIDEND_TIMING = { ...dividendModule.timing };
 // Alpha Vantage calls are spaced twelve seconds apart; not in a test.
-// (Its request limit is set for each test, with price-refresh's.)
+// (Its limits are set for each test, with price-refresh's.)
 dividendModule.timing.sleep = () => Promise.resolve();
 
 // A request as the cron job or the browser would send it: `token` goes in the
@@ -219,6 +229,8 @@ function test(name: string, fn: () => Promise<void>): void {
       dividendSymbols = [];
       dividendRecords = [];
       earnCalls = 0;
+      feedState = [];
+      feedStateOrders = [];
       fdAccounts = [];
       fdFilters = [];
       fdPatches = [];
@@ -229,7 +241,7 @@ function test(name: string, fn: () => Promise<void>): void {
       // A provider gets a twentieth of a second, and Twelve Data's pause
       // between batches is skipped: the limits, not their length, are tested.
       Object.assign(priceModule.timing, { requestMs: 50, budgetMs: 2_000, twelveDataPauseMs: 0 });
-      dividendModule.timing.requestMs = 50;
+      Object.assign(dividendModule.timing, { requestMs: 50, budgetMs: 2_000, alphaVantageSpacingMs: 0 });
       Deno.env.delete("ALPHAVANTAGE_API_KEY");
       await fn();
     },
@@ -498,6 +510,7 @@ test("price-refresh gives up on the exchange rate when it doesn't answer, and st
   const body = await res.json();
   assertEquals(body.fx.ok, false);
   assertEquals(body.fx.error, "No answer within 0.05 s");
+  assertEquals(body.fx.lastRateInUse, true);
   assertEquals(priceWrites.length, 1, "the holdings were not priced");
 });
 
@@ -596,6 +609,8 @@ test("price-refresh reports a refused rate write, and still makes the others", a
     assertEquals(body.fx.ok, false, table);
     assert(String(body.fx.error).includes(`refused ${table}`), `${table}: ${body.fx.error}`);
     assertEquals(body.fx.rate, 24, table);
+    // Holdings are valued from the households' rate alone.
+    assertEquals(body.fx.lastRateInUse, table === "households", table);
     for (const write of ["POST supabase.test/rest/v1/fx_rates", "POST supabase.test/rest/v1/fx_rate_history", "PATCH supabase.test/rest/v1/households"]) {
       assert(requests.includes(write), `${table} refused: ${write} was not attempted`);
     }
@@ -621,7 +636,7 @@ test("dividend-refresh refuses every caller without the secret, and touches noth
 test("dividend-refresh runs for the nightly job's secret: the shares it follows, then earning", async () => {
   const res = await call(dividendRefresh, "POST", null, SCHEDULER_SECRET);
   assertEquals(res.status, 200);
-  assertEquals(requests, [LOOKUP, "POST supabase.test/rest/v1/rpc/dividend_symbols", "POST supabase.test/rest/v1/rpc/earn_dividends"]);
+  assertEquals(requests, [LOOKUP, "POST supabase.test/rest/v1/rpc/dividend_symbols", "GET supabase.test/rest/v1/dividend_feed_state", "POST supabase.test/rest/v1/rpc/earn_dividends"]);
   assertEquals(earnCalls, 1);
   await res.body?.cancel();
 });
@@ -659,6 +674,59 @@ test("dividend-refresh gives up on a source that doesn't answer, and still earns
   const body = await res.json();
   assertEquals(body.failures, 1);
   assertEquals(dividendRecords.map((r) => (r.p_result as { error?: string }).error), ["No answer within 0.05 s", "No answer within 0.05 s"]);
+  assertEquals(earnCalls, 1);
+});
+
+// The run has a fixed time too (SHR-454): Supabase stops the function at
+// 150 s and the nightly job stops waiting at 120, and earning comes last.
+test("dividend-refresh leaves time to earn, and for all of Alpha Vantage's calls", () => {
+  assert(DIVIDEND_TIMING.budgetMs + 20_000 <= 120_000, `budget ${DIVIDEND_TIMING.budgetMs} ms`);
+  assert(4 * DIVIDEND_TIMING.alphaVantageSpacingMs + DIVIDEND_TIMING.requestMs <= DIVIDEND_TIMING.budgetMs, "the fifth call would not be made");
+  return Promise.resolve();
+});
+
+test("dividend-refresh stops asking when many sources stall, and still earns", async () => {
+  dividendSymbols = Array.from({ length: 25 }, (_, i) => followed(`S${i}.NS`, "yahoo"));
+  // Time for one request, not two, with room for a slow machine.
+  Object.assign(dividendModule.timing, { requestMs: 200, budgetMs: 300 });
+  providerAnswer["query1.finance.yahoo.com"] = (req) => stall(req);
+  const res = await call(dividendRefresh, "POST", null, SCHEDULER_SECRET);
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals([body.yahoo, body.failures, body.skipped], [1, 1, 24]);
+  assertEquals(requests.filter((r) => r.includes("yahoo")).length, 1);
+  // A share it skipped was not tried: no failure is recorded for it.
+  assertEquals([...new Set(dividendRecords.map((r) => r.p_symbol))], ["S0.NS"]);
+  assertEquals(earnCalls, 1);
+});
+
+test("dividend-refresh reads the shares tried longest ago first, so ones it skipped lead the next night", async () => {
+  dividendSymbols = ["A.NS", "B.NS", "C.NS", "D.NS"].map((s) => followed(s, "yahoo"));
+  // A and B were tried last night and failed, C was skipped, D is new.
+  feedState = ["C.NS", "A.NS", "B.NS"].map((symbol) => ({ symbol }));
+  const res = await call(dividendRefresh, "POST", null, SCHEDULER_SECRET);
+  await res.body?.cancel();
+  assertEquals(dividendRecords.filter((r) => r.p_kind === "dividends").map((r) => r.p_symbol), ["D.NS", "C.NS", "A.NS", "B.NS"]);
+  assertEquals(feedStateOrders, ["last_attempt_at.asc.nullsfirst"]);
+});
+
+test("dividend-refresh still reads every share when it can't tell which were tried longest ago", async () => {
+  dividendSymbols = ["A.NS", "B.NS"].map((s) => followed(s, "yahoo"));
+  refuse.add("dividend_feed_state");
+  const res = await call(dividendRefresh, "POST", null, SCHEDULER_SECRET);
+  assertEquals(res.status, 200);
+  assertEquals((await res.json()).yahoo, 2);
+  assertEquals(earnCalls, 1);
+});
+
+test("dividend-refresh reads Alpha Vantage even when Yahoo stalls for the whole run", async () => {
+  dividendSymbols = [followed("A.NS", "yahoo"), followed("B.NS", "yahoo"), followed("XYZ", "alphavantage")];
+  Object.assign(dividendModule.timing, { requestMs: 200, budgetMs: 300 });
+  Deno.env.set("ALPHAVANTAGE_API_KEY", "test-key");
+  providerAnswer["query1.finance.yahoo.com"] = (req) => stall(req);
+  const res = await call(dividendRefresh, "POST", null, SCHEDULER_SECRET);
+  const body = await res.json();
+  assertEquals([body.yahoo, body.alphavantage, body.skipped], [1, 2, 1]);
   assertEquals(earnCalls, 1);
 });
 

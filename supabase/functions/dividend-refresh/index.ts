@@ -29,19 +29,31 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
 
-// Alpha Vantage's free key is reported to allow five calls a minute, so its
-// calls are spaced twelve seconds apart. Each source gets ten seconds to
-// answer, so one that stalls can't keep the run from earning (SHR-430).
-// Replaceable so tests need not wait.
-export const timing = { requestMs: 10_000, sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)) };
-const ALPHA_VANTAGE_SPACING_MS = 12_000;
+// How long a source gets to answer, and how long the run's requests may take
+// in all. Supabase stops the function at 150 s and the nightly job stops
+// waiting at 120, so however many sources stall, the requests end by 90 and
+// the earning step still runs (SHR-454). Alpha Vantage's free key is reported
+// to allow five calls a minute, so its calls start twelve seconds apart; all
+// five fit in the 90. Replaceable so tests need not wait.
+export const timing = {
+  requestMs: 10_000,
+  budgetMs: 90_000,
+  alphaVantageSpacingMs: 12_000,
+  sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+};
+
+// Whether a request, after waiting `wait` ms, can still finish by the run's
+// deadline. One that can't is not started: nothing is recorded for its share.
+function hasTime(deadline: number, wait = 0): boolean {
+  return deadline - Date.now() >= wait + timing.requestMs;
+}
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
 
 // A response's JSON, or a thrown error when there is none to read. Yahoo
 // answers an unknown symbol with a 404 that still carries its error, which
 // the parser reads as a failure.
-async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
+async function fetchJson(url: string, init: RequestInit = {}): Promise<unknown> {
   const res = await providerFetch(url, init, timing.requestMs);
   const body = await res.json().catch(() => null);
   if (body === null && !res.ok) throw new Error(`HTTP ${res.status}`);
@@ -57,7 +69,25 @@ async function record(symbol: string, provider: string, kind: "dividends" | "spl
   return !error && result.ok;
 }
 
+// Yahoo's shares, the ones tried longest ago first: a share the last run had no
+// time for goes ahead of those it tried, whether they answered or not. The
+// last success can't tell those apart when a source is down. Without the
+// record of tries the shares are read in the order given.
+async function triedLongestAgoFirst(symbols: string[]): Promise<string[]> {
+  const { data, error } = await supabase
+    .from("dividend_feed_state")
+    .select("symbol")
+    .eq("provider", "yahoo")
+    .eq("kind", "dividends")
+    .order("last_attempt_at", { ascending: true, nullsFirst: true });
+  if (error) console.error(`dividend_feed_state: ${error.message}`);
+  // A share never tried is not on record, and -1 puts it first.
+  const place = (data ?? []).map((row) => row.symbol);
+  return symbols.toSorted((a, b) => place.indexOf(a) - place.indexOf(b));
+}
+
 Deno.serve(async (req) => {
+  const deadline = Date.now() + timing.budgetMs;
   if (!(await schedulerSecretMatches(presentedSchedulerSecret(req), () => supabase.rpc("get_scheduler_secret")))) {
     return new Response(JSON.stringify({ error: "forbidden" }), { status: 403, headers: JSON_HEADERS });
   }
@@ -71,30 +101,44 @@ Deno.serve(async (req) => {
   let yahoo = 0;
   let alphavantage = 0;
   let failures = 0;
+  let skipped = 0;
 
   // Splits first, so the dividends recorded next are put back on their
   // ex-date's basis from splits the same answer gave.
-  for (const symbol of planYahooSymbols(symbols, now)) {
-    let parsed: ReturnType<typeof parseYahooChart>;
-    try {
-      parsed = parseYahooChart(await fetchJson(yahooUrl(symbol), {
-        headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36" },
-      }));
-    } catch (err) {
-      parsed = { dividends: failure(err), splits: failure(err) };
+  const readYahoo = async () => {
+    const planned = await triedLongestAgoFirst(planYahooSymbols(symbols, now));
+    for (const [i, symbol] of planned.entries()) {
+      if (!hasTime(deadline)) {
+        skipped += planned.length - i;
+        return;
+      }
+      let parsed: ReturnType<typeof parseYahooChart>;
+      try {
+        parsed = parseYahooChart(await fetchJson(yahooUrl(symbol), {
+          headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36" },
+        }));
+      } catch (err) {
+        parsed = { dividends: failure(err), splits: failure(err) };
+      }
+      const splitsOk = await record(symbol, "yahoo", "splits", parsed.splits);
+      const dividendsOk = await record(symbol, "yahoo", "dividends", parsed.dividends);
+      yahoo += 1;
+      if (!splitsOk || !dividendsOk) failures += 1;
     }
-    const splitsOk = await record(symbol, "yahoo", "splits", parsed.splits);
-    const dividendsOk = await record(symbol, "yahoo", "dividends", parsed.dividends);
-    yahoo += 1;
-    if (!splitsOk || !dividendsOk) failures += 1;
-  }
+  };
 
   const key = Deno.env.get("ALPHAVANTAGE_API_KEY");
-  if (key) {
+  const readAlphaVantage = async (key: string) => {
     const calls = planAlphaVantageCalls(symbols, now);
-    for (let i = 0; i < calls.length; i++) {
-      if (i > 0) await timing.sleep(ALPHA_VANTAGE_SPACING_MS);
-      const { fn, symbol } = calls[i];
+    let nextStart = 0;
+    for (const [i, { fn, symbol }] of calls.entries()) {
+      const wait = Math.max(0, nextStart - Date.now());
+      if (!hasTime(deadline, wait)) {
+        skipped += calls.length - i;
+        return;
+      }
+      if (wait > 0) await timing.sleep(wait);
+      nextStart = Date.now() + timing.alphaVantageSpacingMs;
       let result: FetchResult<unknown>;
       try {
         const body = await fetchJson(alphaVantageUrl(fn, symbol, key));
@@ -106,13 +150,16 @@ Deno.serve(async (req) => {
       alphavantage += 1;
       if (!ok) failures += 1;
     }
-  }
+  };
+
+  // Side by side, so one source that stalls doesn't use up the other's time.
+  await Promise.all([readYahoo(), key ? readAlphaVantage(key) : null]);
 
   // A failed earning fails the run: the job's own record shows an error
   // status, not a success with the failure inside (SHR-430).
   const { data: earned, error: earnError } = await supabase.rpc("earn_dividends");
   return new Response(
-    JSON.stringify({ yahoo, alphavantage, failures, alphavantage_key: Boolean(key), earned: earnError ? { error: earnError.message } : earned }),
+    JSON.stringify({ yahoo, alphavantage, failures, skipped, alphavantage_key: Boolean(key), earned: earnError ? { error: earnError.message } : earned }),
     { status: earnError ? 500 : 200, headers: JSON_HEADERS },
   );
 });

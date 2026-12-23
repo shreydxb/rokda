@@ -333,7 +333,7 @@ describe('Investments: the findings left for later', () => {
     render([VWRA, AAPL]);
     await press(screen.getByRole('button', { name: 'Refresh prices' }));
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(document.querySelector('.ds-banner').textContent).toContain('Prices refreshed, but the exchange rates didn’t: rate feed down.');
+    expect(document.querySelector('.ds-banner').textContent).toContain('The exchange rates didn’t refresh: rate feed down. Rupee holdings are valued at the last rate.');
   });
 
   it('keeps Try again from starting a second refresh while one runs', async () => {
@@ -438,5 +438,48 @@ describe('Investments: a refresh says what failed', () => {
     render([VWRA, AAPL]);
     await refresh();
     expect(document.querySelector('.ds-banner-warn').textContent).toContain('VWRA and AAPL weren’t reached in time; the next refresh starts with them.');
+  });
+
+  // SHR-455: every kind of failure is named, not only the first.
+  const banners = () => [...document.querySelectorAll('.ds-banner')].map((b) => b.querySelector('.ds-banner-text').textContent);
+
+  it('names every kind of failure a refresh hit, in order, with one Try again', async () => {
+    const holding = (id, extra) => ({ ...AAPL, id, name: id, ...extra });
+    // A price that wasn't saved leaves its error on the holding, and one not
+    // reached keeps an old error: each is named once, for what this refresh did.
+    const list = [
+      holding('Unsaved', { price_fetch_error: 'Price came in but wasn’t saved: refused' }),
+      holding('Unreached', { price_fetch_error: 'an older failure' }),
+      holding('Failing', { price_fetch_error: 'symbol not found' }),
+    ];
+    invoke = async () => ({
+      data: { fx: { ok: false, error: 'rate feed down', lastRateInUse: true }, holdings: { ok: true, notSaved: ['Unsaved'], notReached: ['Unreached'] } },
+      error: null,
+    });
+    render(list);
+    await refresh();
+    expect(banners()).toEqual([
+      'Unsaved came in but wasn’t saved, so its last saved price is shown.',
+      'The exchange rates didn’t refresh: rate feed down. Rupee holdings are valued at the last rate.',
+      'Unreached wasn’t reached in time; the next refresh starts with it.',
+      'Failing didn’t refresh, so its price may be old.',
+    ]);
+    expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1);
+  });
+
+  it('names failed exchange rates beside a refresh that couldn’t read the holdings', async () => {
+    invoke = async () => ({ data: { fx: { ok: false, error: 'rate feed down' }, holdings: { ok: false, error: 'permission denied' } }, error: null });
+    render([VWRA, AAPL]);
+    await refresh();
+    expect(banners()).toHaveLength(2);
+    expect(banners()[0]).toContain('Couldn’t refresh prices: permission denied.');
+    expect(banners()[1]).toContain('The exchange rates didn’t refresh: rate feed down.');
+  });
+
+  it('doesn’t say the last rate is in use when only the history missed the day’s rate', async () => {
+    invoke = async () => ({ data: { fx: { ok: false, error: 'the day’s rate wasn’t kept in the history: refused', lastRateInUse: false }, holdings: { ok: true } }, error: null });
+    render([VWRA, AAPL]);
+    await refresh();
+    expect(banners()).toEqual(['The exchange rates refreshed, but the day’s rate wasn’t kept in the history: refused.']);
   });
 });

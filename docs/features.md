@@ -461,9 +461,11 @@ Net worth, which holds the accounts.
   time for (a refresh stops asking after 100 seconds, and the next starts
   with what it missed) and holdings whose feed failed are each named in a
   warning banner, and exchange rates that failed while the prices came in
-  have a warning of their own. A missing, blank or zero price from a feed
-  is a failed lookup, never a price. Try again waits while a refresh
-  runs. Then one strip: Value, Invested,
+  have a warning of their own, which says rupee holdings are valued at the
+  last rate only when they are. A refresh that hits several of these shows a
+  banner for each, the first with Try again, which waits while a refresh
+  runs. A missing, blank or zero price from a feed is a failed lookup, never
+  a price. Then one strip: Value, Invested,
   Profit not yet taken (and its share of cost), Profit on sales this year (in
   dirhams, a rupee sale at its own day's rate; how many sales, after tax, and
   any awaiting the broker's tax) and Change today. **Value over time** draws
@@ -921,7 +923,9 @@ went: Overview's Plan strip and To do say what it said.
 A job that fails answers with an error status: `dividend-refresh` when earning
 the dividends fails, `fd-accrual` when any account was left behind. A night
 with nothing to do succeeds. Every request to a price, rate or dividend source
-gives up after ten seconds.
+gives up after ten seconds. `dividend-refresh` stops asking its sources after
+90 seconds, so it always goes on to work out what was earned; the shares it
+had no time for are read first the next night.
 `price-refresh` runs for the job, or for a signed-in household member pressing
 Refresh prices on the Investments screen. The bot's webhook needs its own shared
 secret. Every secret is compared in constant time.

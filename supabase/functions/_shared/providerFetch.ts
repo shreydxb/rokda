@@ -6,12 +6,10 @@
 // and then stall; the answer comes back already read, so reading it again
 // cannot wait.
 
-export const PROVIDER_TIMEOUT_MS = 10_000;
-
 // Statuses whose response may not carry a body.
-const NO_BODY = new Set([101, 103, 204, 205, 304]);
+const NO_BODY = new Set([204, 205, 304]);
 
-export async function providerFetch(url: string, init: RequestInit = {}, ms = PROVIDER_TIMEOUT_MS): Promise<Response> {
+export async function providerFetch(url: string, init: RequestInit, ms: number): Promise<Response> {
   try {
     const res = await fetch(url, { ...init, signal: AbortSignal.timeout(ms) });
     const text = await res.text();

@@ -16,7 +16,7 @@
 - Timeout message: `No answer within ${ms / 1000} s`.
 - Blank-price message: `No price in response` (Yahoo, Twelve Data), `No NAV in response` (MFAPI), `Coin not found` (CoinGecko).
 - No migration. Fixture names stay generic. No household figures anywhere.
-- Deno: `/tmp/claude-0/s/478465744027/scratchpad/deno/node_modules/.bin/deno`. Delete `supabase/functions/deno.lock` afterwards, and restore the root `deno.lock` if Deno changes it (SHR-444).
+- Run the Deno checks with `deno`. Delete `supabase/functions/deno.lock` afterwards, and restore the root `deno.lock` if Deno changes it (SHR-444).
 
 ## Review Focus
 
