@@ -3,6 +3,7 @@ import { screen, fireEvent, within } from '@testing-library/react';
 import { act, useState } from 'react';
 import { MemoryRouter, useLocation, useNavigationType } from 'react-router';
 import { renderScreen } from '../../test/renderScreen';
+import { historySettled } from '../../test/historySettled';
 import { ScopeProvider } from '../../lib/ScopeContext';
 import { CurrencyProvider } from '../../lib/CurrencyContext';
 
@@ -87,7 +88,7 @@ const nameField = () => screen.getByPlaceholderText('e.g. VWRA');
 const pickTab = (name) =>
   act(async () => {
     fireEvent.click(screen.getByRole('tab', { name }));
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await historySettled();
   });
 
 describe('the holding drawer', () => {
@@ -274,7 +275,7 @@ describe('the holding drawer after a save or a delete', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
       // The entry that guards Back goes first, in a task of its own.
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      await historySettled();
     });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(where()).toBe('/wealth?tab=investments');
@@ -300,25 +301,23 @@ describe('the holding drawer after a save or a delete', () => {
 
 // The minor findings 5b left for later (SHR-387).
 describe('the holding drawer: the findings left for later', () => {
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
-
   it('asks before Back takes unsaved changes away', async () => {
     // A guard an earlier test left is taken away as it unmounts, in a task of
     // its own; this starts once that is done, on an entry of its own.
-    await act(settle);
+    await act(historySettled);
     window.history.pushState(null, '');
     open('/wealth?tab=investments&holding=h2');
     fireEvent.change(nameField(), { target: { value: 'AAPL renamed' } });
     expect(window.history.state?.rokdaBackGuard).toBe(true);
     await act(async () => {
       window.history.back();
-      await settle();
+      await historySettled();
     });
     expect(screen.getByText('Discard changes?')).toBeTruthy();
     expect(nameField().value).toBe('AAPL renamed');
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
-      await settle();
+      await historySettled();
     });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(window.history.state?.rokdaBackGuard).toBeUndefined();

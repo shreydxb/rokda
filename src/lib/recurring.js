@@ -142,19 +142,13 @@ export function upcomingItems(rows, days, now = new Date()) {
 // convenience it exists for -- see its own comment). Checking payment
 // status needs the opposite: the occurrence one cadence step BEHIND that,
 // which is the cycle that just came due and hasn't been confirmed paid yet.
-// If the schedule's very first occurrence hasn't even arrived (n === 0, the
-// anchor itself is still in the future), there is no past cycle to check --
-// only "upcoming" applies.
+// If the schedule's very first occurrence hasn't even arrived (lastDueOccurrence
+// is null), there is no past cycle to check -- only "upcoming" applies.
 export function billStatus(row, transactions, now = new Date()) {
   const today = startOfDay(now);
-  let n = 0;
-  let occurrence = occurrenceAt(row.next_due_date, row.cadence, 0, row.interval_count);
-  while (occurrence < today && n < 1000) {
-    n += 1;
-    occurrence = occurrenceAt(row.next_due_date, row.cadence, n, row.interval_count);
-  }
-  const isPastCycle = n > 0;
-  const due = isPastCycle ? occurrenceAt(row.next_due_date, row.cadence, n - 1, row.interval_count) : occurrence;
+  const lastDue = lastDueOccurrence(row.next_due_date, row.cadence, now, row.interval_count);
+  const isPastCycle = lastDue !== null;
+  const due = lastDue ?? parseDay(row.next_due_date);
   // Past its last date, a schedule has nothing left to pay.
   if (row.ends_on && due > parseDay(row.ends_on)) return { label: 'Ended', tone: 'mute', needsAction: false, posted: false, due: null };
 

@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { renderScreen } from '../../test/renderScreen';
+import { historySettled } from '../../test/historySettled';
 import { ScopeProvider } from '../../lib/ScopeContext';
 import { CurrencyProvider } from '../../lib/CurrencyContext';
 import GoalDrawer from './GoalDrawer';
@@ -49,7 +50,6 @@ describe('GoalDrawer: closing', () => {
 
 // Planning's leftovers from the revamp (SHR-387).
 describe('GoalDrawer: a goal that is not there', () => {
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
   const tree = (goals, entry = '/planning?tab=goals&goal=g1') => (
     <MemoryRouter initialEntries={[entry]}>
       <GoalDrawer household={{ id: 'h' }} members={[]} data={{ goals, goalContributions: [], goalAllocations: [], reload: vi.fn() }} />
@@ -79,14 +79,14 @@ describe('GoalDrawer: a goal that is not there', () => {
   });
 
   it('asks before Back takes unsaved changes away', async () => {
-    await act(settle);
+    await act(historySettled);
     window.history.pushState(null, '');
     renderScreen(tree([GOAL]));
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'New car' } });
     expect(window.history.state?.rokdaBackGuard).toBe(true);
     await act(async () => {
       window.history.back();
-      await settle();
+      await historySettled();
     });
     expect(screen.getByText('Discard changes?')).toBeTruthy();
     expect(screen.getByLabelText('Name').value).toBe('New car');

@@ -3,6 +3,7 @@ import { screen, within, fireEvent } from '@testing-library/react';
 import { act, useState } from 'react';
 import { MemoryRouter, useLocation, useNavigationType } from 'react-router';
 import { renderScreen } from '../../test/renderScreen';
+import { historySettled } from '../../test/historySettled';
 
 // The account drawer (the revamp, phase 5a; design/prototype openAccount,
 // cycleBody, cardStatements): an account opened through the address,
@@ -62,11 +63,10 @@ const dialog = () => screen.getByRole('dialog');
 // A click and what it sets going: leaving an editor with unsaved work first
 // takes away the entry that guards Back (lib/useBackGuard.js), which the
 // browser does in a task of its own.
-const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 async function click(el) {
   await act(async () => {
     fireEvent.click(el);
-    await settle();
+    await historySettled();
   });
 }
 
@@ -326,7 +326,7 @@ describe('The account drawer: the findings left for later', () => {
   it('asks before Back takes unsaved changes away, and leaves nothing behind once saved', async () => {
     // A guard an earlier test left is taken away as it unmounts, in a task
     // of its own; this starts once that is done, on an entry of its own.
-    await act(settle);
+    await act(historySettled);
     window.history.pushState(null, '');
     const before = window.history.length;
     open('/wealth?account=Current');
@@ -334,7 +334,7 @@ describe('The account drawer: the findings left for later', () => {
     expect(window.history.length).toBe(before + 1);
     await act(async () => {
       window.history.back();
-      await settle();
+      await historySettled();
     });
     expect(screen.getByText('Discard changes?')).toBeTruthy();
     expect(screen.getByLabelText('Name').value).toBe('Main current');

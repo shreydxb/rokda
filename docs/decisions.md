@@ -6479,7 +6479,9 @@ opened (SHR-424).
   (`changeCaption` in `src/lib/netWorth.js`): "this month" when the month
   just ended is closed, otherwise "since <month> closed". It used to say
   "this month" whatever the baseline, and added "since" the chart's first
-  month, which is not where the change starts.
+  month, which is not where the change starts. A close 12 months old or more
+  is named with its year ("since October 2025 closed"): its month alone reads
+  as the latest one of that name (SHR-472).
   With the month just ended not closed, the change is measured from the
   close nearest to a month ago, never from today's own point, which was
   often nearer and left no change showing (SHR-463). The 12-month change uses

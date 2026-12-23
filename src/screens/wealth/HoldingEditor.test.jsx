@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, fireEvent, cleanup, within } from '@testing-library/react';
 import { act } from 'react';
 import { renderScreen } from '../../test/renderScreen';
+import { historySettled } from '../../test/historySettled';
 
 // A minimal, realistic simulation of the `holdings` table: upsert on `id`
 // either inserts (id not present yet) or updates in place (id already
@@ -404,7 +405,7 @@ describe('a holding\'s trades', () => {
   const tab = (name) =>
     act(async () => {
       fireEvent.click(screen.getByRole('tab', { name }));
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      await historySettled();
     });
 
   it('lists a traded holding\'s trades newest first, with brokerage, tax and profit', async () => {
@@ -655,7 +656,7 @@ describe('a holding\'s trades', () => {
     // Discard first takes away the entry that guards Back, in a task of its own.
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      await historySettled();
     });
     expect(onClose).toHaveBeenCalledTimes(1);
     cleanup();
@@ -674,7 +675,7 @@ describe('a holding\'s trades', () => {
     expect(screen.getByText('Discard this dividend?')).toBeTruthy();
     await act(async () => {
       fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      await historySettled();
     });
     expect(onClose).toHaveBeenCalledTimes(1);
     cleanup();

@@ -13,7 +13,7 @@
 // table — rather than the reviewer's insert/update pair; the assertion (one
 // holding exists after the retry, save succeeds) is unchanged.
 import { it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, fireEvent, screen, cleanup } from '@testing-library/react';
+import { render, fireEvent, screen, cleanup, waitFor } from '@testing-library/react';
 import { act } from 'react';
 
 const db = vi.hoisted(() => ({ holdings: new Map(), attempts: 0 }));
@@ -55,11 +55,10 @@ it('a failed initial insert can be retried when nothing was committed', async ()
 
   await act(async () => {
     fireEvent.submit(document.querySelector('form'));
-    // The entry that guards Back goes before onSaved, in a task of its own
-    // (lib/useBackGuard.js).
-    await new Promise((resolve) => setTimeout(resolve, 30));
   });
 
+  // The entry that guards Back goes before onSaved, in a task of its own
+  // (lib/useBackGuard.js).
+  await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
   expect(db.holdings.size).toBe(1);
-  expect(onSaved).toHaveBeenCalledOnce();
 });

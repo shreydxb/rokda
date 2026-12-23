@@ -132,10 +132,13 @@ export function costInYear(costs = [], people = [], year, retireYear, fx = 1) {
 // The share of this year still to come. The plan starts today, so this year
 // is credited with that share of its saving, growth, spending and income, not
 // a whole year's: from 2 January or from 30 December the answer was the same.
+// Read off the calendar and the clock: where the clocks change, elapsed time
+// is an hour more or less (SHR-473).
 export function yearLeft(now) {
-  const start = new Date(now.getFullYear(), 0, 1);
-  const next = new Date(now.getFullYear() + 1, 0, 1);
-  return (next - now) / (next - start);
+  const clock = (d) => d.getTime() - d.getTimezoneOffset() * 60000;
+  const start = clock(new Date(now.getFullYear(), 0, 1));
+  const next = clock(new Date(now.getFullYear() + 1, 0, 1));
+  return (next - clock(now)) / (next - start);
 }
 
 // Other income in a year without work, with income set in rupees worth `fx`

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { agesIn, datedIncomesOnTimeline, earliestStop, extraSavingNeeded, goalsOnTimeline, lifePlan, maxRetirementSpend, planEndYear, potNeededAt, yearLeft } from './lifePlan';
 import { lifePlanBasis } from './lifePlanBasis';
 import { realReturn } from './forecast';
@@ -42,6 +42,7 @@ describe('lifePlan: who is planned for, and until when', () => {
 });
 
 describe('lifePlan: the timeline', () => {
+  afterEach(() => vi.unstubAllEnvs());
   it('grows the pot and adds each year\'s saving at its end until work stops', () => {
     const plan = lifePlan(base);
     let pot = 500_000;
@@ -118,9 +119,16 @@ describe('lifePlan: the timeline', () => {
 
   // This year was credited with a whole year of saving and growth, so the
   // answer was the same on 2 January and on 30 December (Planning audit, 0b-D).
-  it('credits this year with only the share of it still to come', () => {
+  // New York's clocks go back in November, an hour that is not part of any
+  // day's share (SHR-473).
+  it.each(['America/New_York', 'Asia/Dubai'])('counts the share of this year still to come by the calendar in %s', (zone) => {
+    vi.stubEnv('TZ', zone);
     expect(yearLeft(new Date(2026, 0, 1))).toBe(1);
     expect(yearLeft(new Date(2026, 9, 21))).toBeCloseTo(72 / 365, 6);
+    expect(yearLeft(new Date(2026, 9, 21, 12))).toBeCloseTo(71.5 / 365, 6);
+  });
+
+  it('credits this year with only the share of it still to come', () => {
     const plan = lifePlan({ ...base, firstYearShare: 0.25 });
     expect(plan.rows[0].saving).toBe(15_000);
     expect(plan.rows[0].growth).toBeCloseTo(500_000 * ((1 + base.preRate) ** 0.25 - 1), 6);

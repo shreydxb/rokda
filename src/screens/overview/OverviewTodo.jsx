@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { parseDay } from '../../lib/day';
 import { fileableCategories } from '../../lib/fileableCategories';
 import { TODO_GROUPS } from '../../lib/todo';
 import { Card, EmptyState } from '../../design-system/kit';
@@ -53,7 +54,7 @@ export default function OverviewTodo({ rows, money, categories, categorise, mark
 function TodoRow({ row, money, categories, categorise, markReviewed, onMarkPaid }) {
   const { action } = row;
   const tx = action.kind === 'review' ? action.tx : null;
-  const status = tx ? `${row.status} · ${new Date(tx.occurred_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} · ${money.fmtBalance(tx.amount)}` : row.status;
+  const status = tx ? `${row.status} · ${parseDay(tx.occurred_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} · ${money.fmtBalance(tx.amount)}` : row.status;
   return (
     <li className="ov-todo-row">
       <span className={`ov-todo-dot ov-todo-${row.tone}`} aria-hidden="true" />

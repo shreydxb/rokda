@@ -4,7 +4,8 @@ import { assetGroups, cardCycle, liabilityRows, paymentDue } from './netWorthLed
 // 16 November 2026, midday.
 const NOW = new Date(2026, 10, 16, 12);
 const RECENT = '2026-11-02T09:00:00Z';
-const OLD = '2026-09-20T09:00:00Z';
+// 57 days before NOW in Dubai as in UTC: NOW is noon by the machine's clock.
+const OLD = '2026-09-20T03:00:00Z';
 const members = [
   { id: 'm1', display_name: 'Alex' },
   { id: 'm2', display_name: 'Sam' },

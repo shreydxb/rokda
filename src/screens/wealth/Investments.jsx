@@ -23,7 +23,7 @@ import { useMoneyDisplay } from '../../lib/CurrencyContext';
 import { isAwaitingFirstValuation } from '../../lib/valuation';
 import { salesProfit } from '../../lib/trades';
 import { couldntLoad, neverLoaded } from '../../lib/loadState';
-import { householdToday } from '../../lib/day';
+import { householdDay, householdToday } from '../../lib/day';
 import { supabase } from '../../lib/supabaseClient';
 import { TrendLine } from '../../design-system/charts';
 import { Avatar, Banner, Card, Chip, EmptyState, Fold, InfoButton, KpiStrip, Popover, Segmented, StackBar } from '../../design-system/kit';
@@ -527,7 +527,7 @@ function PricesStamp({ freshness, now }) {
     <Popover label={lastRefreshed ? `Prices ${stampLabel(lastRefreshed)}` : 'Prices never refreshed'}>
       <div className="inv-prices">
         <p>
-          {oldestPricedAt ? `Oldest valuation ${dayLabelFrom(oldestPricedAt, now)}` : 'No holding has a confirmed valuation yet.'}
+          {oldestPricedAt ? `Oldest valuation ${dayLabelFrom(householdDay(oldestPricedAt), now)}` : 'No holding has a confirmed valuation yet.'}
           {neverPriced > 0 ? ` · ${neverPriced} never valued` : ''}
         </p>
         <p>{liveFeeds === 0 ? 'No holding has auto-pricing set up yet: open one to opt it in.' : `${plural(liveFeeds, 'holding')} on a live feed`}</p>

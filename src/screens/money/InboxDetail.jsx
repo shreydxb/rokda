@@ -373,7 +373,7 @@ export default function InboxDetail({ item, sender, accounts, members, categorie
               <div className="te-duplicate-title">A record like this already exists</div>
               <div className="te-duplicate-body">
                 {duplicateTransaction.merchant}, {formatMoney(duplicateTransaction.amount)},{' '}
-                {new Date(duplicateTransaction.occurred_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} — already posted, within a few days of this
+                {parseDay(duplicateTransaction.occurred_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} — already posted, within a few days of this
                 one. Approving is allowed if the household really spent twice.
               </div>
               <div className="ib-dup-actions">

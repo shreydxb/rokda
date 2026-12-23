@@ -375,7 +375,8 @@ Net worth, which holds the accounts.
 - **Net worth**: the figure (Provisional while a balance isn't confirmed,
   with one line naming them and Confirm), "▲ {x} this month · {n}% in 12
   months" ("since {month} closed" when the month just ended isn't closed,
-  so the change reaches further back), and Assets, Liabilities, Debt ratio (owed as a share of owned:
+  so the change reaches further back, with the year once that close is 12
+  months old or more), and Assets, Liabilities, Debt ratio (owed as a share of owned:
   healthy under 30%, worth watching under 50%, high above) and Runway
   (months of spending the cash accounts cover) beside **How it has grown**: the trend of month-end net
   worth and today, every third month and Today named beneath it, "Close
