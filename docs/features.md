@@ -161,8 +161,8 @@ plan holds.
 - **Saving again after no answer** (a dropped connection): a new record or
   transfer is named when its editor opens, so saving it again finds the one
   already saved and writes what the form now shows onto it, rather than
-  recording it twice. The same payment entered again as a new entry is a
-  record of its own.
+  recording it twice, even if the first save is still running. The same
+  payment entered again as a new entry is a record of its own.
 - **Transfers** between your own accounts (paying the card, saving): two
   sides, one out and one in, for the same amount, counted as neither income
   nor spending. Add one with Transfer on a new entry; an existing record whose
@@ -170,7 +170,9 @@ plan holds.
   Editing or deleting a transfer changes both sides; Unlink makes them an
   expense and an income again. Between two rupee accounts the amount is
   entered in rupees: both sides keep the rupees and the AED figure is at
-  today's rate; an older one recorded in AED is edited in AED. Into a PPF
+  today's rate; an older one recorded in AED is edited in AED. So is a pair
+  joined from an AED record and a rupee one: the editor says the rupee side
+  keeps its rupees, and how to change them. Into a PPF
   account, a transfer that would take the financial year (April to March)
   past ₹1,50,000 is warned of.
 - **Refunds** are linked to the purchase they return: a refund's editor

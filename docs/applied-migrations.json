@@ -870,5 +870,12 @@
   "fingerprint": "6ccfeb0dde8e562c8225756794182a9f",
   "framingFingerprint": "b74a24ee78e86e76a3360068ebe2da7d",
   "fingerprintVersion": 2
+ },
+ {
+  "version": "20261223091549",
+  "name": "transfer_saves_wait",
+  "fingerprint": "79b2b37dc29cf65f530dbc73095f7f59",
+  "framingFingerprint": "eb92d2cda9518f49df83e232d3445dc4",
+  "fingerprintVersion": 2
  }
 ]

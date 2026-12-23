@@ -2395,6 +2395,57 @@ begin
   raise notice 'transfer named on open ok: a repeat rewrites the first pair and adds nothing; a new name is a new pair';
 end $$;
 
+-- "Make these one transfer" joins two records on their AED, so their rupees can
+-- differ, or be on one side only (SHR-447). An edit that sends no rupees keeps
+-- each side's own; rupees sent go on both, and are refused beside an AED side.
+do $$
+declare
+  hh constant uuid := '11111111-1111-1111-1111-111111111111';
+  card constant uuid := '33333333-3333-3333-3333-333333333333';
+  india constant uuid := '33333333-3333-3333-3333-33333333aaaa';
+  aed_out constant uuid := '44444444-4444-4444-4444-4444444444e1';
+  inr_in constant uuid := '44444444-4444-4444-4444-4444444444e2';
+  inr_out constant uuid := '44444444-4444-4444-4444-4444444444e3';
+  inr_in_2 constant uuid := '44444444-4444-4444-4444-4444444444e4';
+  mixed uuid;
+  uneven uuid;
+  got text;
+begin
+  insert into accounts (id, household_id, name, type, currency, balance, is_shared) values (india, hh, 'India bank', 'savings', 'INR', 0, true);
+  insert into transactions (id, household_id, account_id, amount, currency, native_amount, occurred_at, is_shared)
+  values (aed_out, hh, card, -2000, 'AED', null, '2026-10-01', true), (inr_in, hh, india, 2000, 'INR', 50000, '2026-10-01', true),
+         (inr_out, hh, card, -400, 'INR', -10100, '2026-10-01', true), (inr_in_2, hh, india, 400, 'INR', 10000, '2026-10-01', true);
+  mixed := (link_transfer(aed_out, inr_in) ->> 'link_id')::uuid;
+  uneven := (link_transfer(inr_out, inr_in_2) ->> 'link_id')::uuid;
+
+  perform update_transfer(mixed, 2100, date '2026-10-01');
+  perform update_transfer(uneven, 400, date '2026-10-02');
+  set constraints all immediate;
+  set constraints all deferred;
+  select string_agg(concat_ws(' ', amount, currency, native_amount), ', ' order by id) into got from transactions where id in (aed_out, inr_in, inr_out, inr_in_2);
+  if (got <> '-2100.00 AED, 2100.00 INR 50000.00, -400.00 INR -10100.00, 400.00 INR 10000.00') is not false then
+    raise exception 'joined rupees FAILED: with no rupees sent, the sides became %', got;
+  end if;
+
+  perform update_transfer(uneven, 480, date '2026-10-02', null, 12000);
+  select string_agg(concat_ws(' ', amount, currency, native_amount), ', ' order by id) into got from transactions where id in (inr_out, inr_in_2);
+  if (got <> '-480.00 INR -12000.00, 480.00 INR 12000.00') is not false then
+    raise exception 'joined rupees FAILED: with 12000 rupees sent, the sides became %', got;
+  end if;
+  begin
+    perform update_transfer(mixed, 2100, date '2026-10-01', null, 52500);
+    raise exception 'joined rupees FAILED: rupees were written on an AED side';
+  exception when check_violation then null;
+  end;
+
+  perform delete_transfer(mixed);
+  perform delete_transfer(uneven);
+  set constraints all immediate;
+  set constraints all deferred;
+  delete from accounts where id = india;
+  raise notice 'joined rupees ok: each side keeps its own unless new rupees are sent';
+end $$;
+
 -- Splits: one transaction, several categories, lines that add up to it. The
 -- rules run at commit; `set constraints all immediate` runs them now.
 do $$
@@ -6636,8 +6687,8 @@ begin
   raise notice 'R2-05 ok: only the service role reads the webhook secret';
 end $$;
 
--- Retired columns and indexes (the round 2 cleanup, SHR-383): the columns
--- nothing reads or writes any more are gone, and so is each single-column
+-- Retired columns and indexes (the round 2 cleanup, SHR-383, and SHR-465): the
+-- columns nothing reads or writes any more are gone, and so is each single-column
 -- index that another full index on the same table already leads with. That
 -- every foreign key still leads a full index is "fk indexes", above.
 do $$
@@ -6651,7 +6702,8 @@ begin
       ('public.planning_assumptions'::regclass, 'debt_assume_no_new_card_spend'), ('public.planning_assumptions'::regclass, 'baseline_nominal_return_pct'),
       ('public.planning_assumptions'::regclass, 'baseline_inflation_pct'), ('public.planning_assumptions'::regclass, 'baseline_monthly_saving'),
       ('public.planning_assumptions'::regclass, 'baseline_set_at'), ('public.accounts'::regclass, 'closing_note'),
-      ('public.statement_reconciliations'::regclass, 'rokda_spend'), ('public.statement_reconciliations'::regclass, 'asked_message_ids'));
+      ('public.statement_reconciliations'::regclass, 'rokda_spend'), ('public.statement_reconciliations'::regclass, 'asked_message_ids'),
+      ('public.goal_contributions'::regclass, 'note'));
   if (gone is not null) is not false then
     raise exception 'retired columns FAILED: still present: %', gone;
   end if;
