@@ -863,5 +863,12 @@
   "fingerprint": "c23e4461a295a0db29e8d43d82f7249c",
   "framingFingerprint": "aacee7e10f34136e033b64a1a82a5d78",
   "fingerprintVersion": 2
+ },
+ {
+  "version": "20261223062259",
+  "name": "bot_trades_save_as_checked",
+  "fingerprint": "6ccfeb0dde8e562c8225756794182a9f",
+  "framingFingerprint": "b74a24ee78e86e76a3360068ebe2da7d",
+  "fingerprintVersion": 2
  }
 ]
