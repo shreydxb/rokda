@@ -6155,9 +6155,10 @@ save could still differ from the check (SHR-418).
   check before saving again; going back reloads the trades, since a fresh
   form would give the trade a new name. For a fix, saving the same figures
   twice changes nothing more. For a delete, refreshing the page shows
-  whether it went. The dividend form still says nothing was saved (its
-  repeat is refused as stale, so nothing counts twice); SHR-450 fixes the
-  words.
+  whether it went. The dividend form does the same (SHR-450): it can't tell,
+  asks for a check, and going back reloads. If the check then finds that the
+  dividend has moved on, it says the save probably went through and sends the
+  member back to the list, since checking again would be refused each time.
 - **A trade is saved against the fund confirmations it was checked
   against,** like a dividend: the new fund's, and on a fix the fund it
   leaves, or on a delete the trade's own fund. A balance confirmed in
@@ -6348,6 +6349,9 @@ of its writes (SHR-434, from the outside review's fourth pass).
   would also have kept the plan whole if the drawer were closed after a
   refusal; that was judged not worth a third function, since the drawer says
   exactly what is missing.
+- **Closing after a failed Save plan reloads Planning (SHR-458),** so the
+  saved parts show without a refresh. It does so after any failure, not only
+  a named partial one: a part that got no answer may have been saved too.
 - **Both functions run as the member**, so the tables' policies decide what
   they may touch, and each refuses a field its editor doesn't send rather
   than dropping it. `save_debt` also needs every field, since one left out

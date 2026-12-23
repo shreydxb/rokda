@@ -147,6 +147,8 @@ export default function DividendForm({ holding, dividend = null, action, account
   const askedConfirmationsRef = useRef(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  // A save got no answer, so it may have gone through: Back reloads (SHR-450).
+  const [unsure, setUnsure] = useState(false);
   const shown = fieldsFor(action, dividend);
 
   // Opening the form moves focus into it: the button that opened it is gone.
@@ -188,7 +190,11 @@ export default function DividendForm({ holding, dividend = null, action, account
       return;
     }
     if (!data?.ok) {
-      setMessage(dividendRefusalMessage(data?.error));
+      // After a save with no answer, "check it again" would only be refused
+      // the same way each time.
+      setMessage(unsure && data?.error === 'wrong_status'
+        ? 'This dividend has changed, so your save probably went through. Go back to dividends to see it.'
+        : dividendRefusalMessage(data?.error));
       return;
     }
     // The dividend this form adds was saved already: a save whose answer was
@@ -238,7 +244,8 @@ export default function DividendForm({ holding, dividend = null, action, account
       setChecked(null);
       setAsked(null);
       setAnswer(null);
-      setMessage(error ? `Couldn't save this dividend: ${error.message}. Nothing was saved.` : dividendRefusalMessage(data?.error));
+      if (error) setUnsure(true);
+      setMessage(error ? `Couldn't tell whether this dividend was saved (${error.message}). Check it again before saving.` : dividendRefusalMessage(data?.error));
       return;
     }
     await onSaved();
@@ -359,7 +366,7 @@ export default function DividendForm({ holding, dividend = null, action, account
 
       <div className="ht-form-actions">
         {/* Not "Cancel": the holding editor around this form has its own. */}
-        <button type="button" className="om-btn" onClick={onCancel} disabled={busy}>
+        <button type="button" className="om-btn" onClick={unsure ? onSaved : onCancel} disabled={busy}>
           Back to dividends
         </button>
         <button type="button" className="om-btn" onClick={() => check()} disabled={busy}>
