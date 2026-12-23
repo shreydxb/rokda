@@ -613,16 +613,20 @@ export async function undoLatest(chatId: number, member: { id: string; household
   if (before?.kind === "intake") {
     noted = await notedFor(member, before.id);
     // Undone by the first delivery, whose note went with the transaction (a
-    // note of another is the entry recorded again since): only the answer is
-    // still owed.
+    // note of another is the entry recorded again since): only what the
+    // member sees is still owed.
     if (!noted || (before.transaction_id && noted.transaction_id !== before.transaction_id)) {
-      await sayUndone(chatId, member, before.id);
+      await sayUndone(chatId, member, before.id, before.message_id ?? null);
       return;
     }
   } else if (repliedTo != null) {
     // The entry that message shows, when it is the member's; a list shows
     // several.
-    const { data: shown } = await supabase.from("intake").select("id").eq("household_id", member.household_id).eq("member_id", member.id).eq("confirm_chat_id", chatId).eq("confirm_message_id", repliedTo).limit(2);
+    const { data: shown, error } = await supabase.from("intake").select("id").eq("household_id", member.household_id).eq("member_id", member.id).eq("confirm_chat_id", chatId).eq("confirm_message_id", repliedTo).limit(2);
+    if (error) {
+      await replyOrRetry(chatId, UNDO_FAILED);
+      return;
+    }
     const ids = ((shown ?? []) as Array<{ id: string }>).map((r) => r.id);
     noted = ids.length === 1 ? await notedFor(member, ids[0]) : null;
     if (ids.length > 1 || noted?.undoable === false) {
@@ -653,27 +657,21 @@ export async function undoLatest(chatId: number, member: { id: string; household
       return;
     }
   }
-  const { data: found } = noted
+  const { data: found, error: unread } = noted
     ? await supabase.from("intake").select(INTAKE_COLUMNS).eq("id", noted.intake_id).eq("household_id", member.household_id).eq("member_id", member.id).maybeSingle()
-    : { data: null };
+    : { data: null, error: null };
   const row = found as (EntryRow & { status: string }) | null;
   if (!noted || !row) {
-    await replyOrRetry(chatId, NOTHING_TO_UNDO);
+    await replyOrRetry(chatId, unread ? UNDO_FAILED : NOTHING_TO_UNDO);
     return;
   }
-  await recordAnswerTarget(updateId, { kind: "intake", id: row.id, transaction_id: noted.transaction_id });
   // The message that says it was recorded, when it is in this chat.
   const shownIn = Number(row.confirm_chat_id) === chatId && row.confirm_message_id != null ? Number(row.confirm_message_id) : null;
+  await recordAnswerTarget(updateId, { kind: "intake", id: row.id, transaction_id: noted.transaction_id, message_id: shownIn });
   const { data, error: undoError } = await supabase.rpc("undo_intake_approval", { p_intake_id: row.id, p_member_id: member.id, p_transaction_id: noted.transaction_id });
   const outcome = !undoError && data && typeof data === "object" ? String((data as { outcome?: unknown }).outcome ?? "") : "";
   if (outcome === "undone") {
-    if (shownIn) {
-      // Untied first: that line no longer offers Record, so a "yes" to it
-      // must record nothing.
-      await unbind(row.id, chatId, shownIn);
-      await edit(chatId, shownIn, undoneText(await viewOf(row)));
-    }
-    await sayUndone(chatId, member, row.id);
+    await sayUndone(chatId, member, row.id, shownIn);
     return;
   }
   if (outcome === "too_late" || outcome === "changed") {
@@ -684,13 +682,22 @@ export async function undoLatest(chatId: number, member: { id: string; household
   await replyOrRetry(chatId, outcome ? NOTHING_TO_UNDO : UNDO_FAILED);
 }
 
-// Tells the member an entry was undone: the entry again with its buttons, or
-// in plain words when it can't be sent or has been settled since.
-async function sayUndone(chatId: number, member: { id: string; household_id: string }, intakeId: string): Promise<void> {
-  const { data } = await supabase.from("intake").select(INTAKE_COLUMNS).eq("id", intakeId).eq("household_id", member.household_id).eq("member_id", member.id).maybeSingle();
+// Shows an entry as undone: the line that said it was recorded (shownIn)
+// turns, and the entry is sent again with its buttons, or in plain words when
+// it can't be or has been settled since. An entry that can't be read sends the
+// update back, rather than being said to wait in the Inbox.
+async function sayUndone(chatId: number, member: { id: string; household_id: string }, intakeId: string, shownIn: number | null): Promise<void> {
+  const { data, error } = await supabase.from("intake").select(INTAKE_COLUMNS).eq("id", intakeId).eq("household_id", member.household_id).eq("member_id", member.id).maybeSingle();
+  if (error) throw new Error(`reading an undone entry failed (${error.code ?? "no code"})`);
   const now = data as (EntryRow & { status: string }) | null;
+  if (now && shownIn) {
+    // Untied first: that line no longer offers Record, so a "yes" to it must
+    // record nothing.
+    await unbind(intakeId, chatId, shownIn);
+    await edit(chatId, shownIn, undoneText(await viewOf(now)));
+  }
   if (now?.status === "pending" && (await sendEntryPrompt(chatId, member.household_id, member.id, now, ["Undone."]))) return;
-  await replyOrRetry(chatId, now && now.status !== "pending" ? "Undone. It has been recorded or discarded since." : "Undone. It's in the Inbox.");
+  await replyOrRetry(chatId, now?.status === "pending" ? "Undone. It's in the Inbox." : "Undone. It has been recorded or discarded since.");
 }
 
 // The transaction an entry was recorded as, read afresh: one approved a

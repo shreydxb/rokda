@@ -5033,11 +5033,14 @@ the reply on linking was a long sentence of examples.
   refused for now was marked done, so the member could have an expense taken
   back and never hear of it. The resend undoes nothing twice: the update also
   keeps the transaction it took back, so an entry recorded again meanwhile
-  stays recorded. It answers once, with the entry and its buttons, or "Undone.
-  It has been recorded or discarded since." when it no longer waits. Accepted:
-  a /undo that found nothing looks again when resent, as a bare "yes" about
-  nothing does, so it could take back an expense recorded in between; the
-  answer says so and offers Record again.
+  stays recorded. It turns the line above if that was refused too, and answers
+  once, with the entry and its buttons, or "Undone. It has been recorded or
+  discarded since." when it no longer waits. An entry or a Record that can't
+  be read is "Couldn't undo that just now", not "nothing to undo". Accepted: a
+  /undo that undid nothing because it found nothing, met a list or couldn't
+  look keeps no expense, so when resent it looks again, as a bare "yes" about
+  nothing does, and could take back one recorded in between; the answer shows
+  it with Record.
 - **Known, as with the Undo button**: after a typed "yes", the message it
   answered also says `✓ …`, and stays so after an undo; only the tick reply,
   which the entry is tied to, turns.

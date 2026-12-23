@@ -160,8 +160,9 @@ export async function settleUpdate(updateId: unknown, status: "completed" | "fai
 // meantime would otherwise be what it resolves to, and be saved without the
 // member ever answering it. A reply or a reaction names its message, so only
 // bare answers need this. /undo keeps the transaction it takes back too, so a
-// redelivery never takes back another the entry was recorded as since.
-export type AnswerTarget = { kind: "proposal" | "intake"; id: string; transaction_id?: string };
+// redelivery never takes back another the entry was recorded as since, and
+// the message that says it was recorded, so a redelivery can still turn it.
+export type AnswerTarget = { kind: "proposal" | "intake"; id: string; transaction_id?: string; message_id?: number | null };
 
 
 export async function recordedAnswerTarget(updateId: unknown): Promise<AnswerTarget | null> {

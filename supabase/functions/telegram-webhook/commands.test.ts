@@ -382,6 +382,43 @@ freshTest("an /undo redelivered after the entry was discarded in the app still a
   assertEquals(lastReply(), "Undone. It has been recorded or discarded since.");
 });
 
+freshTest("an /undo whose line above couldn't be turned either turns it on the redelivery", async () => {
+  const prompt = await capture(9932);
+  await record(9933, prompt);
+  // Telegram refuses the edit along with the sends, as it does past its limit.
+  backend.faults.failEdits = 1;
+  await refusedUndo(9934);
+  assert(String(edits(prompt.id).at(-1)!.text).startsWith("✓"), "the edit was not refused");
+  await handler(textUpdate(9934, "/undo"));
+  const above = edits(prompt.id).at(-1)!;
+  assertEquals(above.text, "Undone · Corner Bakery · AED 30 · Groceries");
+  assertEquals(buttonsOf(above).length, 0);
+});
+
+freshTest("an /undo that went through but whose entry can't be read goes back, and the redelivery shows it", async () => {
+  const prompt = await capture(9935);
+  await record(9936, prompt);
+  backend.faults.failReadsAfterUndo = ["intake"];
+  assertEquals((await handler(textUpdate(9937, "/undo"))).status, 500);
+  backend.faults.failReads = [];
+  assertEquals((await handler(textUpdate(9937, "/undo"))).status, 200);
+  assertEquals(lastReply(), `${prompt.text}\nUndone.`);
+  assertEquals(undoCalls(), 1);
+});
+
+// A failed read is not "nothing to undo": the expense is recorded.
+freshTest("/undo says it couldn't undo when the entry can't be read, bare or as a reply", async () => {
+  const prompt = await capture(9938);
+  await record(9939, prompt);
+  backend.faults.failReads = ["intake"];
+  await handler(textUpdate(9940, "/undo"));
+  assertEquals(lastReply(), "Couldn't undo that just now. Try again in a minute.");
+  await handler(replyUpdate(9941, "/undo", prompt.id));
+  assertEquals(lastReply(), "Couldn't undo that just now. Try again in a minute.");
+  assertEquals(backend.telegramSent.length, 3);
+  assertEquals(capturedIntake()[0].status, "approved");
+});
+
 // The answers that undo nothing.
 const UNDO_ANSWERS: Array<{ what: string; answer: string; setUp: () => void }> = [
   { what: "nothing to undo", answer: NOTHING, setUp: () => { backend.tables.bot_recordings = []; } },
@@ -410,6 +447,18 @@ freshTest("/undo sent as a reply to a message with no expense, refused, goes bac
   assertEquals((await handler(replyUpdate(9927, "/undo", 4242))).status, 200);
   assertEquals(backend.telegramSent.length, 1);
   assertEquals(lastReply(), "That message has no expense to undo.");
+});
+
+freshTest("/undo sent as a reply to a list, refused, goes back for a retry", async () => {
+  const prompt = await capture(9942);
+  await record(9943, prompt);
+  backend.tables.bot_recordings[0].undoable = false;
+  backend.faults.refuseFirstSends = 1000;
+  assertEquals((await handler(replyUpdate(9944, "/undo", prompt.id))).status, 500);
+  backend.faults.refuseFirstSends = 0;
+  assertEquals((await handler(replyUpdate(9944, "/undo", prompt.id))).status, 200);
+  assertEquals(backend.telegramSent.length, 2);
+  assertEquals(lastReply(), LIST_NO_UNDO);
 });
 
 freshTest("an /undo answer refused for good is not retried", async () => {
