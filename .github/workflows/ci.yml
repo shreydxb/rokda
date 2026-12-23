@@ -226,7 +226,7 @@ jobs:
       - name: Every migration in this pull request is applied
         run: |
           if ! npm run --silent compare:migrations; then
-            echo "::error::The migrations don't match the ledger, docs/applied-migrations.json, for a reason other than one still to be applied: see the lines marked DRIFT, VERSION or STALE above, and docs/migration-reconciliation.md. An applied migration is never edited; a change to it is a new migration."
+            echo "::error::The migrations don't match docs/applied-migrations.json, and applying one would not fix it: see the marked lines above. VERSION: rename the file to the version production gave it (AGENTS.md, Production, step 3). DRIFT: put the applied file back as it was and make the change in a new migration. STALE: docs/migration-reconciliation.md."
             exit 1
           fi
           if ! node scripts/compare-migrations.mjs docs/applied-migrations.json --require-applied > /dev/null; then
