@@ -55,7 +55,7 @@ function initialForm(account, defaultType) {
   };
 }
 
-const confirmedDay = (iso) => parseDay(String(iso).slice(0, 10)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const confirmedDay = (iso) => parseDay(householdToday(new Date(iso))).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 // An account's details, in the shared kit's drawer (the revamp, phase 5a).
 // A card's drawer has tabs, This cycle and Statements beside these details
@@ -170,8 +170,10 @@ export default function AccountEditor({ account, defaultType, householdId, membe
       // Only an explicit confirmation dates the balance, and only for a
       // manually-claimed balance -- an FD's value is computed server-side
       // from principal/rate/dates, never a claim someone is confirming, so
-      // it never gets a balance_as_of stamp.
-      ...(!derived && confirmBalance ? { balance_as_of: new Date(`${balanceAsOf}T00:00:00Z`).toISOString() } : {}),
+      // it never gets a balance_as_of stamp. The moment decides which trades
+      // and dividends it already holds: the end of its day in Dubai, or now
+      // while that is still ahead, as for a statement's cash (SHR-451).
+      ...(!derived && confirmBalance ? { balance_as_of: new Date(Math.min(new Date(`${balanceAsOf}T23:59:59+04:00`), new Date())).toISOString() } : {}),
       // A PPF account's passbook is read on a day, from which it is kept.
       ...(isPpf && form.passbook_date ? { balance_as_of: new Date(`${form.passbook_date}T12:00:00+04:00`).toISOString() } : {}),
     };

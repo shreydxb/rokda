@@ -428,7 +428,10 @@ Net worth, which holds the accounts.
   end ("No statement day set" on a card without one); **Details** is the
   editor, which says when the balance was last confirmed and asks before
   discarding changes when another tab is chosen (Escape steps back out of
-  that question). Ticking "Confirm this balance" counts as a change, and the
+  that question). A balance confirmed as of today counts from that moment, and
+  one as of an earlier day from the end of that day in Dubai: a broker fund
+  isn't moved again by a trade or dividend timed before it.
+  Ticking "Confirm this balance" counts as a change, and the
   browser's Back asks before it takes changes away, as Cancel and Escape do.
   An address naming an account the household doesn't have opens nothing and
   is taken out of the address. "+ Account" adds one, its type chosen in the drawer;
