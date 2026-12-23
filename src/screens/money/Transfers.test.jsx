@@ -184,7 +184,27 @@ describe('TransferEditor in rupees', () => {
     expect(screen.getByLabelText('Amount').value).toBe('50000');
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2027-04-03' } });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
-    expect(rpcs[0].args).toMatchObject({ p_link_id: 'link-2', p_amount: 2000, p_native_amount: 50000, p_occurred_at: '2027-04-03' });
+    expect(rpcs[0].args).toMatchObject({ p_link_id: 'link-2', p_amount: 2000, p_occurred_at: '2027-04-03' });
+    // Rupees left alone aren't sent, so each side keeps its own.
+    expect(rpcs[0].args).not.toHaveProperty('p_native_amount');
+  });
+
+  // Two rupee records with the same AED can be joined with different rupees
+  // (SHR-447): the money-in side's used to be copied onto the money-out side.
+  it('leaves two different rupee figures alone until the amount changes', async () => {
+    const uneven = {
+      link: { id: 'link-5' },
+      out: { id: 'o5', account_id: 'bank', amount: -400, currency: 'INR', native_amount: -10100, occurred_at: '2027-04-01', note: null, is_shared: true },
+      in: { id: 'i5', account_id: 'ppf', amount: 400, currency: 'INR', native_amount: 10000, occurred_at: '2027-04-01', note: null, is_shared: true },
+    };
+    renderScreen(<TransferEditor transfer={uneven} household={HOUSEHOLD} householdId="hh" accounts={RUPEE_ACCOUNTS} members={[]} onClose={() => {}} onSaved={() => {}} />);
+    fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'Yearly deposit' } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
+    expect(rpcs[0].args).toMatchObject({ p_link_id: 'link-5', p_amount: 400 });
+    expect(rpcs[0].args).not.toHaveProperty('p_native_amount');
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '12000' } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
+    expect(rpcs[1].args).toMatchObject({ p_link_id: 'link-5', p_amount: 480, p_native_amount: 12000 });
   });
 
   // Recorded before transfers kept rupees, or before a rate was set (SHR-417).
@@ -198,6 +218,7 @@ describe('TransferEditor in rupees', () => {
     expect(screen.getByText('AED')).toBeTruthy();
     expect(screen.getByLabelText('Amount').value).toBe('2000');
     expect(screen.queryByText(/^≈ AED/)).toBeNull();
+    expect(screen.queryByText(/keeps its/)).toBeNull();
     fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'Yearly deposit' } });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
     expect(rpcs[0].args).toMatchObject({ p_link_id: 'link-3', p_amount: 2000, p_note: 'Yearly deposit' });
@@ -215,9 +236,11 @@ describe('TransferEditor in rupees', () => {
     };
     renderScreen(<TransferEditor transfer={mixed} household={HOUSEHOLD} householdId="hh" accounts={[...ACCOUNTS, ...RUPEE_ACCOUNTS]} members={[]} onClose={() => {}} onSaved={() => {}} />);
     expect(screen.getByLabelText('Amount').value).toBe('2000');
-    fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'Sent home' } });
+    // The rupee side's figure stays, and the editor says so (SHR-447).
+    expect(screen.getByText(/India bank keeps its INR 50,000/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '2100' } });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
-    expect(rpcs[0].args).toMatchObject({ p_link_id: 'link-4', p_amount: 2000, p_note: 'Sent home' });
+    expect(rpcs[0].args).toMatchObject({ p_link_id: 'link-4', p_amount: 2100 });
     expect(rpcs[0].args).not.toHaveProperty('p_native_amount');
   });
 });

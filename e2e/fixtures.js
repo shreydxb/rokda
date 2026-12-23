@@ -152,7 +152,7 @@ export const data = {
     { id: 2, household_id: HH, account_id: A_SAVINGS, old_balance: 70000, new_balance: 80000, old_balance_as_of: ts(monthsAgo(4)), new_balance_as_of: ts(monthsAgo(1)), source: 'app', member_id: ME, recorded_at: ts(monthsAgo(1)) },
   ],
 
-  goal_contributions: [{ id: 'ffffffff-0000-4000-8000-000000000001', goal_id: 'dddddddd-0000-4000-8000-000000000001', amount: 5000, occurred_at: monthsAgo(1), note: null, created_at: ts(monthsAgo(1)) }],
+  goal_contributions: [{ id: 'ffffffff-0000-4000-8000-000000000001', goal_id: 'dddddddd-0000-4000-8000-000000000001', amount: 5000, occurred_at: monthsAgo(1), created_at: ts(monthsAgo(1)) }],
 
   debts: [{ id: 'a1a1a1a1-0000-4000-8000-000000000001', household_id: HH, owner_member_id: null, is_shared: true, name: 'Car loan', note: null, balance: 42000, apr_pct: 4.5, minimum_payment: 1200, custom_rank: null, account_id: null, created_at: ts(monthsAgo(6)), updated_at: ts(monthsAgo(1)), original_amount: 60000, payment_category_id: null }],
 

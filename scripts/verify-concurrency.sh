@@ -139,6 +139,22 @@ wait
 check "two overlapping saves of one new debt add one debt and one loan account" "1,1;t exit 0,t exit 0" \
   "$(psql -At -d "$DB" -c "select (select count(*) from debts) || ',' || (select count(*) from accounts)");$(replies '^t$')"
 
+echo "verify-concurrency: a new transfer saved again while its first save is still running (SHR-456)"
+# Neither would see the other's pair, and the link's id would refuse the second.
+seed
+psql -d "$DB" -v ON_ERROR_STOP=1 -q <<'SQL'
+insert into accounts (id, household_id, name, type) values
+  ('f1000000-0000-4000-8000-000000000001', 'd1000000-0000-4000-8000-000000000001', 'Current', 'checking'),
+  ('f1000000-0000-4000-8000-000000000002', 'd1000000-0000-4000-8000-000000000001', 'Savings', 'savings');
+SQL
+TRANSFER="select record_transfer('d1000000-0000-4000-8000-000000000001', 'f1000000-0000-4000-8000-000000000001', 'f1000000-0000-4000-8000-000000000002', 250, '2026-10-01', p_transfer_id => 'b1000000-0000-4000-8000-000000000456') ->> 'link_id';"
+overlap a "$TRANSFER" &
+overlap b "$TRANSFER" &
+wait
+check "two overlapping saves of one new transfer record one pair, and both are told so" \
+  "2,1;b1000000-0000-4000-8000-000000000456 exit 0,b1000000-0000-4000-8000-000000000456 exit 0" \
+  "$(psql -At -d "$DB" -c "select (select count(*) from transactions) || ',' || (select count(*) from transaction_links)");$(replies '^b1000000-0000-4000-8000-000000000456$')"
+
 echo "verify-concurrency: two deliveries of the same Telegram update (SHR-303)"
 # Telegram retries a webhook it thinks failed, so the same update_id can arrive
 # while the first delivery is still being processed. Exactly one may claim it;

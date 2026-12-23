@@ -7,6 +7,7 @@ import { transferEdits } from '../../lib/editHistory';
 import { ENTRY_TYPES } from '../../lib/entryTypes';
 import { formatMoney } from '../../lib/money';
 import { PPF_YEAR_LIMIT, financialYear, isPpf, ppfYearDeposits } from '../../lib/ppf';
+import { foreignOf } from '../../lib/transactionForm';
 import EditHistory from './EditHistory';
 import './TransactionEditor.css';
 import OwnerPicker from '../OwnerPicker';
@@ -84,7 +85,13 @@ export default function TransferEditor({ transfer, household = null, householdId
   // An edit that leaves the rupees alone keeps the AED it was recorded at.
   const sameRupees = existing && transfer.in.native_amount != null && Math.abs(Number(transfer.in.native_amount)) === typed;
   const amount = rupees ? (sameRupees ? Math.abs(Number(transfer.in.amount)) : Math.round((typed / inrPerAed) * 100) / 100) : typed;
-  const native = rupees ? { p_native_amount: typed } : {};
+  // Rupees left alone aren't sent, so each side keeps its own: two records
+  // joined as a transfer can hold different ones (SHR-447).
+  const native = rupees && !sameRupees ? { p_native_amount: typed } : {};
+  // Edited in AED, a side in another currency keeps its own amount.
+  const keeps = (existing && !rupees ? [transfer.out, transfer.in].filter(foreignOf) : [])
+    .map((t) => `${accountOf(t.account_id)?.name ?? 'Unknown account'} keeps its ${t.currency} ${formatMoney(t.native_amount, { decimals: Number.isInteger(Number(t.native_amount)) ? 0 : 2 })}`)
+    .join(' and ');
   // A PPF takes no more than a lakh and a half in a financial year; the bank
   // refuses the rest, so the transfer is not refused here, only warned of.
   const ppfTo = isPpf(accountOf(form.to)) ? accountOf(form.to) : null;
@@ -233,6 +240,11 @@ export default function TransferEditor({ transfer, household = null, householdId
             {rupees && typed > 0 && (
               <div className="ov-muted" style={{ fontSize: 11.5, marginTop: 6 }}>
                 ≈ AED {formatMoney(amount)} at 1 AED = {inrPerAed.toLocaleString('en-IN')} INR; both accounts keep the rupees.
+              </div>
+            )}
+            {keeps && (
+              <div className="ov-muted" style={{ fontSize: 11.5, marginTop: 6 }}>
+                {keeps}: the two sides match in AED, so only the AED changes here. To change that amount, unlink the two and edit that record.
               </div>
             )}
             {overLimit && (
