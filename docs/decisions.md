@@ -6427,6 +6427,9 @@ opened (SHR-424).
   just ended is closed, otherwise "since <month> closed". It used to say
   "this month" whatever the baseline, and added "since" the chart's first
   month, which is not where the change starts.
+  With the month just ended not closed, the change is measured from the
+  close nearest to a month ago, never from today's own point, which was
+  often nearer and left no change showing (SHR-463).
 - **The transaction count is Activity's.** Totals by month still count a
   payment covering several months a share in each. The count beside them
   opens the period's records in Activity, which lists that payment once, on

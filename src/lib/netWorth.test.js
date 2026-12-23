@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { changeCaption, trendLabels } from './netWorth';
+import { buildNetWorthSeries, changeCaption, changeOverMonths, trendLabels } from './netWorth';
 
 // The growth chart's month labels, as the prototype's grownCard sets them
 // (SHR-387).
@@ -26,5 +26,32 @@ describe('changeCaption', () => {
   });
   it('names the close it reaches back to when the month just ended is not closed', () => {
     expect(changeCaption(from(9), [{ snapshot_date: '2026-10-01' }], now)).toBe('since October closed');
+  });
+});
+
+// Today's point is dated the 1st of this month, so with the month just ended
+// unclosed it was the nearest to "a month ago" and no change showed (SHR-463).
+describe('changeOverMonths', () => {
+  const closes = (...dates) => dates.map((snapshot_date, i) => ({ snapshot_date, assets: 1000 + i * 100, liabilities: 0 }));
+  const change = (snapshots, now, months) => changeOverMonths(buildNetWorthSeries(snapshots, 2000, 0, now), months);
+  it.each([
+    ['21 Dec with only October closed', new Date(2026, 11, 21), '2026-10-01', 'since October closed'],
+    ['10 Mar with only January closed', new Date(2027, 2, 10), '2027-01-01', 'since January closed'],
+  ])('measures from the latest close: %s', (_, now, date, caption) => {
+    const snapshots = closes(date);
+    const result = change(snapshots, now, 1);
+    expect(result).toMatchObject({ absolute: 1000, pct: 1 });
+    expect(changeCaption(result, snapshots, now)).toBe(caption);
+  });
+  it('measures from the month just ended when it is closed', () => {
+    expect(change(closes('2026-10-01', '2026-11-01'), new Date(2026, 11, 21), 1).absolute).toBe(900);
+  });
+  it('gives the 12-month change from the close a year back, and none without enough history', () => {
+    const now = new Date(2026, 11, 21);
+    expect(change(closes('2025-12-01', '2026-10-01'), now, 12).absolute).toBe(1000);
+    expect(change(closes('2026-04-01', '2026-10-01'), now, 12)).toBeNull();
+  });
+  it('has no change with nothing closed', () => {
+    expect(change([], new Date(2026, 11, 21), 1)).toBeNull();
   });
 });
