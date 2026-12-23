@@ -174,6 +174,23 @@ describe('TransferEditor in rupees', () => {
     expect(screen.getByText(/PPF has had ₹1,00,000 in 2027–28; with this it passes the ₹1,50,000/)).toBeTruthy();
   });
 
+  // A pair edited in AED counts at the rupees its PPF side keeps, not at
+  // today's rate, which would read 1,51,000 here.
+  it("counts a joined pair toward the limit at the PPF side's own rupees", () => {
+    const earlier = { id: 'd1', account_id: 'ppf', kind: 'transfer', amount: 4000, currency: 'INR', native_amount: 100000, occurred_at: '2027-05-01' };
+    const mixed = {
+      link: { id: 'link-6' },
+      out: { id: 'o6', account_id: 'current', amount: -2000, currency: 'AED', native_amount: null, occurred_at: '2027-06-01', note: null, is_shared: true },
+      in: { id: 'i6', account_id: 'ppf', amount: 2000, currency: 'INR', native_amount: 50000, occurred_at: '2027-06-01', note: null, is_shared: true },
+    };
+    const editor = (inSide) => <TransferEditor transfer={{ ...mixed, in: inSide }} household={{ ...HOUSEHOLD, inr_per_aed: 25.5 }} householdId="hh" accounts={[...ACCOUNTS, ...RUPEE_ACCOUNTS]} members={[]} transactions={[earlier, inSide]} onClose={() => {}} onSaved={() => {}} />;
+    const { unmount } = renderScreen(editor(mixed.in));
+    expect(screen.queryByText(/passes the ₹1,50,000/)).toBeNull();
+    unmount();
+    renderScreen(editor({ ...mixed.in, native_amount: 50001 }));
+    expect(screen.getByText(/passes the ₹1,50,000/)).toBeTruthy();
+  });
+
   it('edits a rupee transfer in rupees, keeping its AED when the rupees stay', async () => {
     const rupeeTransfer = {
       link: { id: 'link-2' },
@@ -198,11 +215,16 @@ describe('TransferEditor in rupees', () => {
       in: { id: 'i5', account_id: 'ppf', amount: 400, currency: 'INR', native_amount: 10000, occurred_at: '2027-04-01', note: null, is_shared: true },
     };
     renderScreen(<TransferEditor transfer={uneven} household={HOUSEHOLD} householdId="hh" accounts={RUPEE_ACCOUNTS} members={[]} onClose={() => {}} onSaved={() => {}} />);
+    // The amount shown is the money-in side's, so the other's is named.
+    expect(screen.getByText(/India bank keeps its INR 10,100 unless you change the amount, which then goes on both/)).toBeTruthy();
+    expect(screen.queryByText(/both accounts keep the rupees/)).toBeNull();
     fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'Yearly deposit' } });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
     expect(rpcs[0].args).toMatchObject({ p_link_id: 'link-5', p_amount: 400 });
     expect(rpcs[0].args).not.toHaveProperty('p_native_amount');
     fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '12000' } });
+    expect(screen.queryByText(/India bank keeps its/)).toBeNull();
+    expect(screen.getByText(/both accounts keep the rupees/)).toBeTruthy();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
     expect(rpcs[1].args).toMatchObject({ p_link_id: 'link-5', p_amount: 480, p_native_amount: 12000 });
   });
@@ -237,7 +259,7 @@ describe('TransferEditor in rupees', () => {
     renderScreen(<TransferEditor transfer={mixed} household={HOUSEHOLD} householdId="hh" accounts={[...ACCOUNTS, ...RUPEE_ACCOUNTS]} members={[]} onClose={() => {}} onSaved={() => {}} />);
     expect(screen.getByLabelText('Amount').value).toBe('2000');
     // The rupee side's figure stays, and the editor says so (SHR-447).
-    expect(screen.getByText(/India bank keeps its INR 50,000/)).toBeTruthy();
+    expect(screen.getByText(/India bank keeps its INR 50,000.*unlink the two, edit that record and make them one transfer again/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '2100' } });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save changes' })));
     expect(rpcs[0].args).toMatchObject({ p_link_id: 'link-4', p_amount: 2100 });

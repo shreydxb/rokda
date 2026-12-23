@@ -6586,8 +6586,11 @@ money-in side's rupees onto the money-out side (SHR-447).
 - **The editor says the rupees are kept, and why.** A pair in two currencies
   is edited in AED, the figure its sides must match in. Under the amount it
   names the side that keeps its own ("India bank keeps its INR 50,000"), and
-  says to unlink the two to change that. A second amount field was the other
-  choice; no such pair had been recorded, so the owner chose the explanation.
+  says to unlink the two, edit that record and make them one transfer again
+  to change that. A second amount field was the other choice; no such pair
+  had been recorded, so the owner chose the explanation. Into a PPF, the pair
+  counts toward the year's limit at the rupees the PPF keeps.
 - **Rupees left alone are left alone.** A pair in rupees on both sides sends
   its rupees only when the amount was changed; the new figure then goes on
-  both sides, as before.
+  both sides, as before. Where the two differ, the editor shows the money-in
+  side's and names the other's.
