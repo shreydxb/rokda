@@ -3011,8 +3011,8 @@ real money, so the bot never saves one the member has not seen.
   yet held `preview_new_holding_trade`, which makes the holding and rolls it
   back. The confirmation shows those figures and nothing worked out in the
   bot. It is saved only on the sender's "yes" or 👍, through
-  `apply_bot_proposal`, at the holding's version when it was shown: if the
-  holding changed in between, nothing is saved and the trade is confirmed
+  `apply_bot_proposal`, at the holding's version and the fund's confirmation
+  when it was shown: if either changed in between, nothing is saved and the trade is confirmed
   again with today's figures.
 - **One question at a time.** Whatever is missing (which of two lots, how
   many, the currency of a share not yet held, the price) is asked for in
@@ -6130,8 +6130,14 @@ save could still differ from the check (SHR-418).
   against,** like a dividend: the new fund's, and on a fix the fund it
   leaves, or on a delete the trade's own fund. A balance confirmed in
   between decides again whether the trade moves the fund, so the save is
-  refused and checked again. The bot's trade questions don't send them yet,
-  and are checked only against the holding's version, as before.
+  refused and checked again.
+- **A bot trade is saved against them too (SHR-448).** Its question keeps the
+  confirmations its preview showed: a trade, a statement's trade, a first buy
+  and an undo. If the fund was confirmed before the yes, nothing is saved, and
+  the bot says it was the fund's balance, not the holding, that changed. A
+  trade is asked again with today's figures; an undo has to be sent again. A
+  question asked before this was live has no confirmations kept, and is
+  checked by the holding's version alone.
 - **A dividend's answer belongs to the confirmation it was asked about.**
   If the fund is confirmed again before the member answers (even twice on
   one day), the form asks again about the new confirmation rather than

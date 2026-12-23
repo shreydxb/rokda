@@ -167,7 +167,7 @@ export async function handleUndoTrade(chatId: number, member: { id: string; hous
     member.household_id,
     member.id,
     "trade_undo",
-    { trade_id: trade.id, expected_version: holding?.trades_version ?? null, ...undone, fund_name: fundName },
+    { trade_id: trade.id, expected_version: holding?.trades_version ?? null, confirmations: effect.confirmations, ...undone, fund_name: fundName },
     undoConfirmation(undone, effect, fundName),
     updateId,
   );
@@ -324,10 +324,11 @@ export async function answerTradeQuestion(
 
 // Previews a complete draft in the database and proposes it with the
 // preview's figures, or says why the database refused it. The proposal
-// carries the version the member was shown, so a yes after the holding has
-// changed is refused as stale rather than saving figures they never saw. It
-// also carries the draft, so a stale or lapsed one can be previewed again,
-// and the names the messages about it use.
+// carries the version and fund confirmations the member was shown, so a yes
+// after the holding changed or its fund was confirmed is refused as stale
+// rather than saving figures they never saw. It also carries the draft, so a
+// stale or lapsed one can be previewed again, and the names the messages
+// about it use.
 export async function proposeTrade(
   chatId: number,
   member: { id: string; household_id: string },
@@ -424,6 +425,7 @@ export async function proposeTrade(
         price: draft.price,
         fees: draft.fees,
         funds_account_id: null,
+        confirmations: effect.confirmations,
         ...sourceField,
         draft: first,
         holding_name: newHolding.name,
@@ -485,6 +487,7 @@ export async function proposeTrade(
       tax_to_confirm: taxToConfirm,
       funds_account_id: effect.funds_account_id ?? null,
       expected_version: effect.trades_version,
+      confirmations: effect.confirmations,
       ...sourceField,
       draft,
       holding_name: holding.name,

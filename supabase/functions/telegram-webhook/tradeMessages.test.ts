@@ -281,6 +281,25 @@ freshTest("a yes after the holding changed saves nothing and confirms again with
   assertEquals(tradeProposals().map((r) => r.status), ["expired", "proposed"]);
 });
 
+// SHR-448: the fund's confirmation decides whether the trade moves it, so the
+// question keeps the one it showed, and a newer one asks again.
+freshTest("a trade question keeps the fund confirmations its preview showed", async () => {
+  tradeFixtures();
+  await sixABCSoldOn27Oct(7530);
+  assertEquals((tradeProposals()[0].payload as Row).confirmations, { [USD_FUND]: null });
+});
+
+freshTest("a yes after the fund was confirmed saves nothing, says so and confirms again", async () => {
+  tradeFixtures();
+  await sixABCSoldOn27Oct(7531);
+  backend.tradeOutcome = { outcome: "stale", error: "fund_confirmed_since" };
+  await handler(textUpdate(7532, "yes"));
+  const sent = backend.telegramSent.map((m) => String(m.body.text));
+  assertEquals(sent.at(-2), "The balance of ABC's broker funds account was confirmed since I asked, so nothing was saved. Here it is again with today's figures:");
+  assert(sent.at(-1)!.startsWith("Sell 6 ABC at USD 150 · 27 Oct"), sent.at(-1));
+  assertEquals(tradeProposals().map((r) => r.status), ["expired", "proposed"]);
+});
+
 freshTest("a yes after the confirmation lapsed confirms again with today's figures", async () => {
   tradeFixtures();
   await sixABCSoldOn27Oct(7518);
@@ -307,6 +326,7 @@ freshTest("a first buy of a stock is previewed as a new holding, with its feed a
   assertEquals((preview.args.p_new_holding as Row).price_symbol, "XYZ");
   assert(lastReply().includes("New holding: XYZ (US equity, priced by Twelve Data as XYZ) · paid from Dollar broker funds"), lastReply());
   assertEquals(((tradeProposals()[0].payload as Row).new_holding as Row).name, "XYZ");
+  assertEquals((tradeProposals()[0].payload as Row).confirmations, { [USD_FUND]: null });
 });
 
 freshTest("a first buy with no broker fund in its currency says one is needed", async () => {
@@ -345,6 +365,18 @@ freshTest("undo last trade proposes undoing the sender's latest trade, and yes u
   assertEquals(capturedIntake().length, 0);
   await handler(textUpdate(7602, "yes"));
   assertEquals(lastReply(), "✓ Undone · Sell 6 ABC at USD 150 · 27 Oct\nABC 15 shares · Dollar broker funds −USD 899");
+});
+
+freshTest("a yes to an undo after the fund was confirmed undoes nothing, and says so", async () => {
+  tradeFixtures();
+  recordedTrades();
+  backend.route = { tool: "undo_last_trade", args: {} };
+  await handler(textUpdate(7604, "undo last trade"));
+  const undo = backend.tables.bot_proposals.find((r) => r.kind === "trade_undo")!;
+  assertEquals((undo.payload as Row).confirmations, { [USD_FUND]: "2026-10-20 08:00:00+00" });
+  backend.tradeOutcome = { outcome: "stale", error: "fund_confirmed_since" };
+  await handler(textUpdate(7605, "yes"));
+  assertEquals(lastReply(), "The balance of ABC's broker funds account was confirmed since I asked, so nothing was undone. Send it again if it still holds.");
 });
 
 freshTest("undo with no trades of the sender's says there is nothing to undo", async () => {

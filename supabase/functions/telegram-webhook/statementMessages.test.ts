@@ -4,7 +4,7 @@
 // answered with a summary and the trades that explain the differences, each
 // recorded as from a statement; nothing is saved without a yes.
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { ABC, backend, capturedIntake, documentUpdate, dubaiDaysAgo, freshTest, handler, HOUSEHOLD, photoUpdate, tradeFixtures, USD_FUND } from "./testing/harness.ts";
+import { ABC, backend, capturedIntake, documentUpdate, dubaiDaysAgo, freshTest, handler, HOUSEHOLD, photoUpdate, sendCount, textUpdate, tradeFixtures, USD_FUND } from "./testing/harness.ts";
 import { TRADE_READ_FAILED } from "./tradeMessages.ts";
 
 const csv = (text: string) => new Uint8Array(new TextEncoder().encode(text));
@@ -28,8 +28,28 @@ freshTest("a holdings download with more units proposes the buy that explains it
   const proposals = backend.tables.bot_proposals.filter((r) => r.kind === "trade");
   assertEquals(proposals.length, 1);
   assertEquals((proposals[0].payload as Record<string, unknown>).source, "statement");
+  assertEquals((proposals[0].payload as Record<string, unknown>).confirmations, { [USD_FUND]: null });
   assert(String(proposals[0].source_ref).endsWith(":s0"), String(proposals[0].source_ref));
 });
+
+// Asked again after a stale yes, and again when that preview failed to send
+// and Telegram delivered the yes twice, it is still the statement's trade.
+for (const lost of [false, true]) {
+  freshTest(`a statement's trade asked again is still the statement's${lost ? ", when its preview had to be sent again" : ""}`, async () => {
+    holdingsAt(100);
+    backend.fileBody = csv("Instrument,Qty.,Avg. cost\nABC,20,110\n");
+    await handler(documentUpdate(7711, "holdings.csv"));
+    backend.tradeOutcome = { outcome: "stale", error: "fund_confirmed_since" };
+    if (lost) {
+      // The lead and the new preview are both refused.
+      backend.faults.refuseFirstSends = sendCount + 2;
+      assertEquals((await handler(textUpdate(7712, "yes"))).status, 500);
+    }
+    assertEquals((await handler(textUpdate(7712, "yes"))).status, 200);
+    const trades = backend.tables.bot_proposals.filter((r) => r.kind === "trade");
+    assertEquals(trades.map((r) => [r.status, (r.payload as Record<string, unknown>).source]), [["expired", "statement"], ["proposed", "statement"]]);
+  });
+}
 
 freshTest("a download that matches says so and proposes nothing", async () => {
   holdingsAt(100);
