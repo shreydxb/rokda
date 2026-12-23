@@ -49,15 +49,14 @@ test("Overview's yearly reminder opens the note that is due", async ({ page }) =
   const due = (n, title) => ({ id: `a3a3a3a3-0000-4000-8000-00000000004${n}`, household_id: 'hh', title, body: `${title} body.`, position: n, updated_by: null, updated_at: '2026-09-28T10:00:00Z', check_yearly: true, checked_on: null });
   await stubSupabase(page, { tables: { household_notes: [due(1, 'Insurance'), due(2, 'Wills')] } });
   await page.goto('/', { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('.om-main .ov-skel')).toHaveCount(0, { timeout: 15_000 });
   // To do folds past six items; how many there are depends on the fixtures'
   // dates (a statement from before the card was added is not listed).
-  // To do fills in as each page's data lands, so this waits for either the
-  // note or the fold, rather than looking once: it looked before the seventh
-  // item came and found no fold to open.
+  // The goals join it last, with Planning's records, and can fold the note
+  // away. The title counts what needs a decision only once they are in, so
+  // the list is whole when this looks for the fold (SHR-449).
+  await expect(page.getByRole('heading', { level: 1, name: /needs? a decision$/ })).toBeVisible({ timeout: 15_000 });
   const showAll = page.getByRole('button', { name: /^Show all/ });
   const wills = page.getByRole('listitem').filter({ hasText: 'Wills' }).getByRole('link', { name: 'Open note' });
-  await expect(wills.or(showAll).first()).toBeVisible();
   if (await showAll.isVisible()) await showAll.click();
   await wills.click();
   await expect(page).toHaveURL(/\/planning\?tab=notes&note=a3a3a3a3-0000-4000-8000-000000000042$/);

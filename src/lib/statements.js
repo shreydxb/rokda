@@ -8,7 +8,7 @@
 // statement_reconciliations records the outcome. These helpers work out which
 // statements have closed and line them up with those records; the Telegram
 // bot uses the same dates to know what to ask about.
-import { atDayOfMonth, isoDay, isPosted, parseDay, startOfDay } from './day';
+import { atDayOfMonth, householdDay, isoDay, isPosted, parseDay, startOfDay } from './day';
 import { spendDelta } from './transactionKind';
 
 // The statements a card has closed before today, newest first. A statement
@@ -121,7 +121,7 @@ export function statementRows({ accounts = [], reconciliations = [], transaction
     for (const close of closedStatementDates(account.statement_day, now, perCard)) {
       // None from before the card was in Rokda, as step 2 counts them (the
       // review of the whole revamp).
-      if (account.created_at && parseDay(account.created_at) > close) continue;
+      if (account.created_at && householdDay(new Date(account.created_at)) > close) continue;
       rows.push(statementRow(account, close, byKey, transactions, now));
     }
   }
@@ -139,7 +139,7 @@ export function statementRowsForMonth({ accounts = [], reconciliations = [], tra
   for (const account of statementCards(accounts)) {
     const close = atDayOfMonth(year, month - 1, account.statement_day);
     if (close >= today) continue;
-    if (account.created_at && parseDay(account.created_at) > close) continue;
+    if (account.created_at && householdDay(new Date(account.created_at)) > close) continue;
     rows.push(statementRow(account, close, byKey, transactions, now));
   }
   return sortStatementRows(rows);
