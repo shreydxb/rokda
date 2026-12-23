@@ -1,4 +1,4 @@
-import { beforeEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { screen, fireEvent, waitFor } from '@testing-library/dom';
 import { renderScreen } from '../../test/renderScreen';
 import AccountEditor from './AccountEditor';
@@ -188,5 +188,57 @@ describe('AccountEditor: a PPF account', () => {
     const row = calls.inserts[0].row;
     expect(row).toMatchObject({ scheme: 'ppf', principal: 100000, interest_rate_pct: 7.1, maturity_date: '2030-04-01', balance_as_of: '2026-11-01T08:00:00.000Z' });
     expect(row).not.toHaveProperty('balance');
+  });
+});
+
+// The moment saved with a balance decides which trades and dividends it
+// already holds, so it is the moment of confirming, or the end of an earlier
+// day in Dubai (SHR-451).
+describe('AccountEditor: the moment a balance is confirmed as of', () => {
+  afterEach(() => vi.useRealTimers());
+
+  async function confirmAt(now, { day, saveAt } = {}) {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) });
+    const { onSaved } = renderEditor('broker_funds');
+    fireEvent.change(name(), { target: { value: 'Dollar funds' } });
+    fireEvent.change(hero(), { target: { value: '1000' } });
+    if (day) fireEvent.change(screen.getByLabelText('Balance as of'), { target: { value: day } });
+    if (saveAt) vi.setSystemTime(new Date(saveAt));
+    fireEvent.click(screen.getByText('Add account'));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    return calls.inserts[0].row.balance_as_of;
+  }
+
+  it('is now for today, late in the day', async () => {
+    expect(await confirmAt('2026-11-05T20:00:00+04:00')).toBe('2026-11-05T16:00:00.000Z');
+  });
+
+  it('is now for today between midnight and 04:00, never ahead', async () => {
+    expect(await confirmAt('2026-11-05T01:30:00+04:00')).toBe('2026-11-04T21:30:00.000Z');
+  });
+
+  it('is the last second of an earlier day in Dubai', async () => {
+    expect(await confirmAt('2026-11-05T20:00:00+04:00', { day: '2026-11-03' })).toBe('2026-11-03T19:59:59.000Z');
+  });
+
+  it('is the end of the day shown when saved after midnight', async () => {
+    expect(await confirmAt('2026-11-05T23:55:00+04:00', { saveAt: '2026-11-06T00:05:00+04:00' })).toBe('2026-11-05T19:59:59.000Z');
+  });
+
+  it('asks for the day when it was cleared, and saves nothing', () => {
+    const { onSaved } = renderEditor('broker_funds');
+    fireEvent.change(name(), { target: { value: 'Dollar funds' } });
+    fireEvent.change(screen.getByLabelText('Balance as of'), { target: { value: '' } });
+    fireEvent.click(screen.getByText('Add account'));
+    expect(screen.getByText('Choose the day this balance is as of.')).toBeTruthy();
+    expect(screen.getByText('Add account').disabled).toBe(false);
+    expect(calls.inserts).toHaveLength(0);
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it('reads back as its Dubai day when confirmed after midnight', () => {
+    const fund = { id: 'a1', name: 'Dollar funds', type: 'broker_funds', currency: 'USD', balance: 1000, balance_as_of: '2026-11-04T21:30:00Z', is_shared: true, owner_member_id: null };
+    renderScreen(<AccountEditor account={fund} householdId="h" members={[]} transactions={[]} onClose={vi.fn()} onSaved={vi.fn()} />);
+    expect(screen.getByText('Last confirmed 5 Nov 2026.')).toBeTruthy();
   });
 });

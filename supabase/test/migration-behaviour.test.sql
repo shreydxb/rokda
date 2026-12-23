@@ -3803,6 +3803,28 @@ begin
   raise notice 'SHR-418-5 ok: a timed trade moved past a confirmation moves the fund';
 end $$;
 
+-- SHR-451: the app stamps a balance confirmed today with the moment it was
+-- confirmed. A trade timed earlier that day and recorded afterwards is already
+-- in it and does not move the fund again; one timed later does.
+do $$
+declare
+  h constant uuid := 'b4180000-0000-0000-0000-000000000001';
+  m constant uuid := '22222222-2222-2222-2222-222222222222';
+  f constant uuid := 'b4180000-0000-0000-0000-0000000000f1';
+  r jsonb;
+begin
+  update accounts set balance = 1000, balance_as_of = '2026-10-12 20:00+04' where id = f;
+  r := record_trade(h, 'buy', '2026-10-12', 1, 100, 0, p_traded_at => '2026-10-12 15:00+04', p_funds_account_id => f, p_member_id => m);
+  if ((r ->> 'ok')::boolean is not true or (r ->> 'funds_moves')::boolean or (select balance from accounts where id = f) <> 1000) is not false then
+    raise exception 'SHR-451 FAILED: a trade already in the balance gave %, fund %', r, (select balance from accounts where id = f);
+  end if;
+  r := record_trade(h, 'buy', '2026-10-12', 1, 100, 0, p_traded_at => '2026-10-12 21:00+04', p_funds_account_id => f, p_member_id => m);
+  if ((r ->> 'ok')::boolean is not true or (select balance from accounts where id = f) <> 900) is not false then
+    raise exception 'SHR-451 FAILED: a trade after the balance gave %, fund %', r, (select balance from accounts where id = f);
+  end if;
+  raise notice 'SHR-451 ok: a balance confirmed late in the day holds that day''s earlier trades, not its later ones';
+end $$;
+
 -- B2-40 to B2-42: the fresh start for one member. A second member with a
 -- dollar fund, two rupee funds and three holdings (one without an average);
 -- the first member's holding must be left alone.

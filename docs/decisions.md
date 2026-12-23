@@ -37,6 +37,16 @@ Consequences, all implemented:
 - The account editor asks for the confirmation explicitly, including for a zero
   ("Confirm this balance — including that it is zero"). Editing a name or a due
   day leaves the existing as-of date alone.
+- A balance confirmed in the app for today is stamped with that moment, and one
+  for an earlier day with the last second of that day in Dubai, as a broker
+  statement's cash is (SHR-451). The moment decides which trades and dividends
+  a fund's balance already holds ("Never counted twice", in "A broker's cash is
+  an account"). It was the day's start in UTC, 04:00 in Dubai, so a trade timed
+  later in a day already confirmed moved the fund again. A trade with no time,
+  as the app records one, still counts at the end of its day, so it moves a
+  balance confirmed on that day; a dividend credited that day is asked about.
+  The bot's answer about a balance gives its Dubai day too. Balances confirmed
+  before this keep their stamp. A PPF passbook's date stays at noon.
 - Unconfirmed accounts render as "Balance not set" / "Set balance" rather than
   as AED 0, and a credit card cannot say "Nothing owed" until someone says so.
 - Net worth is labelled **provisional** while any contributing account is

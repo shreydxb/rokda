@@ -344,6 +344,14 @@ freshTest("a balance nobody has set is said to be not confirmed, and net worth c
   assertEquals(worth.unconfirmed_accounts, 1);
 });
 
+// A balance confirmed after midnight in Dubai is still the day before in UTC
+// (SHR-451).
+freshTest("a balance's confirmed day is read in Dubai", async () => {
+  backend.tables.accounts.push({ ...MY_BANK, balance: 1000, balance_aed: 1000, balance_as_of: "2026-11-04T21:30:00Z", is_shared: true });
+  const balance = await toolGetAccountBalance(HOUSEHOLD, { account_name: "Bank" }) as { balance_as_of?: string };
+  assertEquals(balance.balance_as_of, "2026-11-05");
+});
+
 // The fresh review of these fixes: a fixed deposit with its principal and
 // rate is worked out daily and never stamped, and the app counts it confirmed.
 freshTest("a fixed deposit worked out from its principal and rate is not called unconfirmed", async () => {

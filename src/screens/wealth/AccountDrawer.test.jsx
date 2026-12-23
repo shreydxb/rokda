@@ -110,6 +110,11 @@ describe('The account drawer', () => {
     expect(where()).toBe('/wealth?tab=networth');
   });
 
+  it('reads a balance confirmed after midnight as its Dubai day', () => {
+    open('/wealth?account=Card', { accounts: [{ ...CARD, balance_as_of: '2026-11-01T21:30:00Z' }] });
+    expect(dialog().textContent).toMatch(/checked 2 Nov/);
+  });
+
   it('opens a card on This cycle: owed, spent, limit used, the cycle, the payment due and its transactions', () => {
     open('/wealth?account=Card', {
       transactions: [tx('Grocer', -250, '2026-11-12'), tx('Cafe', -40, '2026-11-14'), tx('Earlier', -999, '2026-11-09')],

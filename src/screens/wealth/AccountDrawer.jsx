@@ -5,6 +5,7 @@ import { useNow } from '../../lib/useNow';
 import { accountValueAed } from '../../lib/accounts';
 import { isBalanceConfirmed } from '../../lib/balance';
 import { activityHref, tabHref } from '../../lib/activityLink';
+import { householdToday } from '../../lib/day';
 import { ordinal } from '../../lib/creditCard';
 import { statementRows, statementsToCheck } from '../../lib/statements';
 import { cardCycle, liabilityRows, paymentDue } from '../../lib/netWorthLedger';
@@ -183,7 +184,7 @@ function CardCycle({ account, transactions, rows, categories, money, now, whole 
               sub: (
                 <>
                   {foreign && owed !== null && `${native} · `}
-                  {isBalanceConfirmed(account) && account.balance_as_of ? `checked ${shortDate(account.balance_as_of)}` : <Chip tone="warn">Not confirmed</Chip>}
+                  {isBalanceConfirmed(account) && account.balance_as_of ? `checked ${shortDate(householdToday(new Date(account.balance_as_of)))}` : <Chip tone="warn">Not confirmed</Chip>}
                 </>
               ),
             },
