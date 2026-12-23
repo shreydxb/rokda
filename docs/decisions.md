@@ -1265,6 +1265,14 @@ Settings -> Categories & rules were used by the Inbox only.
   prefix. Whole words only, and still one-directional: a shortened name
   inherits from a fuller one, but a brand never inherits from its own
   sub-service ("Careem" is a ride, "Careem Food" is not).
+- **What couldn't be read is not "none"** (SHR-461). A failed page of the
+  history was taken for the end of it, and rules that couldn't be read for no
+  rules, so a merchant the household knows was offered for Record under the
+  model's guess. The category is now left empty, in a new entry or a corrected
+  one: the bot asks "Which category?", and a list's entry waits in the Inbox.
+  A rule that matches still files its merchant when only the history failed,
+  since a rule wins anyway. Considered, not done: keeping the guess with a
+  line saying so, which is easy to tap past.
 
 ## A screen reads every row, a page at a time
 
@@ -3439,7 +3447,8 @@ retry, and a retry repeats nothing and decides nothing afresh.
 - **A command's answer is sent, or tried again** (SHR-436). Telegram can
   refuse a send without anything failing, so a brief (typed or /brief) refused for now was
   marked done with no answer. A refusal for now hands the update back; one
-  for good (the member blocked the bot) does not, as with reminders.
+  for good (the member blocked the bot) does not, as with reminders. /undo's
+  answers follow the same rule (SHR-462, "The bot: commands and linking").
 - **Record is offered only for details that were saved** (SHR-436). The
   first item's details failing to save still showed them with Record,
   though the Inbox held only the message. Every item whose save or lookup
@@ -5020,6 +5029,19 @@ the reply on linking was a long sentence of examples.
 - **A delivery Telegram sends again is about the same expense.** /undo keeps
   the entry it chose with the update before undoing, so a resend after a
   failure part way never takes back the Record before it.
+- **Every /undo answer is sent, or tried again** (SHR-462). One Telegram
+  refused for now was marked done, so the member could have an expense taken
+  back and never hear of it. The resend undoes nothing twice: the update also
+  keeps the transaction it took back, so an entry recorded again meanwhile
+  stays recorded. It turns the line above if that was refused too, and answers
+  once, with the entry and its buttons, or "Undone. It has been recorded or
+  discarded since." when it no longer waits. An entry or a Record that can't
+  be read is answered "Couldn't undo that just now" or tried again, and once
+  undone always tried again; it is never "nothing to undo". Accepted: a
+  /undo that undid nothing because it found nothing, met a list or couldn't
+  look keeps no expense, so when resent it looks again, as a bare "yes" about
+  nothing does, and could take back one recorded in between; the answer shows
+  it with Record.
 - **Known, as with the Undo button**: after a typed "yes", the message it
   answered also says `✓ …`, and stays so after an undo; only the tick reply,
   which the entry is tied to, turns.

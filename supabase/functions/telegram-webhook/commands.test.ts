@@ -313,3 +313,179 @@ freshTest("a command answer refused for good is not retried", async () => {
   const res = await handler(textUpdate(9911, "/brief"));
   assertEquals(res.status, 200);
 });
+
+// SHR-462: /undo's answers too. Refused for now, the update goes back, and
+// the redelivery gives one answer and undoes nothing twice.
+const undoCalls = () => backend.rpcCalls.filter((c) => c.fn === "undo_intake_approval").length;
+
+// Every send refused while /undo runs: the entry and the plain words after it.
+async function refusedUndo(update: number): Promise<number> {
+  const before = backend.telegramSent.length;
+  backend.faults.refuseFirstSends = 1000;
+  const res = await handler(textUpdate(update, "/undo"));
+  backend.faults.refuseFirstSends = 0;
+  assertEquals(res.status, 500, "a refused answer was marked done");
+  assertEquals(backend.telegramSent.length, before);
+  return before;
+}
+
+freshTest("an /undo whose answer is refused after it went through sends the entry on the redelivery", async () => {
+  const prompt = await capture(9912);
+  await record(9913, prompt);
+  const before = await refusedUndo(9914);
+  assertEquals(capturedIntake()[0].status, "pending");
+
+  const again = await handler(textUpdate(9914, "/undo"));
+  assertEquals(again.status, 200);
+  assertEquals(backend.telegramSent.length, before + 1);
+  assertEquals(lastReply(), `${prompt.text}\nUndone.`);
+  assertEquals(buttonsOf(backend.telegramSent.at(-1)!.body).map((b) => b.text), ["Record", "Category", "Account", "Discard"]);
+  assertEquals(undoCalls(), 1);
+});
+
+freshTest("an /undo redelivered while the entry still can't be sent says it is undone", async () => {
+  await record(9916, await capture(9915));
+  const before = await refusedUndo(9917);
+  // The entry's own message is refused again; the plain words get through.
+  backend.faults.refuseFirstSends = before + 3;
+  const again = await handler(textUpdate(9917, "/undo"));
+  assertEquals(again.status, 200);
+  assertEquals(backend.telegramSent.length, before + 1);
+  assertEquals(lastReply(), "Undone. It's in the Inbox.");
+  // No longer tied to the line above, so a "yes" to that records nothing.
+  assertEquals(capturedIntake()[0].confirm_message_id, null);
+});
+
+freshTest("an /undo redelivered after the entry was recorded again leaves that record, and says so", async () => {
+  const prompt = await capture(9918);
+  await record(9919, prompt);
+  const before = await refusedUndo(9920);
+  // Recorded again from the bot before the redelivery: a new transaction, and a new note.
+  const row = capturedIntake()[0];
+  const second = "a9900000-0000-4000-8000-0000000000bb";
+  backend.tables.transactions.push({ id: second, household_id: HOUSEHOLD, merchant: "Corner Bakery", amount: -30 });
+  Object.assign(row, { status: "approved", transaction_id: second });
+  backend.tables.bot_recordings.push({ household_id: HOUSEHOLD, intake_id: row.id, member_id: MEMBER, transaction_id: second, undoable: true, recorded_at: new Date().toISOString() });
+
+  const again = await handler(textUpdate(9920, "/undo"));
+  assertEquals(again.status, 200);
+  assertEquals(capturedIntake()[0].status, "approved", "the second record was taken back too");
+  assertEquals(undoCalls(), 1);
+  assertEquals(backend.telegramSent.length, before + 1);
+  assertEquals(lastReply(), "Undone. It has been recorded or discarded since.");
+});
+
+freshTest("an /undo redelivered after the entry was discarded in the app still answers", async () => {
+  await record(9922, await capture(9921));
+  const before = await refusedUndo(9923);
+  capturedIntake()[0].status = "rejected";
+  await handler(textUpdate(9923, "/undo"));
+  assertEquals(backend.telegramSent.length, before + 1);
+  assertEquals(lastReply(), "Undone. It has been recorded or discarded since.");
+});
+
+freshTest("an /undo whose line above couldn't be turned either turns it on the redelivery", async () => {
+  const prompt = await capture(9932);
+  await record(9933, prompt);
+  // Telegram refuses the edit along with the sends, as it does past its limit.
+  backend.faults.failEdits = 1;
+  await refusedUndo(9934);
+  assert(String(edits(prompt.id).at(-1)!.text).startsWith("✓"), "the edit was not refused");
+  await handler(textUpdate(9934, "/undo"));
+  const above = edits(prompt.id).at(-1)!;
+  assertEquals(above.text, "Undone · Corner Bakery · AED 30 · Groceries");
+  assertEquals(buttonsOf(above).length, 0);
+});
+
+freshTest("an /undo that went through but whose entry can't be read goes back, and the redelivery shows it", async () => {
+  const prompt = await capture(9935);
+  await record(9936, prompt);
+  backend.faults.failReadsAfterUndo = ["intake"];
+  assertEquals((await handler(textUpdate(9937, "/undo"))).status, 500);
+  backend.faults.failReads = [];
+  assertEquals((await handler(textUpdate(9937, "/undo"))).status, 200);
+  assertEquals(lastReply(), `${prompt.text}\nUndone.`);
+  assertEquals(undoCalls(), 1);
+});
+
+freshTest("an /undo redelivered after the entry was recorded again on the same line leaves that line's tick", async () => {
+  const prompt = await capture(9945);
+  await record(9946, prompt);
+  // Undone, but the entry can't be read: it stays tied to its line, so a 👍
+  // on it records it again before the redelivery.
+  backend.faults.failReadsAfterUndo = ["intake"];
+  assertEquals((await handler(textUpdate(9947, "/undo"))).status, 500);
+  backend.faults.failReads = [];
+  backend.faults.failReadsAfterUndo = undefined;
+  await handler(reactionUpdate(9948, prompt.id, "👍"));
+  assertEquals(capturedIntake()[0].status, "approved");
+  const line = edits(prompt.id).at(-1)!;
+  assert(String(line.text).startsWith("✓"), String(line.text));
+
+  await handler(textUpdate(9947, "/undo"));
+  assertEquals(edits(prompt.id).at(-1), line, "the recorded line was turned to Undone");
+  assertEquals(capturedIntake()[0].status, "approved");
+  assertEquals(lastReply(), "Undone. It has been recorded or discarded since.");
+});
+
+// A failed read is not "nothing to undo": the expense is recorded.
+freshTest("/undo says it couldn't undo when the entry can't be read, bare or as a reply", async () => {
+  const prompt = await capture(9938);
+  await record(9939, prompt);
+  backend.faults.failReads = ["intake"];
+  await handler(textUpdate(9940, "/undo"));
+  assertEquals(lastReply(), "Couldn't undo that just now. Try again in a minute.");
+  await handler(replyUpdate(9941, "/undo", prompt.id));
+  assertEquals(lastReply(), "Couldn't undo that just now. Try again in a minute.");
+  assertEquals(backend.telegramSent.length, 3);
+  assertEquals(capturedIntake()[0].status, "approved");
+});
+
+// The answers that undo nothing.
+const UNDO_ANSWERS: Array<{ what: string; answer: string; setUp: () => void }> = [
+  { what: "nothing to undo", answer: NOTHING, setUp: () => { backend.tables.bot_recordings = []; } },
+  { what: "a list has no undo", answer: LIST_NO_UNDO, setUp: () => { backend.tables.bot_recordings[0].undoable = false; } },
+  { what: "couldn't undo", answer: "Couldn't undo that just now. Try again in a minute.", setUp: () => { backend.failRpc = new Set(["undo_intake_approval"]); } },
+  { what: "couldn't read the latest Record", answer: "Couldn't undo that just now. Try again in a minute.", setUp: () => { backend.faults.failReads = ["bot_recordings"]; } },
+  { what: "too late", answer: "Undo lasts ten minutes. Change it in the app.", setUp: () => { backend.undoOutcome = "too_late"; } },
+  { what: "changed in the app", answer: "It was changed in the app, so it stays. Change it there.", setUp: () => { backend.undoOutcome = "changed"; } },
+];
+for (const { what, answer, setUp } of UNDO_ANSWERS) {
+  freshTest(`/undo's "${what}" refused by Telegram goes back for a retry, and the redelivery answers once`, async () => {
+    await record(9925, await capture(9924));
+    setUp();
+    const before = await refusedUndo(9926);
+    const again = await handler(textUpdate(9926, "/undo"));
+    assertEquals(again.status, 200);
+    assertEquals(backend.telegramSent.length, before + 1);
+    assertEquals(lastReply(), answer);
+    assertEquals(capturedIntake()[0].status, "approved");
+  });
+}
+
+freshTest("/undo sent as a reply to a message with no expense, refused, goes back for a retry", async () => {
+  backend.faults.refuseFirstSends = 1;
+  assertEquals((await handler(replyUpdate(9927, "/undo", 4242))).status, 500);
+  assertEquals((await handler(replyUpdate(9927, "/undo", 4242))).status, 200);
+  assertEquals(backend.telegramSent.length, 1);
+  assertEquals(lastReply(), "That message has no expense to undo.");
+});
+
+freshTest("/undo sent as a reply to a list, refused, goes back for a retry", async () => {
+  const prompt = await capture(9942);
+  await record(9943, prompt);
+  backend.tables.bot_recordings[0].undoable = false;
+  backend.faults.refuseFirstSends = 1000;
+  assertEquals((await handler(replyUpdate(9944, "/undo", prompt.id))).status, 500);
+  backend.faults.refuseFirstSends = 0;
+  assertEquals((await handler(replyUpdate(9944, "/undo", prompt.id))).status, 200);
+  assertEquals(backend.telegramSent.length, 2);
+  assertEquals(lastReply(), LIST_NO_UNDO);
+});
+
+freshTest("an /undo answer refused for good is not retried", async () => {
+  await record(9929, await capture(9928));
+  backend.faults.blockedChats = [TELEGRAM_USER];
+  assertEquals((await handler(textUpdate(9930, "/undo"))).status, 200);
+  assertEquals(capturedIntake()[0].status, "pending");
+});

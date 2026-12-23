@@ -765,7 +765,9 @@ went: Overview's Plan strip and To do say what it said.
   member's. The line that said it was recorded says `Undone · …`, and the
   entry comes back under the /undo with its buttons. A Record is saved
   together with what /undo needs, or not at all, so /undo never reaches past
-  the latest expense to one before it.
+  the latest expense to one before it. A command's answer that Telegram
+  refuses for a moment is sent when Telegram delivers the command again; an
+  /undo sent again undoes nothing twice.
 - Records share trades from a message: "bought 10 ABC at 120.5", "sold 2 ABC
   at 150 on 24 Oct, brokerage 1", "Partner bought 3 XYZ at 600", "ABC split 10
   for 1". It asks one question at a time for whatever is missing (which
@@ -818,7 +820,9 @@ went: Overview's Plan strip and To do say what it said.
   several at once. An SMS or receipt with no date is dated the day it was sent and flagged in the Inbox for the real date. It picks the account by card name or last digits. The
   category comes from a household rule first, then the category the household
   used most for the same merchant across all of its history
-  (`merchant_category_counts`), and only then the model's guess. Anything
+  (`merchant_category_counts`), and only then the model's guess. When the
+  rules or that history can't be read, the category is left empty and asked
+  about, not guessed (a rule that matches needs no history). Anything
   uncertain goes to the Inbox. A message read in full that holds no
   expense, income or refund is answered and not kept there, nor is one with
   no amount and no photo that the AI service could not read. An item of a
