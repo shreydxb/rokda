@@ -30,7 +30,7 @@ Deno.test("a balance confirmed just after midnight in Dubai shows Dubai's date i
   // 01:30 on 16 Sep in Dubai is 21:30 on 15 Sep in UTC, which is how the database returns it.
   const late = buildBalanceCheckinMessage([acct("a0000000-0000-4000-8000-000000000007", "Bank", { is_shared: true, balance: 100, balance_as_of: "2026-09-15T21:30:00+00:00" })], ROSTER, "September 2026", "2026-10-01");
   assert(late.includes("confirmed 16 Sep"), late);
-  // A day picked in the account editor is stored as UTC midnight of that day, and keeps it.
+  // A day picked in the account editor before SHR-451 was stored as UTC midnight of that day, and keeps it.
   const picked = buildBalanceCheckinMessage([acct("a0000000-0000-4000-8000-000000000008", "Bank", { is_shared: true, balance: 100, balance_as_of: "2026-09-01T00:00:00+00:00" })], ROSTER, "September 2026", "2026-10-01");
   assert(picked.includes("confirmed 1 Sep"), picked);
 });

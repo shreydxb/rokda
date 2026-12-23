@@ -45,8 +45,8 @@ Consequences, all implemented:
   later in a day already confirmed moved the fund again. A trade with no time,
   as the app records one, still counts at the end of its day, so it moves a
   balance confirmed on that day; a dividend credited that day is asked about.
-  The bot's answer about a balance gives its Dubai day too. Balances confirmed before this keep their stamp. A PPF
-  passbook's date stays at noon.
+  The bot's answer about a balance gives its Dubai day too. Balances confirmed
+  before this keep their stamp. A PPF passbook's date stays at noon.
 - Unconfirmed accounts render as "Balance not set" / "Set balance" rather than
   as AED 0, and a credit card cannot say "Nothing owed" until someone says so.
 - Net worth is labelled **provisional** while any contributing account is
