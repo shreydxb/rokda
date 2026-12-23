@@ -6429,7 +6429,10 @@ opened (SHR-424).
   month, which is not where the change starts.
   With the month just ended not closed, the change is measured from the
   close nearest to a month ago, never from today's own point, which was
-  often nearer and left no change showing (SHR-463).
+  often nearer and left no change showing (SHR-463). The 12-month change uses
+  the same rule, so with no close for two years or more it would be measured
+  from that older close: accepted, as a household closing months never gets
+  there.
 - **The transaction count is Activity's.** Totals by month still count a
   payment covering several months a share in each. The count beside them
   opens the period's records in Activity, which lists that payment once, on
