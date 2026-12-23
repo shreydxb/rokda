@@ -173,7 +173,8 @@ describe('Settings -> Backups', () => {
     fireEvent.change(within(form()).getByLabelText('Note'), { target: { value: 'Kept offline' } });
     await pressRecord();
     expect(within(form()).getByRole('alert').textContent).toBe('Couldn’t tell whether the backup was recorded (TypeError: Failed to fetch). Press Record again: the same details won’t be listed twice.');
-    expect(reload).not.toHaveBeenCalled();
+    // History is read again, so it shows the backup if it was saved.
+    expect(reload).toHaveBeenCalledTimes(1);
 
     answerLost = false;
     await pressRecord();
@@ -181,7 +182,7 @@ describe('Settings -> Backups', () => {
     expect(notes()).toEqual(['Kept offline']);
     expect(within(form()).queryByRole('alert')).toBeNull();
     expect(within(form()).getByLabelText('Note').value).toBe('');
-    expect(reload).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledTimes(2);
   });
 
   // A record is never edited, so what was changed must not be dropped as
@@ -193,6 +194,10 @@ describe('Settings -> Backups', () => {
     await pressRecord();
     answerLost = false;
     fireEvent.change(within(form()).getByLabelText('Note'), { target: { value: 'Kept in the safe' } });
+    await pressRecord();
+    expect(notes()).toEqual(['Kept offline', 'Kept in the safe']);
+    // Back to the first details, which were saved: still not a second time.
+    fireEvent.change(within(form()).getByLabelText('Note'), { target: { value: 'Kept offline' } });
     await pressRecord();
     expect(notes()).toEqual(['Kept offline', 'Kept in the safe']);
   });

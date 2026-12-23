@@ -20,7 +20,8 @@ export default function Backups({ household, members = [], data, loading }) {
   const [form, setForm] = useState(() => ({ kind: 'export', result: 'passed', done_on: householdToday(), note: '' }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
-  const attemptRef = useRef(null);
+  // Details sent and not known to be saved -> the id they were sent under.
+  const unsureIdsRef = useRef(new Map());
 
   if (loading) return <div className="ov-skel" aria-busy="true" />;
 
@@ -49,14 +50,16 @@ export default function Backups({ household, members = [], data, loading }) {
       // again after a lost answer can't add a second row. Changed details are
       // a record of their own: a record is never edited (SHR-466).
       const key = JSON.stringify(row);
-      if (attemptRef.current?.key !== key) attemptRef.current = { key, id: crypto.randomUUID() };
-      const { error: insertError } = await supabase.from('backup_records').insert({ ...row, id: attemptRef.current.id });
+      if (!unsureIdsRef.current.has(key)) unsureIdsRef.current.set(key, crypto.randomUUID());
+      const { error: insertError } = await supabase.from('backup_records').insert({ ...row, id: unsureIdsRef.current.get(key) });
       // 23505 is the id refused: the try before saved it.
       if (insertError && insertError.code !== '23505') throw insertError;
-      attemptRef.current = null;
+      unsureIdsRef.current.delete(key);
     } catch (err) {
       // Only a refusal by the database carries a code. Without one the save
-      // may have gone through and only its answer been lost.
+      // may have gone through and only its answer been lost: History is read
+      // again to show it.
+      if (!err.code) reload();
       setError(err.code
         ? `Couldn’t record the backup: ${err.message}. Press Record to try again.`
         : `Couldn’t tell whether the backup was recorded (${err.message}). Press Record again: the same details won’t be listed twice.`);

@@ -6509,8 +6509,8 @@ the December review (SHR-411, pass 4; SHR-439):
   Details changed in between are recorded on their own, and both are listed
   if the first try went through: a record is never edited, and taking the
   change for the first save would silently drop it. With no answer the
-  message says it can't tell, not that nothing was saved. Leaving the page
-  forgets the id, so History is the check then.
+  message says it can't tell, not that nothing was saved, and History is
+  read again. Leaving the tab forgets the id, so History is the check then.
 - **A receipt photo that can't be loaded says so, with Try again.** That
   covers a link that can't be fetched and an image that fails, as on a link
   past its five minutes. Try again fetches a fresh link. A photo already on
