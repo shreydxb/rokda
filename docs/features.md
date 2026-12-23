@@ -521,7 +521,9 @@ Net worth, which holds the accounts.
   "Record", "Fix", "Skip" and "Restore" are checked by the database first,
   showing the net and what each fund gains or loses, and asking whether a
   receipt was already in a balance confirmed on its day (asked again if the
-  fund is confirmed again before the answer); "Add a dividend"
+  fund is confirmed again before the answer). A save that gets no answer
+  says it can't tell whether it was saved, and going back reloads the
+  dividends. "Add a dividend"
   adds one the feed missed. A flagged one can be kept as it is or linked to
   the feed's dividend, and a feed dividend's one-off part given.
 - **Dividends**: dividends as passive income, in the display currency and in the scope
@@ -628,7 +630,8 @@ went: Overview's Plan strip and To do say what it said.
   scenario, and the return on cash, 3% until one is set. A cost or an income
   is added and edited in place inside its fold and saved as it is added.
   If Save plan is refused for one part, the drawer says which parts were
-  saved and which weren't, and Save plan again saves the rest.
+  saved and which weren't, and Save plan again saves the rest. Closing it
+  instead reloads Planning, so the saved parts show.
 - **Plan on a phone** stacks the stop year over the chart; the goal and
   debt tables scroll inside their cards.
 - **Goals & debts**, like the prototype (the revamp, phase 6b), in dirhams.

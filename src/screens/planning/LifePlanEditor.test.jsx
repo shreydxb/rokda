@@ -132,6 +132,31 @@ describe('LifePlanEditor', () => {
     expect(calls.upserts.filter((c) => c.table === 'planning_assumptions').map((c) => c.row.retirement_year)).toEqual([2054, 2054]);
   });
 
+  // SHR-458: Planning kept the figures from before a partly saved plan until
+  // the page was refreshed. onSaved is what closes the drawer and reloads.
+  it('reloads Planning when the drawer is closed after a partly saved plan', async () => {
+    calls.refuse.add('planning_assumptions');
+    const onClose = vi.fn();
+    const { onSaved } = renderEditor({ onClose });
+    type("Alex's birth year", '1994');
+    type('Age to plan Alex to', '80');
+    fireEvent.click(screen.getByText('Save plan'));
+    await screen.findByText(/^Saved who it is for, but not/);
+    expect(onSaved).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('Cancel'));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('closes without a reload when no save was tried', () => {
+    const onClose = vi.fn();
+    const { onSaved } = renderEditor({ onClose });
+    fireEvent.click(screen.getByText('Cancel'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
   it('shows the error alone when nothing was saved', async () => {
     calls.refuse.add('planning_assumptions');
     calls.refuse.add('member_life');

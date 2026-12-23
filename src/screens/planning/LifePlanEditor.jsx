@@ -101,7 +101,11 @@ export default function LifePlanEditor({
   // (the fresh review of 6a).
   const [subDirty, setSubDirty] = useState(false);
   const unsaved = dirty || subDirty;
-  const { confirmingClose, requestClose, keepEditing, escapeKey } = useCloseGuard({ dirty: unsaved, onClose, listen: false });
+  // After a failed save some parts may be saved (one with no answer
+  // included), so closing reloads Planning, as a full save does (SHR-458).
+  const [mayHaveSaved, setMayHaveSaved] = useState(false);
+  const close = mayHaveSaved ? onSaved : onClose;
+  const { confirmingClose, requestClose, keepEditing, escapeKey } = useCloseGuard({ dirty: unsaved, onClose: close, listen: false });
   // As it closes, focus goes back to the fold's + Cost or + Income rather
   // than to the page under the drawer.
   const addRefs = useRef({});
@@ -251,6 +255,7 @@ export default function LifePlanEditor({
     const refusals = results.map((answers) => answers.find((r) => r.error)?.error.message);
     const failed = parts.filter((_, i) => refusals[i]);
     if (failed.length > 0) {
+      setMayHaveSaved(true);
       const saved = parts.filter((_, i) => !refusals[i]);
       const message = refusals.find(Boolean);
       const names = (list) => list.map((part) => part.name).join(' and ');
@@ -314,7 +319,7 @@ export default function LifePlanEditor({
   };
 
   const footer = confirmingClose ? (
-    <DiscardPrompt onDiscard={onClose} onKeepEditing={keepEditing} />
+    <DiscardPrompt onDiscard={close} onKeepEditing={keepEditing} />
   ) : (
     <>
       <span className="pl-grow" />

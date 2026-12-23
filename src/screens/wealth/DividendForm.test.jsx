@@ -13,6 +13,8 @@ vi.mock('../../lib/supabaseClient', () => ({
       calls.push({ name, args });
       const answer = answers[name];
       const data = await (typeof answer === 'function' ? answer(args, calls.filter((c) => c.name === name).length) : answer);
+      // An Error stands for a call that got no answer.
+      if (data instanceof Error) return { data: null, error: { message: data.message } };
       return { data: data ?? null, error: null };
     },
   },
@@ -268,5 +270,58 @@ describe('DividendForm: fixing, skipping and adding', () => {
     expect(calls).toEqual([]);
     expect(screen.getByText('Enter the ex-date or the day it was credited.')).toBeTruthy();
     expect(screen.getByText('Enter the units held.')).toBeTruthy();
+  });
+});
+
+// SHR-450: a save that got no answer may have gone through, so the form says
+// it can't tell, and leaving it reloads the dividends.
+describe('DividendForm: a save that got no answer', () => {
+  const saveWithNoAnswer = async (options) => {
+    answers.preview_dividend = preview();
+    answers.save_dividend = new Error('Failed to fetch');
+    const handlers = open(options);
+    await press('Check');
+    await press('Save dividend');
+    return handlers;
+  };
+
+  it("says it can't tell whether it was saved, and Back reloads", async () => {
+    const { onSaved, onCancel } = await saveWithNoAnswer();
+    expect(screen.getByRole('alert').textContent).toBe("Couldn't tell whether this dividend was saved (Failed to fetch). Check it again before saving.");
+    expect(saveButton().disabled).toBe(true);
+    expect(onSaved).not.toHaveBeenCalled();
+    await press('Back to dividends');
+    expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
+  it('sends the member back to the list when checking again finds the dividend has moved on', async () => {
+    await saveWithNoAnswer();
+    answers.preview_dividend = { ok: false, error: 'wrong_status' };
+    await press('Check');
+    expect(screen.getByRole('alert').textContent).toBe('This dividend has changed, so your save probably went through. Go back to dividends to see it.');
+  });
+
+  it("still says the save may have gone through when the check gets no answer either", async () => {
+    await saveWithNoAnswer();
+    answers.preview_dividend = new Error('Failed to fetch');
+    await press('Check');
+    expect(screen.getByRole('alert').textContent).toBe("Couldn't check this dividend: Failed to fetch. Your save may still have gone through.");
+  });
+
+  // A fix never puts a dividend in a state that refuses the same fix again,
+  // so a refusal means something else changed it.
+  it('does not credit a fix with a change it cannot have made', async () => {
+    await saveWithNoAnswer({ action: 'fix' });
+    answers.preview_dividend = { ok: false, error: 'wrong_status' };
+    await press('Check');
+    expect(screen.getByRole('alert').textContent).toBe('This dividend has changed since you opened it. Go back to dividends to see it.');
+  });
+
+  it('leaves without a reload when nothing was sent', async () => {
+    const { onSaved, onCancel } = open();
+    await press('Back to dividends');
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onSaved).not.toHaveBeenCalled();
   });
 });
