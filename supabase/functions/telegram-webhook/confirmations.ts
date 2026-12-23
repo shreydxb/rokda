@@ -744,7 +744,7 @@ export function settledOutcome(row: ProposalRow): Settled {
   }
   if (row.status === "cancelled") return { said: cancelledLine(row), toast: "Already cancelled." };
   if (row.kind === "trade" || row.kind === "trade_undo") {
-    const lapsed = "That one wasn't saved: the holding changed or it lapsed. Send the trade again if it still holds.";
+    const lapsed = "That one wasn't saved: it changed or lapsed. Send the trade again if it still holds.";
     return { said: lapsed, shown: `${cancelledLine(row)} · not saved`, toast: "Not saved: it changed or lapsed. Send it again." };
   }
   return { said: LAPSED_TOAST, shown: `${cancelledLine(row)} · lapsed`, toast: LAPSED_TOAST };
@@ -964,11 +964,14 @@ export async function handleProposalTap(callback: Record<string, unknown>, decis
 }
 
 
+// A statement's trade asked again is still recorded as the statement's.
+const statementSource = (row: ProposalRow): { source?: "statement" } => row.payload?.source === "statement" ? { source: "statement" } : {};
+
 // What an answer to a trade did. Saved: what was saved, from what the
 // database returned. The holding changed, or its fund was confirmed, since the
-// member was shown it (stale), or the confirmation lapsed: nothing was saved, and the trade is
-// previewed and confirmed again with today's figures, never applied with the
-// old ones. Refused: why, in the same words as a refused preview. Each turns
+// member was shown it (stale), or the confirmation lapsed: nothing was saved,
+// and the trade is previewed and confirmed again with today's figures, never
+// applied with the old ones. Refused: why, in the same words as a refused preview. Each turns
 // the question into what became of it, as every proposal with buttons does.
 export async function tradeDecided(
   chatId: number,
@@ -995,16 +998,17 @@ export async function tradeDecided(
     return;
   }
   if (outcome === "stale" || outcome === "expired") {
+    const fund = data.error === "fund_confirmed_since";
     const lead = outcome === "stale"
-      ? `${data.error === "fund_confirmed_since" ? `The balance of ${name}'s broker funds account was confirmed` : `${name} changed`} since I asked, so nothing was ${undo ? "undone" : "saved"}.`
+      ? `${fund ? `The balance of ${name}'s broker funds account was confirmed` : `${name} changed`} since I asked, so nothing was ${undo ? "undone" : "saved"}.`
       : `That confirmation lapsed, so nothing was ${undo ? "undone" : "saved"}.`;
-    const shown = `${cancelledLine(proposal)} · ${outcome === "stale" ? "changed since" : "lapsed"}`;
+    const shown = `${cancelledLine(proposal)} · ${outcome !== "stale" ? "lapsed" : fund ? "fund confirmed since" : "changed since"}`;
     if (!undo && payload.draft && again) {
-      await settleQuestion(chatId, proposal, answering, { said: `${lead} Here it is again with today's figures:`, shown, toast: "It changed since. Here it is again." });
+      await settleQuestion(chatId, proposal, answering, { said: `${lead} Here it is again with today's figures:`, shown, toast: `${fund ? "The fund's balance was confirmed since" : "It changed since"}. Here it is again.` });
       // Kept with the update, so a delivery Telegram sends again (the new
       // preview failed to send) knows to preview it again (previewTradeAgain).
       await recordAnswerTarget(again.updateId, { kind: "proposal", id: proposal.id });
-      await proposeTrade(chatId, { id: memberId, household_id: again.householdId }, payload.draft, again.updateId);
+      await proposeTrade(chatId, { id: memberId, household_id: again.householdId }, payload.draft, again.updateId, statementSource(proposal));
       return;
     }
     await settleQuestion(chatId, proposal, answering, { said: `${lead} Send it again if it still holds.`, shown, toast: `${lead} Send it again if it still holds.` });
@@ -1031,7 +1035,7 @@ export async function previewTradeAgain(chatId: number, member: { id: string; ho
   if (row.kind !== "trade" || row.status !== "expired" || !draft) return false;
   const before = await recordedAnswerTarget(updateId);
   if (before?.kind !== "proposal" || before.id !== row.id) return false;
-  await proposeTrade(chatId, member, draft, updateId);
+  await proposeTrade(chatId, member, draft, updateId, statementSource(row));
   return true;
 }
 

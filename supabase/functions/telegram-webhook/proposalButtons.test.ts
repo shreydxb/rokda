@@ -213,6 +213,19 @@ freshTest("a Save after the holding changed saves nothing, and the trade comes a
   assertEquals(backend.tables.bot_proposals.filter((r) => r.kind === "trade").map((r) => r.status), ["expired", "proposed"]);
 });
 
+// SHR-448: a tap is told it was the fund, not the holding, as a typed yes is.
+freshTest("a Save after the fund was confirmed says it was the fund, and the trade comes again", async () => {
+  const prompt = await proposeSale();
+  backend.tradeOutcome = { outcome: "stale", error: "fund_confirmed_since" };
+  await handler(tapUpdate(9724, prompt.id, tap(prompt.buttons, "Save")));
+  assertEquals(lastCall("editMessageText")!.text, "Cancelled · Sell 6 ABC at USD 150 · 27 Oct · fund confirmed since");
+  assertEquals(lastToast(), "The fund's balance was confirmed since. Here it is again.");
+  assert(String(backend.telegramSent.at(-1)!.body.text).startsWith("Sell 6 ABC at USD 150 · 27 Oct"));
+  // A later tap on the old question doesn't blame the holding.
+  await handler(tapUpdate(9725, prompt.id, tap(prompt.buttons, "Save")));
+  assertEquals(lastToast(), "Not saved: it changed or lapsed. Send it again.");
+});
+
 // The review of the bot: the new preview failed to send, and the tap
 // delivered again found the trade settled and only said so.
 freshTest("a Save after the holding changed whose new preview fails to send previews it on the retry, once", async () => {
