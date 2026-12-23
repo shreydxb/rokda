@@ -34,7 +34,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { isEntryPoint } from './entry-point.mjs';
 
 const MIGRATIONS_DIR = 'supabase/migrations';
 
@@ -278,14 +278,7 @@ const LABELS = {
   unverifiable: 'STALE   ',
 };
 
-// Entry-point check via URL comparison rather than string splitting: the
-// previous version split argv[1] on '/' only, so on Windows (backslash
-// paths) it never matched import.meta.url, `npm run compare:migrations`
-// silently printed nothing and exited 0 — a mismatch was invisible there.
-// pathToFileURL normalises the platform path separator either way.
-const isMainModule = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
-
-if (isMainModule) {
+if (isEntryPoint(import.meta.url, process.argv[1])) {
   // --strict (SHR-253, 81a6bb3 recheck): a green CI run under the default,
   // informational mode does not by itself establish a completed migration
   // comparison if any entry is unverifiable — it only establishes that

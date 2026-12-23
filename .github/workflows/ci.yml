@@ -42,7 +42,7 @@ jobs:
       contents: read
     steps:
       # Two commits deep: the merge commit, and its first parent (main).
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
           persist-credentials: false
@@ -59,9 +59,9 @@ jobs:
     name: install / lint / test / build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -106,9 +106,9 @@ jobs:
     name: browser checks (Playwright, desktop)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -124,6 +124,7 @@ jobs:
         env:
           VITE_SUPABASE_URL: https://e2e.supabase.test
           VITE_SUPABASE_PUBLISHABLE_KEY: e2e-key
+          VITE_TELEGRAM_BOT: e2e_bot
 
       - name: Browser checks
         run: npx playwright test
@@ -131,7 +132,7 @@ jobs:
       # Screenshots of every view, and the failing page's state when one fails.
       - name: Keep the screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-artifacts
           path: e2e/.artifacts
@@ -145,7 +146,7 @@ jobs:
     name: Edge Functions type-check and handler tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: denoland/setup-deno@v2
         with:
@@ -205,25 +206,31 @@ jobs:
   # has a migration the committed ledger does not, and turns green once it
   # is applied and its ledger entry pushed. It is a check of its own so that
   # waiting for "apply and merge" leaves every other check green.
+  #
+  # Nothing is installed: the comparison uses only what node comes with.
   applied:
     name: migrations applied to production
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
 
-      - name: Install (locked)
-        run: npm ci
-
+      # Two looks, so the error names the real cause: a migration still to be
+      # applied, or anything else the comparison fails on, which applying
+      # would not fix. The second look repeats the first one's list, so it is
+      # not printed.
       - name: Every migration in this pull request is applied
         run: |
-          if ! node scripts/compare-migrations.mjs docs/applied-migrations.json --strict --require-applied; then
-            echo "::error::This pull request adds a migration production does not have yet. It merges after 'apply and merge': apply it, record it in docs/applied-migrations.json, push (AGENTS.md, Production)."
+          if ! npm run --silent compare:migrations; then
+            echo "::error::The migrations don't match docs/applied-migrations.json, and applying one would not fix it: see the marked lines above. VERSION: rename the file to the version production gave it (AGENTS.md, Production, step 3). DRIFT: put the applied file back as it was and make the change in a new migration. STALE: docs/migration-reconciliation.md."
+            exit 1
+          fi
+          if ! node scripts/compare-migrations.mjs docs/applied-migrations.json --require-applied > /dev/null; then
+            echo "::error::This pull request adds a migration production does not have yet, marked pending above. It merges after 'apply and merge': apply it, record it in docs/applied-migrations.json, push (AGENTS.md, Production)."
             exit 1
           fi
 
@@ -236,9 +243,9 @@ jobs:
       PGUSER: postgres
       PGPASSWORD: postgres
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -329,6 +336,9 @@ jobs:
     # identically. Move it deliberately, and compare a fresh build with
     # production when doing so (docs/environments.md).
     runs-on: ubuntu-24.04
+    # It takes about a minute. The two waits below can add five and ten, for the
+    # functions' deploy and the site's; anything past this is stuck.
+    timeout-minutes: 25
     # Its secrets are in the `production` environment, which only main may use.
     environment: production
     env:
@@ -353,11 +363,11 @@ jobs:
       PGPASSWORD: postgres
     steps:
       # Depth 2 so verify-function-parity.sh can see what this commit changed.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm

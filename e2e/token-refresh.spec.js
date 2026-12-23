@@ -77,7 +77,12 @@ for (const { name, answer } of LOSING_ANSWERS) {
     await expect.poll(() => refreshes.length, { message: 'both tabs ask for a new token at once' }).toBe(2);
     // Counted from here: a read still on its way from loading went out before
     // the session ran out, and the reads that matter wait on the refreshes.
-    for (const tab of tabs) tab.reads.length = 0;
+    // Signed in, though, like every read: a signed-out one carries the public
+    // key in the token's place (SHR-453).
+    for (const tab of tabs) {
+      expect(tab.reads, 'a read went out signed out before the session ran out').not.toContain('Bearer e2e-key');
+      tab.reads.length = 0;
+    }
 
     const [won, lost] = refreshes;
     const session = { ...expired, access_token: resign(expired.access_token, 'won'), refresh_token: 'e2e-refresh-token-won', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600 };

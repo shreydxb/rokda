@@ -8,7 +8,7 @@
 // refuse is still masked whole: everything between the user and the last @.
 //
 //   SUPABASE_DB_URL=... node scripts/mask-db-password.mjs   (CI only)
-import { pathToFileURL } from 'node:url';
+import { isEntryPoint } from './entry-point.mjs';
 
 export function maskCommands(dbUrl) {
   const raw = String(dbUrl ?? '');
@@ -28,8 +28,6 @@ export function maskCommands(dbUrl) {
   return [...new Set(lines)].map((line) => `::add-mask::${line.replaceAll('%', '%25')}`);
 }
 
-const isMainModule = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
-
-if (isMainModule) {
+if (isEntryPoint(import.meta.url, process.argv[1])) {
   for (const command of maskCommands(process.env.SUPABASE_DB_URL)) console.log(command);
 }
