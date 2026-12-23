@@ -600,6 +600,7 @@ export function applyProposal(id: string, memberId: string): Row {
 export const UNDO_EFFECT: Row = {
   ok: true, trade_id: "t-sale", trades_version: 6, units_before: 9, avg_before: 110, holding_units_after: 15,
   holding_avg_after: 110, funds_account_id: "a3700000-0000-4000-8000-0000000000f1", funds_delta: -899,
+  confirmations: { "a3700000-0000-4000-8000-0000000000f1": "2026-10-20 08:00:00+00" },
 };
 
 // A trade preview as the database answers one, from the trade asked about:
@@ -610,12 +611,13 @@ export function tradePreview(args: Row): Row {
   const fees = Number(args.p_fees ?? 0);
   const sale = args.p_kind === "sell";
   const cash = sale ? units * price - fees : -(units * price + fees);
+  const fund = String(args.p_funds_account_id ??
+    (backend.tables.holdings ?? []).find((h) => h.id === args.p_holding_id)?.funds_account_id ?? "a3700000-0000-4000-8000-0000000000f1");
   return {
     ok: true, units, price, fees, tax_withheld: 0, trades_version: 3, units_before: 15, avg_before: 110,
     holding_units_after: sale ? 15 - units : 15 + units, holding_avg_after: sale ? 110 : (15 * 110 + units * price) / (15 + units),
     realised: sale ? units * (price - 110) - fees : null,
-    funds_account_id: args.p_funds_account_id ??
-      (backend.tables.holdings ?? []).find((h) => h.id === args.p_holding_id)?.funds_account_id ?? "a3700000-0000-4000-8000-0000000000f1",
+    funds_account_id: fund, confirmations: { [fund]: null },
     funds_moves: true, funds_delta: cash, funds_balance_before: 1000, funds_balance_after: 1000 + cash, warnings: [],
   };
 }

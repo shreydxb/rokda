@@ -28,6 +28,7 @@ freshTest("a holdings download with more units proposes the buy that explains it
   const proposals = backend.tables.bot_proposals.filter((r) => r.kind === "trade");
   assertEquals(proposals.length, 1);
   assertEquals((proposals[0].payload as Record<string, unknown>).source, "statement");
+  assertEquals((proposals[0].payload as Record<string, unknown>).confirmations, { [USD_FUND]: null });
   assert(String(proposals[0].source_ref).endsWith(":s0"), String(proposals[0].source_ref));
 });
 

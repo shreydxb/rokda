@@ -965,8 +965,8 @@ export async function handleProposalTap(callback: Record<string, unknown>, decis
 
 
 // What an answer to a trade did. Saved: what was saved, from what the
-// database returned. The holding changed since the member was shown it
-// (stale), or the confirmation lapsed: nothing was saved, and the trade is
+// database returned. The holding changed, or its fund was confirmed, since the
+// member was shown it (stale), or the confirmation lapsed: nothing was saved, and the trade is
 // previewed and confirmed again with today's figures, never applied with the
 // old ones. Refused: why, in the same words as a refused preview. Each turns
 // the question into what became of it, as every proposal with buttons does.
@@ -996,7 +996,7 @@ export async function tradeDecided(
   }
   if (outcome === "stale" || outcome === "expired") {
     const lead = outcome === "stale"
-      ? `${name} changed since I asked, so nothing was ${undo ? "undone" : "saved"}.`
+      ? `${data.error === "fund_confirmed_since" ? `The balance of ${name}'s broker funds account was confirmed` : `${name} changed`} since I asked, so nothing was ${undo ? "undone" : "saved"}.`
       : `That confirmation lapsed, so nothing was ${undo ? "undone" : "saved"}.`;
     const shown = `${cancelledLine(proposal)} · ${outcome === "stale" ? "changed since" : "lapsed"}`;
     if (!undo && payload.draft && again) {

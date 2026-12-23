@@ -768,10 +768,12 @@ went: Overview's Plan strip and To do say what it said.
   form words it, so a fund nobody has confirmed is said to have no confirmed
   balance rather than to go below zero; "Tax: not known yet"
   on an Indian sale) and saves only on Save (or a "yes" or 👍); Cancel, or a
-  "no", drops it. A trade that changed since is shown again with today's
-  figures. A share bought for the first time becomes a new holding with its
+  "no", drops it. A trade whose holding changed, or whose fund's balance
+  was confirmed, since the question is not saved: the bot says which and shows
+  it again with today's figures. A share bought for the first time becomes a new holding with its
   price-feed symbol and fund shown. "undo last trade" undoes the sender's
-  latest trade the same way (Undo trade, Cancel), and "what did I make on ABC
+  latest trade the same way (Undo trade, Cancel; if either changed since, it
+  says so and asks for the undo to be sent again), and "what did I make on ABC
   this year?" answers from the
   recorded sales, with the dirham figure Investments shows and how many
   sales still await their tax. A traded holding whose value moves by more than 40% between

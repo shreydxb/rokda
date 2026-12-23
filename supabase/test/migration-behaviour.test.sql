@@ -7390,4 +7390,89 @@ begin
   raise notice 'SHR-420 ok: a holding''s currency is fixed once it has trades or dividends';
 end $$;
 
+-- SHR-448: a bot trade, a first buy, a statement's trade and an undo are each
+-- saved against the fund confirmations their question showed. A balance
+-- confirmed between the question and the yes makes it stale: nothing is saved,
+-- and asked again it saves as then shown.
+do $$
+declare
+  hh constant uuid := '11111111-1111-1111-1111-111111111111';
+  m constant uuid := '22222222-2222-2222-2222-222222222222';
+  f constant uuid := '44800000-0000-0000-0000-0000000000f1';
+  stock constant jsonb := jsonb_build_object('owner_member_id', m, 'name', 'CONFCO', 'asset_class', 'us_equity', 'currency', 'USD',
+    'price_symbol', 'CONFCO', 'price_provider', 'twelvedata', 'sector', null, 'funds_account_id', f);
+  p jsonb; r jsonb; q uuid; h uuid; buy uuid; v int;
+begin
+  insert into accounts (id, household_id, name, type, currency, balance, is_shared) values (f, hh, 'Confirmed mid-question', 'broker_funds', 'USD', 1000, false);
+
+  -- A first buy, on a fund nobody had confirmed.
+  p := preview_new_holding_trade(stock, '2026-10-03', 1, 100, 0, p_member_id => m);
+  insert into bot_proposals (household_id, member_id, kind, payload, chat_id) values (hh, m, 'trade', jsonb_build_object(
+    'new_holding', stock, 'kind', 'buy', 'trade_date', '2026-10-03', 'units', 1, 'price', 100, 'fees', 0, 'confirmations', p -> 'confirmations'), 1) returning id into q;
+  update accounts set balance_as_of = '2026-10-04 09:00+04' where id = f;
+  r := apply_bot_proposal(q, m);
+  if (not (r ->> 'outcome' = 'stale' and r ->> 'error' = 'fund_confirmed_since' and not exists (select 1 from holdings where name = 'CONFCO')
+     and (select balance from accounts where id = f) = 1000 and (select status from bot_proposals where id = q) = 'expired')) is not false then
+    raise exception 'SHR-448 FAILED: a first buy with its fund confirmed since gave %', r;
+  end if;
+  p := preview_new_holding_trade(stock, '2026-10-03', 1, 100, 0, p_member_id => m);
+  insert into bot_proposals (household_id, member_id, kind, payload, chat_id) values (hh, m, 'trade', jsonb_build_object(
+    'new_holding', stock, 'kind', 'buy', 'trade_date', '2026-10-03', 'units', 1, 'price', 100, 'fees', 0, 'confirmations', p -> 'confirmations'), 1) returning id into q;
+  r := apply_bot_proposal(q, m);
+  select id into h from holdings where name = 'CONFCO';
+  -- Dated before the confirmation, it does not move the fund.
+  if (not (r ->> 'outcome' = 'applied' and h is not null and (select balance from accounts where id = f) = 1000)) is not false then
+    raise exception 'SHR-448 FAILED: the first buy asked again gave %', r;
+  end if;
+
+  -- A trade on a holding, here a statement's: shown moving the fund.
+  p := preview_trade(h, 'buy', '2026-10-05', 1, 100, 0, p_member_id => m);
+  if (not ((p ->> 'funds_moves')::boolean)) is not false then raise exception 'SHR-448 FAILED: the buy was not shown moving its fund: %', p; end if;
+  insert into bot_proposals (household_id, member_id, kind, payload, chat_id) values (hh, m, 'trade', jsonb_build_object(
+    'holding_id', h, 'kind', 'buy', 'trade_date', '2026-10-05', 'units', 1, 'price', 100, 'fees', 0, 'source', 'statement',
+    'expected_version', p -> 'trades_version', 'confirmations', p -> 'confirmations'), 1) returning id into q;
+  update accounts set balance_as_of = '2026-10-06 09:00+04' where id = f;
+  r := apply_bot_proposal(q, m);
+  if (not (r ->> 'outcome' = 'stale' and r ->> 'error' = 'fund_confirmed_since' and (select quantity from holdings where id = h) = 1
+     and (select status from bot_proposals where id = q) = 'expired')) is not false then
+    raise exception 'SHR-448 FAILED: a trade with its fund confirmed since gave %', r;
+  end if;
+  p := preview_trade(h, 'buy', '2026-10-05', 1, 100, 0, p_member_id => m);
+  insert into bot_proposals (household_id, member_id, kind, payload, chat_id) values (hh, m, 'trade', jsonb_build_object(
+    'holding_id', h, 'kind', 'buy', 'trade_date', '2026-10-05', 'units', 1, 'price', 100, 'fees', 0, 'source', 'statement',
+    'expected_version', p -> 'trades_version', 'confirmations', p -> 'confirmations'), 1) returning id into q;
+  r := apply_bot_proposal(q, m);
+  select id into buy from holding_trades where proposal_id = q;
+  if (not (r ->> 'outcome' = 'applied' and buy is not null and (select balance from accounts where id = f) = 1000)) is not false then
+    raise exception 'SHR-448 FAILED: the trade asked again gave %', r;
+  end if;
+
+  -- Its undo.
+  p := preview_delete_trade(buy, m);
+  select trades_version into v from holdings where id = h;
+  insert into bot_proposals (household_id, member_id, kind, payload, chat_id) values (hh, m, 'trade_undo', jsonb_build_object(
+    'trade_id', buy, 'expected_version', v, 'confirmations', p -> 'confirmations'), 1) returning id into q;
+  update accounts set balance_as_of = '2026-10-07 09:00+04' where id = f;
+  r := apply_bot_proposal(q, m);
+  if (not (r ->> 'outcome' = 'stale' and r ->> 'error' = 'fund_confirmed_since' and exists (select 1 from holding_trades where id = buy))) is not false then
+    raise exception 'SHR-448 FAILED: an undo with its fund confirmed since gave %', r;
+  end if;
+  p := preview_delete_trade(buy, m);
+  insert into bot_proposals (household_id, member_id, kind, payload, chat_id) values (hh, m, 'trade_undo', jsonb_build_object(
+    'trade_id', buy, 'expected_version', v, 'confirmations', p -> 'confirmations'), 1) returning id into q;
+  r := apply_bot_proposal(q, m);
+  if (not (r ->> 'outcome' = 'applied' and not exists (select 1 from holding_trades where id = buy))) is not false then
+    raise exception 'SHR-448 FAILED: the undo asked again gave %', r;
+  end if;
+
+  -- A question asked before confirmations were kept with it still saves.
+  select trades_version into v from holdings where id = h;
+  insert into bot_proposals (household_id, member_id, kind, payload, chat_id) values (hh, m, 'trade', jsonb_build_object(
+    'holding_id', h, 'kind', 'buy', 'trade_date', '2026-10-05', 'units', 1, 'price', 100, 'fees', 0, 'expected_version', v), 1) returning id into q;
+  update accounts set balance_as_of = '2026-10-08 09:00+04' where id = f;
+  r := apply_bot_proposal(q, m);
+  if (not (r ->> 'outcome' = 'applied')) is not false then raise exception 'SHR-448 FAILED: a question without confirmations gave %', r; end if;
+  raise notice 'SHR-448 ok: a bot trade, first buy or undo is stale when its fund was confirmed since the question';
+end $$;
+
 rollback;
