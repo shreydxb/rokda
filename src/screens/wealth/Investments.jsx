@@ -85,9 +85,9 @@ export default function Investments({ household, members = [], me, data, loading
   const [pick, setPick] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState('');
-  // The prices refreshed but the exchange rates didn't: a warning of its
-  // own, not a failed price refresh (SHR-387).
-  const [fxError, setFxError] = useState('');
+  // The feed's exchange-rate result when it failed: a warning of its own, not
+  // a failed price refresh (SHR-387).
+  const [fxFailure, setFxFailure] = useState(null);
   // Holdings the last refresh fetched but couldn't save, or had no time for
   // (SHR-430), by id: each named in a warning of its own.
   const [missed, setMissed] = useState({ notSaved: [], notReached: [] });
@@ -151,7 +151,7 @@ export default function Investments({ household, members = [], me, data, loading
     if (refreshing) return;
     setRefreshing(true);
     setRefreshError('');
-    setFxError('');
+    setFxFailure(null);
     setMissed({ notSaved: [], notReached: [] });
     // The feed keeps to a time budget of its own; past it and Supabase's
     // limit, the page stops waiting, so "Refreshing…" can't stay on (SHR-430).
@@ -164,7 +164,7 @@ export default function Investments({ household, members = [], me, data, loading
     // Holdings it couldn't read are a refresh that failed, not one with
     // nothing to do; the rates it may have saved are still re-read.
     if (result?.holdings?.ok === false) setRefreshError(result.holdings.error ?? 'the holdings couldn’t be read');
-    if (result?.fx?.ok === false) setFxError(result.fx.error ?? 'no reason given');
+    if (result?.fx?.ok === false) setFxFailure(result.fx);
     setMissed({ notSaved: result?.holdings?.notSaved ?? [], notReached: result?.holdings?.notReached ?? [] });
     await reload();
   }
@@ -222,34 +222,46 @@ export default function Investments({ household, members = [], me, data, loading
     </Tools>
   );
 
-  // A failed refresh interrupts, with Try again; a feed that failed for some
-  // holdings waits its turn, naming them.
+  // Every kind of failure the last refresh hit has a banner of its own
+  // (SHR-455): a failed refresh interrupts, the rest wait their turn. They
+  // share one action, so only the first carries Try again.
   const namesOf = (ids) => ids.map((id) => holdings.find((h) => h.id === id)?.name).filter(Boolean);
   const notSaved = namesOf(missed.notSaved);
   const notReached = namesOf(missed.notReached);
-  const banners = refreshError ? (
-    <Banner onRetry={handleRefresh} busy={refreshing}>{`Couldn’t refresh prices: ${refreshError}.${freshness.lastRefreshed ? ` Showing prices from ${stampLabel(freshness.lastRefreshed)}.` : ''}`}</Banner>
-  ) : notSaved.length > 0 ? (
-    <Banner tone="warn" onRetry={handleRefresh} busy={refreshing}>
-      {notSaved.length === 1
-        ? `${notSaved[0]} came in but wasn’t saved, so its last saved price is shown.`
-        : `${names(notSaved)} came in but weren’t saved, so their last saved prices are shown.`}
+  // A holding not saved or not reached can carry a feed error too; it is
+  // named once, for what this refresh did.
+  const failing = freshness.failing.filter((h) => !missed.notSaved.includes(h.id) && !missed.notReached.includes(h.id));
+  const fxReason = fxFailure?.error ?? 'no reason given';
+  const failures = [
+    refreshError && {
+      tone: 'neg',
+      text: `Couldn’t refresh prices: ${refreshError}.${freshness.lastRefreshed ? ` Showing prices from ${stampLabel(freshness.lastRefreshed)}.` : ''}`,
+    },
+    notSaved.length > 0 && {
+      text:
+        notSaved.length === 1
+          ? `${notSaved[0]} came in but wasn’t saved, so its last saved price is shown.`
+          : `${names(notSaved)} came in but weren’t saved, so their last saved prices are shown.`,
+    },
+    fxFailure && {
+      text:
+        fxFailure.lastRatesInUse === false
+          ? `The exchange rates refreshed, but ${fxReason}.`
+          : `The exchange rates didn’t refresh: ${fxReason}. Rupee and dollar holdings are valued at the last rates.`,
+    },
+    notReached.length > 0 && {
+      text:
+        notReached.length === 1
+          ? `${notReached[0]} wasn’t reached in time; the next refresh starts with it.`
+          : `${names(notReached)} weren’t reached in time; the next refresh starts with them.`,
+    },
+    failing.length > 0 && { text: `${names(failing.map((h) => h.name))} didn’t refresh, so ${failing.length === 1 ? 'its price' : 'their prices'} may be old.` },
+  ].filter(Boolean);
+  const banners = failures.map(({ tone = 'warn', text }, i) => (
+    <Banner key={text} tone={tone} onRetry={i === 0 ? handleRefresh : undefined} busy={refreshing}>
+      {text}
     </Banner>
-  ) : fxError ? (
-    <Banner tone="warn" onRetry={handleRefresh} busy={refreshing}>
-      {`Prices refreshed, but the exchange rates didn’t: ${fxError}. Rupee and dollar holdings are valued at the last rates.`}
-    </Banner>
-  ) : notReached.length > 0 ? (
-    <Banner tone="warn" onRetry={handleRefresh} busy={refreshing}>
-      {notReached.length === 1
-        ? `${notReached[0]} wasn’t reached in time; the next refresh starts with it.`
-        : `${names(notReached)} weren’t reached in time; the next refresh starts with them.`}
-    </Banner>
-  ) : freshness.failing.length > 0 ? (
-    <Banner tone="warn" onRetry={handleRefresh} busy={refreshing}>
-      {`${names(freshness.failing.map((h) => h.name))} didn’t refresh, so ${freshness.failing.length === 1 ? 'its price' : 'their prices'} may be old.`}
-    </Banner>
-  ) : null;
+  ));
 
   const profitItem = profitOnSalesItem(yearProfit, profitMissing, money);
   const soldFold = sold.length > 0 && (

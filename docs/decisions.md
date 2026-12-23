@@ -6211,6 +6211,25 @@ success.
   - The holdings fetched longest ago go first, so the next run starts with
     what this one missed.
   - The page itself stops waiting after 150 seconds.
+  - A dividend run's requests get 90 seconds (SHR-454), so many stalled
+    sources can't keep it from earning, which comes last. Yahoo and Alpha
+    Vantage are read side by side, so one that is down doesn't use up the
+    other's time. Alpha Vantage's calls start twelve seconds apart, so a
+    night's five always fit.
+  - The Indian shares tried longest ago go first, not those that last
+    answered longest ago: with Yahoo down, the shares a run tried and the
+    ones it skipped have equally old answers, and the skipped ones would
+    never get their turn. A skipped share is counted in the run's answer,
+    not recorded as a failure.
+- **Every kind of failure a refresh hit is named** (SHR-455), each in a
+  banner of its own, in this order: the refresh failed, prices not saved,
+  exchange rates, holdings not reached, feeds that failed. Showing only the
+  first hid the rest. A holding is named once, for what this refresh did,
+  and only the first banner has Try again, as one press retries everything.
+- **"Valued at the last rates" is said only when it's so.** When the new rate
+  is in use and only the day's entry in the history was refused, the warning
+  says just that. The feed says which it was, so the page needn't read it
+  out of an error message.
 - **A nightly job that fails says so in its status.** The dividend run
   answers with an error status when earning the dividends fails, and the
   accrual when any account was left behind. Each keeps the same body, and a
