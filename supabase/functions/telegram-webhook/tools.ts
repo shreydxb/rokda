@@ -492,7 +492,7 @@ export async function toolGetAccountBalance(householdId: string, args: Record<st
   const aed = accountValueAed(a);
   // A balance nobody has set is not a fact: the app says "Not confirmed", so
   // the answer must be able to (the review of the whole revamp).
-  const confirmation = isBalanceConfirmed(a) ? { confirmed: true, ...(a.balance_as_of ? { balance_as_of: a.balance_as_of } : {}) } : { confirmed: false, confirmation_note: "nobody has confirmed this balance yet, so it may not be the real figure" };
+  const confirmation = isBalanceConfirmed(a) ? { confirmed: true, ...(a.balance_as_of ? { balance_as_of: householdToday(new Date(a.balance_as_of)) } : {}) } : { confirmed: false, confirmation_note: "nobody has confirmed this balance yet, so it may not be the real figure" };
   // No conversion yet: report the native balance as native rather than
   // relabelling it AED. `balance_aed ?? balance` answered "what's in the
   // India account" with "AED 20,000" when it holds 20,000 rupees (QA #4).

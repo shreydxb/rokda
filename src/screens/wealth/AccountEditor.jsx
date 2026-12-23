@@ -144,6 +144,10 @@ export default function AccountEditor({ account, defaultType, householdId, membe
       setError(nameError);
       return;
     }
+    if (!derived && confirmBalance && !balanceAsOf) {
+      setError('Choose the day this balance is as of.');
+      return;
+    }
     setSaving(true);
     setError('');
 

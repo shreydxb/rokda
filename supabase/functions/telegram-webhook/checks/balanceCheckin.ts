@@ -82,8 +82,7 @@ export function buildBalanceCheckinMessage(accounts: BalanceAccount[], members: 
   const lines = accounts.map((a) => {
     // balance_as_of is a moment (timestamptz), so its day is read in Dubai:
     // a balance the bot set at 01:30 Dubai is stored as 21:30 UTC the day
-    // before. A day picked in the account editor is stored as that day's UTC
-    // midnight, 04:00 in Dubai, and keeps its date.
+    // before.
     const confirmed = a.balance_as_of ? `confirmed ${day(householdToday(new Date(a.balance_as_of)), today)}` : "never confirmed";
     return `${checkinLabel(a, members)} · ${balanceFigure(a)} · ${confirmed}`;
   });

@@ -225,6 +225,17 @@ describe('AccountEditor: the moment a balance is confirmed as of', () => {
     expect(await confirmAt('2026-11-05T23:55:00+04:00', { saveAt: '2026-11-06T00:05:00+04:00' })).toBe('2026-11-05T19:59:59.000Z');
   });
 
+  it('asks for the day when it was cleared, and saves nothing', () => {
+    const { onSaved } = renderEditor('broker_funds');
+    fireEvent.change(name(), { target: { value: 'Dollar funds' } });
+    fireEvent.change(screen.getByLabelText('Balance as of'), { target: { value: '' } });
+    fireEvent.click(screen.getByText('Add account'));
+    expect(screen.getByText('Choose the day this balance is as of.')).toBeTruthy();
+    expect(screen.getByText('Add account').disabled).toBe(false);
+    expect(calls.inserts).toHaveLength(0);
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
   it('reads back as its Dubai day when confirmed after midnight', () => {
     const fund = { id: 'a1', name: 'Dollar funds', type: 'broker_funds', currency: 'USD', balance: 1000, balance_as_of: '2026-11-04T21:30:00Z', is_shared: true, owner_member_id: null };
     renderScreen(<AccountEditor account={fund} householdId="h" members={[]} transactions={[]} onClose={vi.fn()} onSaved={vi.fn()} />);

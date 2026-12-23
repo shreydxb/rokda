@@ -42,9 +42,10 @@ Consequences, all implemented:
   statement's cash is (SHR-451). The moment decides which trades and dividends
   a fund's balance already holds ("Never counted twice", in "A broker's cash is
   an account"). It was the day's start in UTC, 04:00 in Dubai, so a trade timed
-  later in a day already confirmed moved the fund again. A trade or dividend
-  with no time still counts at the end of its day, so it moves a balance
-  confirmed on that day. Balances confirmed before this keep their stamp. A PPF
+  later in a day already confirmed moved the fund again. A trade with no time,
+  as the app records one, still counts at the end of its day, so it moves a
+  balance confirmed on that day; a dividend credited that day is asked about.
+  The bot's answer about a balance gives its Dubai day too. Balances confirmed before this keep their stamp. A PPF
   passbook's date stays at noon.
 - Unconfirmed accounts render as "Balance not set" / "Set balance" rather than
   as AED 0, and a credit card cannot say "Nothing owed" until someone says so.
