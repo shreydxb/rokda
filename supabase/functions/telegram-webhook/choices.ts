@@ -690,7 +690,9 @@ async function sayUndone(chatId: number, member: { id: string; household_id: str
   const { data, error } = await supabase.from("intake").select(INTAKE_COLUMNS).eq("id", intakeId).eq("household_id", member.household_id).eq("member_id", member.id).maybeSingle();
   if (error) throw new Error(`reading an undone entry failed (${error.code ?? "no code"})`);
   const now = data as (EntryRow & { status: string }) | null;
-  if (now && shownIn) {
+  // Recorded again on that same line since, it speaks of the new record.
+  const again = now?.status === "approved" && Number(now.confirm_message_id) === shownIn;
+  if (now && shownIn && !again) {
     // Untied first: that line no longer offers Record, so a "yes" to it must
     // record nothing.
     await unbind(intakeId, chatId, shownIn);

@@ -5036,7 +5036,8 @@ the reply on linking was a long sentence of examples.
   stays recorded. It turns the line above if that was refused too, and answers
   once, with the entry and its buttons, or "Undone. It has been recorded or
   discarded since." when it no longer waits. An entry or a Record that can't
-  be read is "Couldn't undo that just now", not "nothing to undo". Accepted: a
+  be read is answered "Couldn't undo that just now" or tried again, and once
+  undone always tried again; it is never "nothing to undo". Accepted: a
   /undo that undid nothing because it found nothing, met a list or couldn't
   look keeps no expense, so when resent it looks again, as a bare "yes" about
   nothing does, and could take back one recorded in between; the answer shows

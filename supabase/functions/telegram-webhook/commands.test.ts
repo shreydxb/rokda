@@ -352,6 +352,8 @@ freshTest("an /undo redelivered while the entry still can't be sent says it is u
   assertEquals(again.status, 200);
   assertEquals(backend.telegramSent.length, before + 1);
   assertEquals(lastReply(), "Undone. It's in the Inbox.");
+  // No longer tied to the line above, so a "yes" to that records nothing.
+  assertEquals(capturedIntake()[0].confirm_message_id, null);
 });
 
 freshTest("an /undo redelivered after the entry was recorded again leaves that record, and says so", async () => {
@@ -404,6 +406,26 @@ freshTest("an /undo that went through but whose entry can't be read goes back, a
   assertEquals((await handler(textUpdate(9937, "/undo"))).status, 200);
   assertEquals(lastReply(), `${prompt.text}\nUndone.`);
   assertEquals(undoCalls(), 1);
+});
+
+freshTest("an /undo redelivered after the entry was recorded again on the same line leaves that line's tick", async () => {
+  const prompt = await capture(9945);
+  await record(9946, prompt);
+  // Undone, but the entry can't be read: it stays tied to its line, so a 👍
+  // on it records it again before the redelivery.
+  backend.faults.failReadsAfterUndo = ["intake"];
+  assertEquals((await handler(textUpdate(9947, "/undo"))).status, 500);
+  backend.faults.failReads = [];
+  backend.faults.failReadsAfterUndo = undefined;
+  await handler(reactionUpdate(9948, prompt.id, "👍"));
+  assertEquals(capturedIntake()[0].status, "approved");
+  const line = edits(prompt.id).at(-1)!;
+  assert(String(line.text).startsWith("✓"), String(line.text));
+
+  await handler(textUpdate(9947, "/undo"));
+  assertEquals(edits(prompt.id).at(-1), line, "the recorded line was turned to Undone");
+  assertEquals(capturedIntake()[0].status, "approved");
+  assertEquals(lastReply(), "Undone. It has been recorded or discarded since.");
 });
 
 // A failed read is not "nothing to undo": the expense is recorded.
