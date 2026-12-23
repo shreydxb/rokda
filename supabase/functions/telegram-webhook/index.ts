@@ -73,7 +73,7 @@ import { BATCH_UNADDRESSED_HINT, batchForPrompt, handleBatchReply, hasOpenList, 
 import { answerRecordedAgain, CHECKIN_ANSWER_HINT, confirmCandidates, confirmPendingIntake, decideAutopay, discardPendingIntake, decidedProposalMessage, decideProposal, handleReaction, intakeForPrompt, isCheckinProposal, openProposals, PENDING_WINDOW_MS, type PendingIntakeRow, previewTradeAgain, type PromptLookup, PROPOSAL_COLUMNS, proposalForPrompt, type ProposalRow, RECENT_INTAKE_COLUMNS, recentlyDecidedProposal, sendProposal } from "./confirmations.ts";
 import { DIVIDEND_CLASSES, DIVIDEND_GUARD_REPLY, readsAsDividend } from "./dividends.ts";
 import { APP_URL, OPENROUTER_API_KEY, supabase, SUPABASE_URL, TELEGRAM_BOT_TOKEN } from "./env.ts";
-import { alreadyRecordedNote, categoryByName, datedItems, forwardedDay, loadCategoryKnowledge, loadFileableCategories, matchAccountByCardLast4, matchAccountByNameHint, matchCategoryFromMerchantHistory, parseIntakeWithAI, QUESTION_TOOLS, undatedNote } from "./intake.ts";
+import { alreadyRecordedNote, categoryForEntry, datedItems, forwardedDay, loadCategoryKnowledge, loadFileableCategories, matchAccountByCardLast4, matchAccountByNameHint, parseIntakeWithAI, QUESTION_TOOLS, undatedNote } from "./intake.ts";
 import { BRIEF_TRIGGERS, buildBriefMessage, figuresUnavailableMessage, goalContributionDraft, ReadFailed, toolGetAccountBalance, toolGetBudgetStatus, toolGetCategorySpend, toolGetHoldings, toolGetNetWorth, toolGetTradeProfit, toolGetUpcomingBills, transferDraft, transferPrompt } from "./tools.ts";
 import { answerTradeQuestion, FILE_TOO_BIG, FILE_TOO_BIG_CAPTION_KEPT, handleTradeMessage, handleUndoTrade, householdMembers } from "./tradeMessages.ts";
 import { goalLine } from "./proposalWords.ts";
@@ -770,8 +770,7 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
         });
         const parsed = reparsed?.length ? datedItems([reparsed[0]], householdToday(), forwardedDay(message))[0] : null;
         const matchedCategory = parsed
-          ? (await matchCategoryFromMerchantHistory(await loadCategoryKnowledge(member.household_id), parsed.merchant, categories)) ??
-            categoryByName(categories, parsed.categoryName)
+          ? await categoryForEntry(await loadCategoryKnowledge(member.household_id), parsed.merchant, parsed.categoryName, categories)
           : null;
         const matchedAccount = parsed
           ? (await matchAccountByCardLast4(member.household_id, parsed.cardLast4)) ?? (await matchAccountByNameHint(member.household_id, parsed.accountHint))
@@ -1162,9 +1161,7 @@ async function processUpdate(update: Record<string, unknown>): Promise<Response>
       const item = kept[i];
       const label = `${item.merchant || "No name"} · ${money(Number(item.amount ?? 0), item.currency || "AED")}`;
       try {
-        const matchedCategory =
-          (await matchCategoryFromMerchantHistory(knowledge, item.merchant, categories)) ??
-          categoryByName(categories, item.categoryName);
+        const matchedCategory = await categoryForEntry(knowledge, item.merchant, item.categoryName, categories);
         const matchedAccount =
           (await matchAccountByCardLast4(member.household_id, item.cardLast4)) ?? (await matchAccountByNameHint(member.household_id, item.accountHint));
         const updatedRow = {

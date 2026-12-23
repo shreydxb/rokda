@@ -19,7 +19,7 @@ import { isConfirmable, isReadyForFastConfirm } from "../_shared/applib/telegram
 import { APP_URL, supabase } from "./env.ts";
 import { askText, cancelledText, type ExpenseView, inboxReason, inboxText, readyText, recordedText, undoneText } from "./expenseMessages.ts";
 import { type FileableCategory, findDuplicateTransaction, type IntakeKind, isSpendingAccount, loadCategoryKnowledge, loadFileableCategories } from "./intake.ts";
-import { recordAnswerTarget, recordedAnswerTarget, reply, tgCall } from "./transport.ts";
+import { recordAnswerTarget, recordedAnswerTarget, replyOrRetry, tgCall } from "./transport.ts";
 
 // c and a fill a missing category or card, k and m change one; i leaves the
 // entry in the Inbox; r records, d discards; u undoes the transaction it
@@ -117,11 +117,12 @@ function short(label: string): string {
 }
 
 // The categories this merchant was filed under, most used first, then the
-// household's most used, then the rest; subcategories only.
+// household's most used, then the rest; subcategories only. The history only
+// orders them: unread, they come by name.
 async function categoryChoices(householdId: string, merchant: string | null, kind: string): Promise<FileableCategory[]> {
   const [fileable, knowledge] = await Promise.all([loadFileableCategories(householdId, kind === "income" ? "income" : "expense"), loadCategoryKnowledge(householdId)]);
   const score = new Map<string, number>();
-  for (const h of knowledge.history as Array<{ merchant: string; category_id: string; uses: number }>) {
+  for (const h of knowledge.history ?? []) {
     const weight = merchant && merchantMatches(merchant, h.merchant) ? 1_000_000 : 1;
     score.set(h.category_id, (score.get(h.category_id) ?? 0) + weight * Number(h.uses || 0));
   }
@@ -603,18 +604,19 @@ async function notedFor(member: { id: string; household_id: string }, intakeId: 
 //
 // The entry chosen is kept with the update before anything is undone, so a
 // delivery Telegram sends again (the first died part way) is about the same
-// entry, never the Record before it.
+// Record, never the one before it. An answer Telegram refuses for now sends
+// the update back (replyOrRetry), so the member always learns what became of
+// the expense (SHR-462).
 export async function undoLatest(chatId: number, member: { id: string; household_id: string }, updateId: unknown, repliedTo: number | null): Promise<void> {
   const before = await recordedAnswerTarget(updateId);
   let noted: Noted | null = null;
   if (before?.kind === "intake") {
     noted = await notedFor(member, before.id);
-    if (!noted) {
-      // Undone by the first delivery, whose note went with the transaction:
-      // only the entry's message may still be owed.
-      const { data: fresh } = await supabase.from("intake").select(INTAKE_COLUMNS).eq("id", before.id).eq("household_id", member.household_id).eq("member_id", member.id).maybeSingle();
-      const now = fresh as (EntryRow & { status: string }) | null;
-      if (now?.status === "pending") await sendEntryPrompt(chatId, member.household_id, member.id, now, ["Undone."]);
+    // Undone by the first delivery, whose note went with the transaction (a
+    // note of another is the entry recorded again since): only the answer is
+    // still owed.
+    if (!noted || (before.transaction_id && noted.transaction_id !== before.transaction_id)) {
+      await sayUndone(chatId, member, before.id);
       return;
     }
   } else if (repliedTo != null) {
@@ -624,11 +626,11 @@ export async function undoLatest(chatId: number, member: { id: string; household
     const ids = ((shown ?? []) as Array<{ id: string }>).map((r) => r.id);
     noted = ids.length === 1 ? await notedFor(member, ids[0]) : null;
     if (ids.length > 1 || noted?.undoable === false) {
-      await reply(chatId, LIST_NO_UNDO);
+      await replyOrRetry(chatId, LIST_NO_UNDO);
       return;
     }
     if (!noted) {
-      await reply(chatId, NOTHING_THERE);
+      await replyOrRetry(chatId, NOTHING_THERE);
       return;
     }
   } else {
@@ -642,12 +644,12 @@ export async function undoLatest(chatId: number, member: { id: string; household
       .limit(1)
       .maybeSingle();
     if (error) {
-      await reply(chatId, UNDO_FAILED);
+      await replyOrRetry(chatId, UNDO_FAILED);
       return;
     }
     noted = latest as Noted | null;
     if (noted?.undoable === false) {
-      await reply(chatId, LIST_NO_UNDO);
+      await replyOrRetry(chatId, LIST_NO_UNDO);
       return;
     }
   }
@@ -656,10 +658,10 @@ export async function undoLatest(chatId: number, member: { id: string; household
     : { data: null };
   const row = found as (EntryRow & { status: string }) | null;
   if (!noted || !row) {
-    await reply(chatId, NOTHING_TO_UNDO);
+    await replyOrRetry(chatId, NOTHING_TO_UNDO);
     return;
   }
-  await recordAnswerTarget(updateId, { kind: "intake", id: row.id });
+  await recordAnswerTarget(updateId, { kind: "intake", id: row.id, transaction_id: noted.transaction_id });
   // The message that says it was recorded, when it is in this chat.
   const shownIn = Number(row.confirm_chat_id) === chatId && row.confirm_message_id != null ? Number(row.confirm_message_id) : null;
   const { data, error: undoError } = await supabase.rpc("undo_intake_approval", { p_intake_id: row.id, p_member_id: member.id, p_transaction_id: noted.transaction_id });
@@ -671,19 +673,24 @@ export async function undoLatest(chatId: number, member: { id: string; household
       await unbind(row.id, chatId, shownIn);
       await edit(chatId, shownIn, undoneText(await viewOf(row)));
     }
-    const { data: fresh } = await supabase.from("intake").select(INTAKE_COLUMNS).eq("id", row.id).maybeSingle();
-    const now = fresh as (EntryRow & { status: string }) | null;
-    const sent = now?.status === "pending" && (await sendEntryPrompt(chatId, member.household_id, member.id, now, ["Undone."]));
-    // Never silent: undone, it waits in the Inbox either way.
-    if (!sent) await reply(chatId, "Undone. It's in the Inbox.").catch(() => null);
+    await sayUndone(chatId, member, row.id);
     return;
   }
   if (outcome === "too_late" || outcome === "changed") {
-    await reply(chatId, outcome === "too_late" ? UNDO_TOO_LATE : UNDO_CHANGED);
+    await replyOrRetry(chatId, outcome === "too_late" ? UNDO_TOO_LATE : UNDO_CHANGED);
     if (shownIn) await edit(chatId, shownIn, recordedText(await recordedView(row)));
     return;
   }
-  await reply(chatId, outcome ? NOTHING_TO_UNDO : UNDO_FAILED);
+  await replyOrRetry(chatId, outcome ? NOTHING_TO_UNDO : UNDO_FAILED);
+}
+
+// Tells the member an entry was undone: the entry again with its buttons, or
+// in plain words when it can't be sent or has been settled since.
+async function sayUndone(chatId: number, member: { id: string; household_id: string }, intakeId: string): Promise<void> {
+  const { data } = await supabase.from("intake").select(INTAKE_COLUMNS).eq("id", intakeId).eq("household_id", member.household_id).eq("member_id", member.id).maybeSingle();
+  const now = data as (EntryRow & { status: string }) | null;
+  if (now?.status === "pending" && (await sendEntryPrompt(chatId, member.household_id, member.id, now, ["Undone."]))) return;
+  await replyOrRetry(chatId, now && now.status !== "pending" ? "Undone. It has been recorded or discarded since." : "Undone. It's in the Inbox.");
 }
 
 // The transaction an entry was recorded as, read afresh: one approved a

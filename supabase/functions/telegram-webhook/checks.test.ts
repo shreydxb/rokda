@@ -1,7 +1,7 @@
 // The morning checks: reminders, autopay, categories from history, card statements, and the Inbox reason.
 // The fake backend these drive the real handler against is testing/harness.ts.
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { backend, BANK, capturedIntake, dailyCheck, dubaiDaysAgo, dubaiToday, EMI, freshTest, handler, HOUSEHOLD, lastReply, MEMBER, PARTNER_TELEGRAM, partnerUpdate, reactionUpdate, replyUpdate, Row, sendablePeriod, TELEGRAM_USER, textUpdate } from "./testing/harness.ts";
+import { backend, BANK, capturedIntake, CARD, dailyCheck, dubaiDaysAgo, dubaiToday, EMI, freshTest, handler, HOUSEHOLD, lastReply, MEMBER, PARTNER_TELEGRAM, partnerUpdate, reactionUpdate, replyUpdate, Row, sendablePeriod, TELEGRAM_USER, textUpdate } from "./testing/harness.ts";
 
 freshTest("a bill paid after the first thousand records of its window still counts as paid", async () => {
   backend.tables.recurring_nudges = [];
@@ -511,6 +511,99 @@ freshTest("a merchant the household has not seen keeps the model's category", as
   backend.parse = [{ ...(backend.parse as Row[])[0], merchant: "Car spa", category: "Car Wash" }];
   await handler(textUpdate(9203, "car spa 40"));
   assertEquals(capturedIntake()[0].parsed_category_id, WASH);
+});
+
+// SHR-461: history or rules that couldn't be read are not "none". The entry's
+// category is left for a person, never filled with the model's guess.
+function onCard(): void {
+  backend.now = Date.now();
+  backend.tables.accounts.push({ ...CARD, household_id: HOUSEHOLD, owner_member_id: MEMBER, is_shared: false });
+  Object.assign((backend.parse as Row[])[0], { occurred_at: dubaiToday(), date_stated: true, source: "bank_sms", card_last4: "0004" });
+}
+
+freshTest("a failed later page of merchant history leaves the category empty, and the bot asks for it", async () => {
+  // A thousand other merchants fill the first page; Eppco is on the second.
+  for (let i = 0; i < 1000; i++) {
+    backend.tables.transactions.push({ id: `shop-${i}`, household_id: HOUSEHOLD, merchant: `Shop ${String.fromCharCode(97 + (i % 26))}${i}x`, category_id: WASH, kind: "expense", amount: -5, occurred_at: "2026-09-01" });
+  }
+  seedFuelHistory();
+  onCard();
+  backend.faults.failHistoryFrom = 1000;
+  await handler(textUpdate(9204, "eppco 120"));
+  assertEquals(capturedIntake()[0].parsed_category_id, null);
+  assert(lastReply().includes("Which category?"), lastReply());
+
+  // Read whole, the second page counts.
+  backend.faults.failHistoryFrom = undefined;
+  await handler(textUpdate(9205, "eppco 120"));
+  assertEquals(capturedIntake()[1].parsed_category_id, FUEL);
+});
+
+freshTest("category rules that can't be read leave the category empty, whatever the history says", async () => {
+  seedFuelHistory();
+  onCard();
+  backend.faults.failReads = ["category_rules"];
+  await handler(textUpdate(9206, "eppco 120"));
+  assertEquals(capturedIntake()[0].parsed_category_id, null);
+  assert(lastReply().includes("Which category?"), lastReply());
+});
+
+freshTest("a rule still files its merchant when only the history can't be read", async () => {
+  seedFuelHistory();
+  backend.tables.category_rules.push({ id: "r1", household_id: HOUSEHOLD, pattern: "eppco", match_type: "contains", category_id: CAR, archived: false, created_at: "2026-01-01" });
+  backend.faults.failHistoryFrom = 0;
+  await handler(textUpdate(9207, "eppco 120"));
+  assertEquals(capturedIntake()[0].parsed_category_id, CAR);
+});
+
+freshTest("an entry with no merchant keeps the model's category when the history can't be read", async () => {
+  seedFuelHistory();
+  Object.assign((backend.parse as Row[])[0], { merchant: null });
+  backend.faults.failHistoryFrom = 0;
+  await handler(textUpdate(9208, "120 at the car wash"));
+  assertEquals(capturedIntake()[0].parsed_category_id, WASH);
+});
+
+freshTest("a known merchant whose category can't be looked up is left without one, not given the model's", async () => {
+  seedFuelHistory();
+  // The list of categories is read for the router, then for the parser; the
+  // third read is the lookup of the one chosen, and fails.
+  let reads = 0;
+  backend.onRead = (table) => {
+    if (table === "categories") backend.faults.failReads = ++reads === 3 ? ["categories"] : [];
+  };
+  await handler(textUpdate(9209, "eppco 120"));
+  assert(backend.parsePrompts[0].includes("Car Wash"), "the parser was not given the categories");
+  assertEquals(capturedIntake()[0].parsed_category_id, null);
+});
+
+freshTest("a corrected entry's category is left empty when the history can't be read", async () => {
+  seedFuelHistory();
+  onCard();
+  backend.tables.intake.push({
+    id: "99990000-0000-4000-8000-000000000021", household_id: HOUSEHOLD, member_id: MEMBER, status: "pending", raw_text: "eppco 100",
+    created_at: new Date().toISOString(), parsed_merchant: "Eppco", parsed_amount: 100, parsed_date: dubaiToday(), parsed_category_id: FUEL,
+    parsed_account_id: CARD.id, parsed_currency: "AED", parsed_kind: "expense", confidence: 1, date_guessed: false,
+    confirm_chat_id: TELEGRAM_USER, confirm_message_id: 555,
+  });
+  backend.route = { tool: "update_last_expense", args: {} };
+  backend.faults.failHistoryFrom = 0;
+  await handler(replyUpdate(9210, "actually 120", 555));
+  assertEquals(backend.tables.intake[0].parsed_amount, 120);
+  assertEquals(backend.tables.intake[0].parsed_category_id, null);
+  assert(lastReply().includes("Which category?"), lastReply());
+});
+
+freshTest("a list's entry whose history can't be read waits in the Inbox, the rest are listed", async () => {
+  seedFuelHistory();
+  onCard();
+  backend.tables.category_rules.push(...["news stand", "fruit stall"].map((pattern) => ({ id: pattern, household_id: HOUSEHOLD, pattern, match_type: "contains", category_id: CAR, archived: false, created_at: "2026-01-01" })));
+  const item = (backend.parse as Row[])[0];
+  backend.parse = [item, { ...item, merchant: "News Stand", amount: 5 }, { ...item, merchant: "Fruit Stall", amount: 12 }];
+  backend.faults.failHistoryFrom = 0;
+  await handler(textUpdate(9211, "pasted three"));
+  assertEquals(capturedIntake().map((r) => r.parsed_category_id), [null, CAR, CAR]);
+  assert(backend.telegramSent.some((m) => String(m.body.text).includes("Eppco") && String(m.body.text).includes("needs a category")), "the list did not say Eppco needs a category");
 });
 
 // ---------------------------------------------------------------------------

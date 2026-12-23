@@ -8,7 +8,7 @@ import { OPENROUTER_API_KEY, PARSE_MODEL, supabase } from "./env.ts";
 import { ALREADY_RECORDED_DAYS, alreadyRecordedAll } from "../_shared/applib/alreadyRecorded.js";
 import { findDuplicate } from "../_shared/applib/duplicates.js";
 import { fileableCategories as sharedFileable } from "../_shared/applib/fileableCategories.js";
-import { ReadFailed } from "./tools.ts";
+import { allRowsOf, ReadFailed } from "./tools.ts";
 
 export type IntakeKind = "expense" | "income" | "refund";
 
@@ -377,14 +377,13 @@ export async function openAccountNames(householdId: string): Promise<string[]> {
 // one, but a brand never inherits from its own sub-service ("Noon" is not
 // "Noon Minutes").
 
+// null: that half couldn't be read, which is not the same as none.
 export type CategoryKnowledge = {
-  rules: Array<{ pattern: string; match_type: string; category_id: string; archived?: boolean }>;
-  history: Array<{ merchant: string; category_id: string; uses: number; last_used: string | null }>;
+  rules: Array<{ pattern: string; match_type: string; category_id: string; archived?: boolean }> | null;
+  history: Array<{ merchant: string; category_id: string; uses: number; last_used: string | null }> | null;
 };
 
 
-// Read once per message, however many items it holds. A failed read leaves
-// that half empty: the model's guess still stands, as it did before.
 // How the parser is told to choose among the categories it is offered
 // (fileableCategories): a group is never offered, so only the guidance on
 // telling them apart is left. Shopping was the model's fallback for food it
@@ -419,34 +418,41 @@ export async function loadFileableCategories(householdId: string, kind: string |
   return fileableCategories((data ?? []) as CategoryRow[], kind);
 }
 
+// Read once per message, however many items it holds. The history is read
+// whole or not at all: used up to a failed page, it made a merchant on a later
+// one look new (SHR-461).
 export async function loadCategoryKnowledge(householdId: string): Promise<CategoryKnowledge> {
-  const PAGE = 1000;
-  const history: CategoryKnowledge["history"] = [];
-  for (let from = 0; from < 20 * PAGE; from += PAGE) {
-    const { data, error } = await supabase.rpc("merchant_category_counts", { p_household_id: householdId }).range(from, from + PAGE - 1);
-    if (error || !Array.isArray(data)) break;
-    history.push(...(data as CategoryKnowledge["history"]));
-    if (data.length < PAGE) break;
-  }
-  const { data: rules } = await supabase
-    .from("category_rules")
-    .select("pattern, match_type, category_id, archived")
-    .eq("household_id", householdId)
-    .eq("archived", false)
-    .order("created_at");
-  return { rules: (rules ?? []) as CategoryKnowledge["rules"], history };
+  const [history, { data: rules, error }] = await Promise.all([
+    allRowsOf<NonNullable<CategoryKnowledge["history"]>[number]>("merchant history", () => supabase.rpc("merchant_category_counts", { p_household_id: householdId })).catch(() => null),
+    supabase
+      .from("category_rules")
+      .select("pattern, match_type, category_id, archived")
+      .eq("household_id", householdId)
+      .eq("archived", false)
+      .order("created_at"),
+  ]);
+  return { rules: error ? null : ((rules ?? []) as CategoryKnowledge["rules"]), history };
 }
 
 
-// fileable, when given, keeps a merchant's history from filing it under a
-// group it was once filed under; a household rule is followed as written.
-export async function matchCategoryFromMerchantHistory(knowledge: CategoryKnowledge, merchant: string | null, fileable: FileableCategory[] | null = null): Promise<{ id: string; name: string } | null> {
-  const pick = pickCategory(merchant, knowledge);
-  if (!pick) return null;
-  if (fileable && pick.source === "history" && !fileable.some((c) => c.id === pick.categoryId)) return null;
-  const { data: category } = await supabase.from("categories").select("id, name, archived").eq("id", pick.categoryId).maybeSingle();
-  if (!category || (category as { archived?: boolean }).archived) return null;
-  return { id: (category as { id: string }).id, name: (category as { name: string }).name };
+// An entry's category: a household rule, then the merchant's history, then
+// the model's guess. The guess stands only when the household is known to have
+// no view of its own: with the rules, the history or the category they name
+// unread, the entry is left without one for a person to choose (SHR-461). A
+// rule that matches needs no history. History never files under a group the
+// merchant was once filed under; a rule is followed as written.
+export async function categoryForEntry(knowledge: CategoryKnowledge, merchant: string | null, guess: string | null, fileable: FileableCategory[]): Promise<{ id: string; name: string } | null> {
+  const { rules, history } = knowledge;
+  if (merchant && !rules) return null;
+  const pick = pickCategory(merchant, { rules: rules ?? [], history: history ?? [] });
+  if (merchant && !pick && !history) return null;
+  if (pick && (pick.source === "rule" || fileable.some((c) => c.id === pick.categoryId))) {
+    const { data, error } = await supabase.from("categories").select("id, name, archived").eq("id", pick.categoryId).maybeSingle();
+    if (error) return null;
+    const category = data as { id: string; name: string; archived?: boolean } | null;
+    if (category && !category.archived) return { id: category.id, name: category.name };
+  }
+  return categoryByName(fileable, guess);
 }
 
 

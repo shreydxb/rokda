@@ -63,6 +63,8 @@ export type Backend = {
     failProposalReads?: boolean;
     // Reading any of these tables fails.
     failReads?: string[];
+    // Reading the merchant history fails from this row on: a later page.
+    failHistoryFrom?: number;
     // Reading the household's roster (its members, by household) fails; the
     // linked member's own lookup still works.
     failRosterReads?: boolean;
@@ -708,7 +710,11 @@ export async function rpc(req: Request, fn: string): Promise<Response> {
       if (String(t.occurred_at) > String(seen.last_used)) seen.last_used = t.occurred_at;
       tally.set(key, seen);
     }
-    return json([...tally.values()]);
+    // A page at a time, as a table is read above.
+    const params = new URL(req.url).searchParams;
+    const offset = Number(params.get("offset") ?? 0);
+    if (backend.faults.failHistoryFrom != null && offset >= backend.faults.failHistoryFrom) return json({ code: "57014", message: "canceling statement due to statement timeout" }, 500);
+    return json([...tally.values()].slice(offset, offset + Math.min(Number(params.get("limit") ?? 1000), 1000)));
   }
   // As the real function: a row for a linked member only, and a message in
   // once however often Telegram delivers it.
