@@ -2,6 +2,7 @@ import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { screen, fireEvent, waitFor, within } from '@testing-library/dom';
 import { act } from 'react';
 import { renderScreen } from '../../test/renderScreen';
+import { historySettled } from '../../test/historySettled';
 import GoalEditor from './GoalEditor';
 
 // Every write the editor sends, and a way to make one fail.
@@ -59,7 +60,7 @@ const type = (el, value) => fireEvent.change(el, { target: { value } });
 const openTab = (name) =>
   act(async () => {
     fireEvent.click(screen.getByRole('tab', { name }));
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await historySettled();
   });
 const escape = () => fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
 

@@ -30,6 +30,7 @@ const { default: Investments } = await import('./Investments');
 afterEach(() => {
   writes.length = 0;
   invoke = async () => ({ data: { ok: true }, error: null });
+  vi.unstubAllEnvs();
 });
 
 const MEMBERS = [{ id: 'm1', display_name: 'Alex' }];
@@ -355,7 +356,10 @@ describe('Investments: the findings left for later', () => {
     await act(async () => finish());
   });
 
-  it('names an older valuation with its year', () => {
+  // A valuation typed by hand is stored as midnight UTC, the evening before in
+  // New York (SHR-473).
+  it.each(['America/New_York', 'Asia/Dubai'])('names an older valuation with its year, by its Dubai day in %s', (zone) => {
+    vi.stubEnv('TZ', zone);
     render([{ ...VWRA, priced_at: '2025-03-12T00:00:00Z' }]);
     fireEvent.click(screen.getByRole('button', { name: /^Prices/ }));
     expect(screen.getByText(/Oldest valuation 12 Mar 2025/)).toBeTruthy();

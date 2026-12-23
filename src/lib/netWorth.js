@@ -69,8 +69,12 @@ export function changeOverMonths(series, monthsAgo) {
 
 // What changeOverMonths(series, 1) is measured from, in words: the month just
 // ended's close is "this month"; with that month unclosed the change reaches
-// back further, and says from when (SHR-387, SHR-424).
+// back further, and says from when (SHR-387, SHR-424), with the year of a
+// close 12 months old or more, which its month alone would place a year late
+// (SHR-472).
 export function changeCaption(change, snapshots, now = new Date()) {
   if (!change || !pendingClose(snapshots, now)) return 'this month';
-  return `since ${change.from.date.toLocaleDateString('en-GB', { month: 'long' })} closed`;
+  const { date } = change.from;
+  const monthsOld = (now.getFullYear() - date.getFullYear()) * 12 + now.getMonth() - date.getMonth();
+  return `since ${date.toLocaleDateString('en-GB', { month: 'long', year: monthsOld >= 12 ? 'numeric' : undefined })} closed`;
 }

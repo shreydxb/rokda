@@ -1,4 +1,5 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
+import { parseDay } from './day';
 import { buildNetWorthSeries, changeCaption, changeOverMonths, trendLabels } from './netWorth';
 
 // The growth chart's month labels, as the prototype's grownCard sets them
@@ -38,6 +39,15 @@ describe('changeCaption', () => {
   });
   it('names the close it reaches back to when the month just ended is not closed', () => {
     expect(changeCaption(from(9), [{ snapshot_date: '2026-10-01' }], now)).toBe('since October closed');
+  });
+  // "Since October closed" read as last October when the close was a year
+  // older (SHR-472).
+  it.each([
+    ['2026-01-01', 'since January closed'],
+    ['2025-12-01', 'since December 2025 closed'],
+    ['2025-10-01', 'since October 2025 closed'],
+  ])('gives the year of a close 12 months old or more: %s', (date, caption) => {
+    expect(changeCaption({ from: { date: parseDay(date) } }, [{ snapshot_date: date }], now)).toBe(caption);
   });
 });
 

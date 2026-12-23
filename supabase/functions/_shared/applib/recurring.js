@@ -36,7 +36,7 @@ export function occurrencesInWindow(dateStr, cadence, days, now = new Date(), in
 
 // The most recent occurrence that has already come due as of `now`, or null
 // if the very first occurrence (the stored anchor itself) hasn't arrived yet.
-// Mirrors billStatus's own walk in src/lib/recurring.js: rollForward always
+// The same as src/lib/recurring.js's, which billStatus uses: rollForward always
 // lands on a future-or-today occurrence (fine for display, since it assumes
 // every earlier cycle was already paid), but checking payment status needs
 // the opposite -- the cycle that just came due and hasn't been confirmed

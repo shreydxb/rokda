@@ -1,9 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
+import { historySettled } from '../test/historySettled';
 import { useBackGuard } from './useBackGuard';
-
-// jsdom answers history.back() with popstate in a task of its own.
-const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 
 describe('useBackGuard', () => {
   it('does what follows at once when nothing is guarded', () => {
@@ -14,7 +12,7 @@ describe('useBackGuard', () => {
   });
 
   it('takes its own entry away first, then does what follows, and stays off', async () => {
-    await act(settle);
+    await act(historySettled);
     window.history.pushState(null, '');
     const onBack = vi.fn();
     const { result, rerender } = renderHook(({ dirty }) => useBackGuard({ dirty, onBack }), { initialProps: { dirty: true } });
@@ -23,7 +21,7 @@ describe('useBackGuard', () => {
     await act(async () => {
       result.current.release(then);
       expect(then).not.toHaveBeenCalled();
-      await settle();
+      await historySettled();
     });
     expect(then).toHaveBeenCalledOnce();
     expect(onBack).not.toHaveBeenCalled();
@@ -32,12 +30,12 @@ describe('useBackGuard', () => {
   });
 
   it('puts the guard back after a step that stays in the editor', async () => {
-    await act(settle);
+    await act(historySettled);
     window.history.pushState(null, '');
     const { result, rerender } = renderHook(({ dirty }) => useBackGuard({ dirty, onBack: vi.fn() }), { initialProps: { dirty: true } });
     await act(async () => {
       result.current.release(() => {}, { leaving: false });
-      await settle();
+      await historySettled();
     });
     rerender({ dirty: true });
     expect(window.history.state?.rokdaBackGuard).toBe(true);

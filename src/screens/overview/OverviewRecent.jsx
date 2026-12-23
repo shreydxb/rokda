@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import { Card, Chip } from '../../design-system/kit';
+import { parseDay } from '../../lib/day';
 import { isTransfer } from '../../lib/transactionKind';
 import { categoryParts } from '../../lib/splits';
 import { shareOf } from '../../lib/activity';
@@ -53,7 +54,7 @@ export default function OverviewRecent({ recent, money, categories, accounts, sc
               const shown = scopeMemberId === null ? full : shareOf(t, scopeMemberId);
               return (
               <tr key={t.id} className="ov-recent-row">
-                <td className="ov-recent-date">{new Date(t.occurred_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</td>
+                <td className="ov-recent-date">{parseDay(t.occurred_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</td>
                 <td className="ov-recent-main">
                   <button type="button" className="ov-recent-open" onClick={() => onOpen(t)}>
                     {t.merchant ?? 'Transaction'}
