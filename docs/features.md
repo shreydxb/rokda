@@ -461,8 +461,8 @@ Net worth, which holds the accounts.
   time for (a refresh stops asking after 100 seconds, and the next starts
   with what it missed) and holdings whose feed failed are each named in a
   warning banner, and exchange rates that failed while the prices came in
-  have a warning of their own, which says holdings are valued at the last
-  rates only when they are. A refresh that hits several of these shows a
+  have a warning of their own, which says rupee holdings are valued at the
+  last rate only when they are. A refresh that hits several of these shows a
   banner for each, the first with Try again, which waits while a refresh
   runs. A missing, blank or zero price from a feed is a failed lookup, never
   a price. Then one strip: Value, Invested,

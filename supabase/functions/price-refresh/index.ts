@@ -26,9 +26,10 @@ const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
 // so only the rupee rate is fetched. The database applies the peg when it
 // values a holding (private.holding_value_aed, through set_holding_price).
 
-// lastRatesInUse: on a failure, whether holdings are still valued at the last
-// rates. Not when only the history missed the day's rate (SHR-455).
-async function refreshFx(): Promise<{ ok: boolean; rate: number | null; error?: string; lastRatesInUse?: boolean }> {
+// lastRateInUse: on a failure, whether rupee holdings are still valued at the
+// last rate. They are valued from the households' rate alone, so not when only
+// the latest rate or the history was refused (SHR-455).
+async function refreshFx(): Promise<{ ok: boolean; rate: number | null; error?: string; lastRateInUse?: boolean }> {
   const { data: existing } = await supabase
     .from("fx_rates")
     .select("*")
@@ -77,7 +78,7 @@ async function refreshFx(): Promise<{ ok: boolean; rate: number | null; error?: 
     if (householdsError) refused.push(`the households' rate wasn't updated: ${householdsError.message}`);
 
     return refused.length
-      ? { ok: false, rate, error: refused.join("; "), lastRatesInUse: Boolean(latestError || householdsError) }
+      ? { ok: false, rate, error: refused.join("; "), lastRateInUse: Boolean(householdsError) }
       : { ok: true, rate };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -91,7 +92,7 @@ async function refreshFx(): Promise<{ ok: boolean; rate: number | null; error?: 
     });
     // Fall back to whatever rate is already on record so holdings priced in
     // INR can still be converted today, even though this run's pull failed.
-    return { ok: false, rate: existing?.rate ?? null, error: message, lastRatesInUse: true };
+    return { ok: false, rate: existing?.rate ?? null, error: message, lastRateInUse: true };
   }
 }
 

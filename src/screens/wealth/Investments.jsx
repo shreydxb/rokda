@@ -245,9 +245,9 @@ export default function Investments({ household, members = [], me, data, loading
     },
     fxFailure && {
       text:
-        fxFailure.lastRatesInUse === false
+        fxFailure.lastRateInUse === false
           ? `The exchange rates refreshed, but ${fxReason}.`
-          : `The exchange rates didn’t refresh: ${fxReason}. Rupee and dollar holdings are valued at the last rates.`,
+          : `The exchange rates didn’t refresh: ${fxReason}. Rupee holdings are valued at the last rate.`,
     },
     notReached.length > 0 && {
       text:

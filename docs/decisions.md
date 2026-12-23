@@ -5686,7 +5686,7 @@ These were choices:
   figure beside it didn't. The bot's copy of the function changes with it.
 - **Exchange rates that fail on their own say so.** A refresh whose prices
   came in but whose rates didn't was reported as done; it now warns that
-  rupee and dollar holdings are valued at the last rates.
+  rupee holdings are valued at the last rate (dollars use the fixed peg).
 - **Try again waits for the refresh it started.** Pressed twice, it started
   two.
 - **All nine columns fit from 1,100 px.** The table needed about 950 px of a
@@ -6226,9 +6226,11 @@ success.
   exchange rates, holdings not reached, feeds that failed. Showing only the
   first hid the rest. A holding is named once, for what this refresh did,
   and only the first banner has Try again, as one press retries everything.
-- **"Valued at the last rates" is said only when it's so.** When the new rate
-  is in use and only the day's entry in the history was refused, the warning
-  says just that. The feed says which it was, so the page needn't read it
+- **"Valued at the last rate" is said only when it's so,** and only of rupee
+  holdings: dollars use the fixed peg. Rupee holdings are valued from the
+  household's own rate, so when that was saved and only the latest rate's
+  record or the day's entry in the history was refused, the warning says
+  just that. The feed says which it was, so the page needn't read it
   out of an error message.
 - **A nightly job that fails says so in its status.** The dividend run
   answers with an error status when earning the dividends fails, and the

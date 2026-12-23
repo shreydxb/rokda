@@ -510,7 +510,7 @@ test("price-refresh gives up on the exchange rate when it doesn't answer, and st
   const body = await res.json();
   assertEquals(body.fx.ok, false);
   assertEquals(body.fx.error, "No answer within 0.05 s");
-  assertEquals(body.fx.lastRatesInUse, true);
+  assertEquals(body.fx.lastRateInUse, true);
   assertEquals(priceWrites.length, 1, "the holdings were not priced");
 });
 
@@ -609,8 +609,8 @@ test("price-refresh reports a refused rate write, and still makes the others", a
     assertEquals(body.fx.ok, false, table);
     assert(String(body.fx.error).includes(`refused ${table}`), `${table}: ${body.fx.error}`);
     assertEquals(body.fx.rate, 24, table);
-    // Holdings are valued at the last rates unless only the history missed out.
-    assertEquals(body.fx.lastRatesInUse, table !== "fx_rate_history", table);
+    // Holdings are valued from the households' rate alone.
+    assertEquals(body.fx.lastRateInUse, table === "households", table);
     for (const write of ["POST supabase.test/rest/v1/fx_rates", "POST supabase.test/rest/v1/fx_rate_history", "PATCH supabase.test/rest/v1/households"]) {
       assert(requests.includes(write), `${table} refused: ${write} was not attempted`);
     }

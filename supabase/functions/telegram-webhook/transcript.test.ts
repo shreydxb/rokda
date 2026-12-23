@@ -69,6 +69,8 @@ freshTest("nothing is recorded for a Telegram account no member has linked", asy
 });
 
 freshTest("what the morning run sends is recorded as a morning message", async () => {
+  // The run prunes by the real clock, so the message it sends is stamped by it.
+  backend.now = Date.now();
   backend.tables.recurring_nudges = [];
   backend.tables.recurring.push({
     id: "a9000000-0000-4000-8000-0000000000f1", household_id: HOUSEHOLD, name: "Rent", owner_member_id: null, is_shared: true, amount: -500,

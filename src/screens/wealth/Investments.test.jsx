@@ -333,7 +333,7 @@ describe('Investments: the findings left for later', () => {
     render([VWRA, AAPL]);
     await press(screen.getByRole('button', { name: 'Refresh prices' }));
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(document.querySelector('.ds-banner').textContent).toContain('The exchange rates didn’t refresh: rate feed down. Rupee and dollar holdings are valued at the last rates.');
+    expect(document.querySelector('.ds-banner').textContent).toContain('The exchange rates didn’t refresh: rate feed down. Rupee holdings are valued at the last rate.');
   });
 
   it('keeps Try again from starting a second refresh while one runs', async () => {
@@ -453,14 +453,14 @@ describe('Investments: a refresh says what failed', () => {
       holding('Failing', { price_fetch_error: 'symbol not found' }),
     ];
     invoke = async () => ({
-      data: { fx: { ok: false, error: 'rate feed down', lastRatesInUse: true }, holdings: { ok: true, notSaved: ['Unsaved'], notReached: ['Unreached'] } },
+      data: { fx: { ok: false, error: 'rate feed down', lastRateInUse: true }, holdings: { ok: true, notSaved: ['Unsaved'], notReached: ['Unreached'] } },
       error: null,
     });
     render(list);
     await refresh();
     expect(banners()).toEqual([
       'Unsaved came in but wasn’t saved, so its last saved price is shown.',
-      'The exchange rates didn’t refresh: rate feed down. Rupee and dollar holdings are valued at the last rates.',
+      'The exchange rates didn’t refresh: rate feed down. Rupee holdings are valued at the last rate.',
       'Unreached wasn’t reached in time; the next refresh starts with it.',
       'Failing didn’t refresh, so its price may be old.',
     ]);
@@ -476,8 +476,8 @@ describe('Investments: a refresh says what failed', () => {
     expect(banners()[1]).toContain('The exchange rates didn’t refresh: rate feed down.');
   });
 
-  it('doesn’t say the last rates are in use when only the history missed the day’s rate', async () => {
-    invoke = async () => ({ data: { fx: { ok: false, error: 'the day’s rate wasn’t kept in the history: refused', lastRatesInUse: false }, holdings: { ok: true } }, error: null });
+  it('doesn’t say the last rate is in use when only the history missed the day’s rate', async () => {
+    invoke = async () => ({ data: { fx: { ok: false, error: 'the day’s rate wasn’t kept in the history: refused', lastRateInUse: false }, holdings: { ok: true } }, error: null });
     render([VWRA, AAPL]);
     await refresh();
     expect(banners()).toEqual(['The exchange rates refreshed, but the day’s rate wasn’t kept in the history: refused.']);
