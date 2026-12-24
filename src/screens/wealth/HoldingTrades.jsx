@@ -11,7 +11,7 @@ const dayMonth = (date) => new Date(`${date}T00:00:00Z`).toLocaleDateString('en-
 // where an older trade is fixed or deleted; Telegram is where most are
 // recorded. Every action waits while the holding itself has unsaved changes:
 // a trade reloads the holding, which would drop them (disabledReason).
-export default function HoldingTrades({ holding, trades, failed = false, accounts, disabledReason, onChanged, onFormOpen }) {
+export default function HoldingTrades({ holding, trades, failed = false, accounts, disabledReason, onChanged, onFormOpen, onUnsure }) {
   const list = tradesOfHolding(trades, holding.id);
   const disabled = !!disabledReason;
   const uid = useId();
@@ -105,7 +105,7 @@ export default function HoldingTrades({ holding, trades, failed = false, account
   if (formFor) {
     return (
       <section className="ht-section" aria-label="Trades">
-        <TradeForm holding={holding} trade={formFor === 'new' ? null : formFor} trades={list} accounts={accounts} onCancel={() => setFormFor(null)} onSaved={saved} />
+        <TradeForm holding={holding} trade={formFor === 'new' ? null : formFor} trades={list} accounts={accounts} onCancel={() => setFormFor(null)} onSaved={saved} onUnsure={onUnsure} />
       </section>
     );
   }

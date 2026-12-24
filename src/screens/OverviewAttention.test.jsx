@@ -6,6 +6,7 @@ import { act } from 'react';
 import { MemoryRouter } from 'react-router';
 import { screen } from '@testing-library/react';
 import { renderScreen } from '../test/renderScreen';
+import { isoDay } from '../lib/day';
 
 vi.mock('../lib/supabaseClient', () => ({ supabase: {} }));
 
@@ -21,7 +22,7 @@ vi.mock('../lib/useHousehold', () => ({
 }));
 
 const NOW = new Date();
-const TODAY = NOW.toISOString().slice(0, 10);
+const TODAY = isoDay(NOW);
 const LONG_AGO = new Date(NOW.getTime() - 90 * 86400000).toISOString();
 
 const ACCOUNTS = [

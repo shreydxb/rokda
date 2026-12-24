@@ -17,10 +17,11 @@ export function stalePrice(holding, now = new Date()) {
 // What the Prices stamp says and its popover holds, over the holdings still
 // held: the feed skips a sold-out holding, so its last price only ages, and
 // counting it would call the portfolio stale for good.
-//   lastRefreshed  when the feed last ran (price_fetched_at; older rows have
-//                  only last_refreshed), which is not how old its prices are:
-//                  those carry the exchange's quote time in priced_at
-//                  (docs/decisions.md, "A price is as old as its quote")
+//   lastRefreshed  when the feed last ran (price_fetched_at, never
+//                  last_refreshed, which a value typed by hand moves too:
+//                  SHR-479), which is not how old its prices are: those carry
+//                  the exchange's quote time in priced_at (docs/decisions.md,
+//                  "A price is as old as its quote")
 //   oldestPricedAt the oldest valuation: a portfolio is only as fresh as its
 //                  stalest holding (QA-04)
 //   liveFeeds      holdings on a live feed
@@ -32,7 +33,7 @@ export function priceFreshness(holdings, now = new Date()) {
   let lastRefreshed = null;
   let oldestPricedAt = null;
   for (const h of held) {
-    const ran = h.price_fetched_at ?? h.last_refreshed;
+    const ran = h.price_fetched_at;
     if (ran && (!lastRefreshed || new Date(ran) > lastRefreshed)) lastRefreshed = new Date(ran);
     if (h.priced_at && (!oldestPricedAt || new Date(h.priced_at) < oldestPricedAt)) oldestPricedAt = new Date(h.priced_at);
   }

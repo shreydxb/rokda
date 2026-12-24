@@ -9,7 +9,7 @@ import './HoldingTrades.css';
 // answered. Telegram asks about most of them; this is where the rest are
 // done. Every action waits while the holding itself has unsaved changes, or
 // a trade is being typed: a save reloads the holding (disabledReason).
-export default function HoldingDividends({ holding, dividends, specialParts, accounts, failed = false, disabledReason, onChanged, onFormOpen }) {
+export default function HoldingDividends({ holding, dividends, specialParts, accounts, failed = false, disabledReason, onChanged, onFormOpen, onUnsure }) {
   const list = dividendsOfHolding(dividends, holding.id);
   const uid = useId();
   const reasonId = `${uid}-reason`;
@@ -87,7 +87,7 @@ export default function HoldingDividends({ holding, dividends, specialParts, acc
   if (form) {
     return (
       <section className="ht-section" aria-label="Dividends">
-        <DividendForm holding={holding} dividend={form.dividend} action={form.action} accounts={accounts} onCancel={() => setForm(null)} onSaved={saved} />
+        <DividendForm holding={holding} dividend={form.dividend} action={form.action} accounts={accounts} onCancel={() => setForm(null)} onSaved={saved} onUnsure={onUnsure} />
       </section>
     );
   }

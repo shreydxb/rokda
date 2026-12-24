@@ -3,6 +3,7 @@ import { screen, within, fireEvent } from '@testing-library/react';
 import { act } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { renderScreen } from '../../test/renderScreen';
+import { isoDay } from '../../lib/day';
 
 // Wealth -> Net worth as the prototype lays it out (the revamp, phase 5a;
 // design/prototype screens-wealth.js heroCard, grownCard, assetsCard,
@@ -423,6 +424,20 @@ describe('Net worth: the findings left for later', () => {
       ],
     });
     expect(readout()).toBe('September is not closed');
+  });
+
+  // Its month alone would read as the latest one of that name (SHR-481).
+  it('gives the year of a skipped month 12 months old or more, and only of that one', () => {
+    const months = (from, count, skip) =>
+      Array.from({ length: count }, (_, i) => isoDay(new Date(2025, from + i, 1)))
+        .filter((d) => !skip.includes(d))
+        .map((snapshot_date) => ({ snapshot_date, assets: 1, liabilities: 0 }));
+    const show = (skip) => open({ accounts: [account('Current', 'checking')], netWorthSnapshots: months(0, 22, skip) });
+    const { unmount } = show(['2025-11-01']);
+    expect(readout()).toBe('November 2025 is not closed');
+    unmount();
+    show(['2025-02-01', '2025-12-01']);
+    expect(readout()).toBe('February 2025 and December are not closed');
   });
 
   it('labels the chart’s months, Today last', () => {

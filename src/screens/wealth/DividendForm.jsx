@@ -126,7 +126,7 @@ const NOTES = {
 // (preview_dividend), shows its answer, and "Save dividend" saves exactly the
 // change that was checked, on the version and fund confirmations it was
 // checked against. Any change to a field clears the check.
-export default function DividendForm({ holding, dividend = null, action, accounts = [], onCancel, onSaved }) {
+export default function DividendForm({ holding, dividend = null, action, accounts = [], onCancel, onSaved, onUnsure }) {
   const uid = useId();
   const currency = dividend?.currency ?? holding.currency;
   const destinations = useMemo(() => destinationsFor(accounts, currency), [accounts, currency]);
@@ -244,7 +244,10 @@ export default function DividendForm({ holding, dividend = null, action, account
       setChecked(null);
       setAsked(null);
       setAnswer(null);
-      if (error) setUnsure(true);
+      if (error) {
+        setUnsure(true);
+        onUnsure?.();
+      }
       setMessage(error ? `Couldn't tell whether this dividend was saved (${error.message}). Check it again before saving.` : dividendRefusalMessage(data?.error));
       return;
     }

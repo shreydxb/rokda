@@ -1155,7 +1155,9 @@ published) looked fresh.
   still stored, and the holding keeps ageing rather than looking new. A time
   more than an hour in the future is treated as unusable.
 - **When the feed ran is kept separately** in `price_fetched_at`, which is what
-  Investments shows as when prices were last refreshed.
+  Investments shows as when prices were last refreshed. Only that:
+  `last_refreshed` also moves when a value is typed by hand, which showed as a
+  refresh that never happened (SHR-479).
 
 ## A month closes on complete totals
 
@@ -6165,7 +6167,9 @@ save could still differ from the check (SHR-418).
   dividend has moved on, it says the save probably went through and sends the
   member back to the list, since checking again would be refused each time.
   A fix can't cause that refusal itself, so there it says only that the
-  dividend has changed.
+  dividend has changed. Closing the whole holding drawer after such a save
+  reloads too, and a check that also gets no answer says the save may still
+  have gone through (SHR-476).
 - **A trade is saved against the fund confirmations it was checked
   against,** like a dividend: the new fund's, and on a fix the fund it
   leaves, or on a delete the trade's own fund. A balance confirmed in
@@ -6486,7 +6490,8 @@ opened (SHR-424).
   "this month" whatever the baseline, and added "since" the chart's first
   month, which is not where the change starts. A close 12 months old or more
   is named with its year ("since October 2025 closed"): its month alone reads
-  as the latest one of that name (SHR-472).
+  as the latest one of that name (SHR-472). The line naming the months not
+  closed, under Wealth's growth chart, follows the same rule (SHR-481).
   With the month just ended not closed, the change is measured from the
   close nearest to a month ago, never from today's own point, which was
   often nearer and left no change showing (SHR-463). The 12-month change uses

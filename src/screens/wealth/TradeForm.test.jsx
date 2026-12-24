@@ -228,6 +228,19 @@ describe('TradeForm: recording a trade', () => {
     expect(calls.filter((c) => c.name === 'record_trade')).toHaveLength(1);
   });
 
+  // A check that fails too says nothing about the save before it (SHR-476).
+  it('does not say nothing was saved when the check after an unclear save gets no answer either', async () => {
+    answers.preview_trade = (args, n) => (n === 1 ? SALE_EFFECT : new Error('Failed to fetch'));
+    answers.record_trade = new Error('Failed to fetch');
+    open();
+    fillSale();
+    await check();
+    await save();
+    await check();
+    expect(screen.getByText('Couldn\'t check this trade: Failed to fetch. Your save may still have gone through.')).toBeTruthy();
+    expect(screen.queryByText(/Nothing was saved/)).toBeNull();
+  });
+
   // Leaving a form whose save got no answer reloads the trades, so a trade
   // that was saved shows, and is not recorded again from a fresh form.
   it('reloads the trades when Back leaves a save that got no answer', async () => {
