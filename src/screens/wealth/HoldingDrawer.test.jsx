@@ -18,7 +18,10 @@ let rpcAnswers = {};
 let updateFinds = false;
 vi.mock('../../lib/supabaseClient', () => ({
   supabase: {
-    rpc: async (name) => (rpcAnswers[name] instanceof Error ? { data: null, error: rpcAnswers[name] } : { data: rpcAnswers[name] ?? null, error: null }),
+    rpc: async (name) => {
+      const answer = await rpcAnswers[name];
+      return answer instanceof Error ? { data: null, error: answer } : { data: answer ?? null, error: null };
+    },
     from(table) {
       const record = (op) => (payload) => {
         writes.push({ table, op, payload });
@@ -360,6 +363,21 @@ describe('the holding drawer closed after a save with no answer', () => {
       });
     }
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(data.reload).toHaveBeenCalledTimes(1);
+  });
+
+  // The form's own Back waits for the answer; the drawer's Close doesn't.
+  it('reloads when the answer is lost after the drawer was closed', async () => {
+    const data = openOn('trades');
+    await typeTrade();
+    let answer;
+    rpcAnswers.record_trade = new Promise((resolve) => (answer = resolve));
+    await press('Save trade');
+    await pressClose();
+    await press('Discard');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(data.reload).not.toHaveBeenCalled();
+    await act(async () => answer(new Error('Failed to fetch')));
     expect(data.reload).toHaveBeenCalledTimes(1);
   });
 
