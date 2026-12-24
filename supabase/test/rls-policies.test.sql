@@ -1793,6 +1793,13 @@ update holdings set price_symbol = 'XYZ' where id = 'fd200000-0000-0000-0000-000
 insert into dividend_feed_state (symbol, provider, kind, last_attempt_at, last_success_at, last_error) values
   ('XYZ', 'alphavantage', 'dividends', now(), now(), 'not for members');
 update dividend_feed_state set last_error = 'not for members' where symbol = 'ABC';
+-- An Indian share is checked on Yahoo and on NSE (SHR-478): both are its
+-- household's to see, and what NSE lists is nobody's to write.
+insert into holdings (id, household_id, name, asset_class, currency, quantity, avg_price, value_aed, price_symbol, price_provider) values
+  ('fd200000-0000-0000-0000-000000000003', 'd1000000-0000-0000-0000-000000000001', 'Our Indian payer', 'india_equity', 'INR', 10, 100, 0, 'OURS.NS', 'yahoo'),
+  ('fd200000-0000-0000-0000-000000000004', 'd2000000-0000-0000-0000-000000000002', 'Their Indian payer', 'india_equity', 'INR', 10, 100, 0, 'THEIRS.NS', 'yahoo');
+insert into dividend_feed_state (symbol, provider, kind, last_attempt_at, last_success_at) values
+  ('OURS.NS', 'yahoo', 'dividends', now(), now()), ('OURS.NS', 'nse', 'dividends', now(), now()), ('THEIRS.NS', 'nse', 'dividends', now(), now());
 set role authenticated;
 set request.jwt.claim.sub = '0b000000-0000-0000-0000-00000000000b';
 do $$
@@ -1800,7 +1807,15 @@ begin
   if ((select count(*) from dividend_feed_status() where symbol = 'ABC') <> 1) is not false then
     raise exception 'dividend freshness RLS FAILED: a member could not read their own share''s feed state';
   end if;
-  if (exists (select 1 from dividend_feed_status() where symbol = 'XYZ')) is not false then
+  if ((select array_agg(provider order by provider) from dividend_feed_status() where symbol = 'OURS.NS') = array['nse', 'yahoo']) is not true then
+    raise exception 'dividend freshness RLS FAILED: a member could not read both checks of their Indian share';
+  end if;
+  begin
+    perform record_nse_actions('OURS.NS', '{"ok": true, "dividends": [], "splits": []}');
+    raise exception 'dividend freshness RLS FAILED: a member recorded an answer of NSE''s';
+  exception when insufficient_privilege then null;
+  end;
+  if (exists (select 1 from dividend_feed_status() where symbol in ('XYZ', 'THEIRS.NS'))) is not false then
     raise exception 'dividend freshness RLS FAILED: a member read another household''s share';
   end if;
   if (exists (select 1 from dividend_feed_status() s where to_jsonb(s) ? 'last_error')) is not false then

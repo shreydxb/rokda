@@ -349,6 +349,23 @@ else
 fi
 rm -f /tmp/rokda_race_trade.$$ /tmp/rokda_race_earn.$$
 
+echo "verify-concurrency: Yahoo and NSE recorded at once (SHR-478)"
+# The night asks both side by side. One split the two date a day apart is one
+# split: read without waiting, neither would see the other's, and a past
+# dividend would be multiplied by it twice.
+overlap a "select record_dividend_fetch('BOTH.NS', 'yahoo', 'splits', '{\"ok\": true, \"items\": [{\"effective_date\": \"2026-10-16\", \"ratio\": 5}]}');" &
+overlap b "select record_nse_actions('BOTH.NS', '{\"ok\": true, \"dividends\": [], \"splits\": [{\"effective_date\": \"2026-10-15\", \"ratio\": 5}]}');" &
+wait
+splits=$(psql -At -d "$DB" -c "select string_agg(effective_date || ' ' || source || ' ' || ratio::int || ' ' || coalesce(yahoo_ratio::int::text, '-'), ';' order by effective_date) from dividend_splits where symbol = 'BOTH.NS'")
+told=$(replies '"ok": (true|false)')
+if [ "$splits;$told" = '2026-10-15 nse 5 5;"ok": true exit 0,"ok": true exit 0' ]; then
+  echo "  ok   one split recorded by both sources at once is kept once ($splits)"
+else
+  echo "  FAIL one split recorded by both sources at once left $splits and replies $told" >&2
+  show_callers
+  fail=1
+fi
+
 # A household whose dollar fund was confirmed at 100 on 1 October, with a
 # dividend of net 7 paid into it on 20 October, earned and not yet received.
 FUND=f1000000-0000-4000-8000-000000000003
