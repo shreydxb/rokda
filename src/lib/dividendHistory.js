@@ -47,9 +47,19 @@ export function marketOf(holding) {
 // A split the feed lists and a split a member recorded as a trade are the
 // same split when their ratios match and their dates are within a month: a
 // member may record it when the new shares arrive, not on the effective day.
+// The feed gives a split and a bonus on one day as one ratio, which a member
+// may have recorded as the two trades their broker shows (SHR-478): together
+// they are that split. A trade that is another of the share's `splits` is no
+// part of it. `trades` are one holding's; the ones found come back.
 const SAME_SPLIT_DAYS = 31;
-export function sameSplit(feedSplit, trade) {
-  return Number(feedSplit.ratio) === Number(trade.units) && Math.abs(daysBetween(feedSplit.effective_date, trade.trade_date)) <= SAME_SPLIT_DAYS;
+export function splitTradesFor(feedSplit, trades, splits = []) {
+  const ratio = round6(Number(feedSplit.ratio));
+  const near = (trades ?? []).filter((t) => t.kind === 'split' && Number(t.units) > 0 && Math.abs(daysBetween(feedSplit.effective_date, t.trade_date)) <= SAME_SPLIT_DAYS);
+  const same = near.filter((t) => round6(Number(t.units)) === ratio);
+  if (same.length) return same;
+  const others = splits.filter((s) => s !== feedSplit && s.symbol === feedSplit.symbol);
+  const parts = near.filter((t) => !others.some((s) => splitTradesFor(s, [t]).length));
+  return round6(parts.reduce((product, t) => product * Number(t.units), 1)) === ratio ? parts : [];
 }
 
 // The feed's splits, and each split the holdings' trades show that the feed
@@ -61,7 +71,8 @@ export function splitsWithTrades(splits, trades, holdings) {
   for (const t of trades ?? []) {
     const symbol = symbolOf.get(t.holding_id);
     if (t.kind !== 'split' || !symbol || !(Number(t.units) > 0)) continue;
-    if (out.some((s) => s.symbol === symbol && sameSplit(s, t))) continue;
+    const own = trades.filter((x) => x.holding_id === t.holding_id);
+    if (out.some((s) => s.symbol === symbol && splitTradesFor(s, own, splits ?? []).includes(t))) continue;
     out.push({ symbol, effective_date: t.trade_date, ratio: Number(t.units) });
   }
   return out;

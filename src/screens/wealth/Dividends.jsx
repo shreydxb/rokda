@@ -9,7 +9,7 @@ import { formatMoney, formatPct } from '../../lib/money';
 import { SECTOR_LABELS } from '../../lib/holdings';
 import { couldntLoad, neverLoaded } from '../../lib/loadState';
 import { dividendRefusalMessage, formatPerShare, monthLabel, shortDate } from '../../lib/dividends';
-import { buildDividendInput, comingUp, dividendHeadline, dividendsByMarket, dividendsByMonth, feedStamp, needsYou, spendingEquivalent } from '../../lib/dividendSummary';
+import { buildDividendInput, comingUp, dividendHeadline, dividendsByMarket, dividendsByMonth, feedDifferences, feedStamp, needsYou, spendingEquivalent } from '../../lib/dividendSummary';
 import { MonthBars } from '../../design-system/charts';
 import { Card, EmptyState, Fold, InfoButton, KpiStrip, Popover, Segmented, WarningRow } from '../../design-system/kit';
 import { Tools } from '../PageTools';
@@ -90,7 +90,7 @@ export default function Dividends({ household, members, me, data, loading }) {
           the page, and two groups both called "Show" couldn't be told apart
           (SHR-387). */}
       <Segmented label="Income or tax years" options={VIEWS} value={view} onChange={setView} />
-      {!missing.length && input.holdings.length > 0 && <FeedChip stamp={feedStamp(input)} />}
+      {!missing.length && input.holdings.length > 0 && <FeedChip stamp={feedStamp(input)} differences={feedDifferences(input)} />}
     </Tools>
   );
   // Tax history outlives the holdings it came from.
@@ -138,8 +138,10 @@ export default function Dividends({ household, members, me, data, loading }) {
 
 // When the feed last checked, amber naming a share while its dividend or split
 // check fails; behind it each market's last check and how far back its history
-// goes, and each failing check's last success and latest failure.
-function FeedChip({ stamp }) {
+// goes, and each failing check's last success and latest failure; then, more
+// quietly, what NSE adds: its own checks, and where it and Yahoo differ.
+function FeedChip({ stamp, differences }) {
+  const { nse } = stamp;
   const label = stamp.failing.length
     ? `Feed: ${stamp.failing[0].symbol} failing`
     : stamp.checkedAt
@@ -154,6 +156,17 @@ function FeedChip({ stamp }) {
         {stamp.failing.map((f) => (
           <p key={`${f.market}-${f.symbol}-${f.kind}`} className="dv-warn">
             {`${f.kind === 'splits' ? 'Split' : 'Dividend'} check failing for ${f.symbol}: ${f.lastSuccessAt ? `last worked ${dayOf(f.lastSuccessAt)}` : 'never worked'}${f.lastFailureAt ? `, last tried ${dayOf(f.lastFailureAt)}` : ''}`}
+          </p>
+        ))}
+        {nse && <p className="dv-ink3">{`India, NSE: ${nse.checkedAt ? `checked ${checkedAt(nse.checkedAt)}` : 'not checked yet'}`}</p>}
+        {nse?.failing && (
+          <p className="dv-ink3">{`NSE check failing for ${nse.failing.symbol}${nse.failing.more ? ` and ${nse.failing.more} more` : ''}: ${nse.failing.lastSuccessAt ? `last worked ${dayOf(nse.failing.lastSuccessAt)}` : 'never worked'}`}</p>
+        )}
+        {differences.map((d) => (
+          <p key={`${d.symbol}-${d.exDate}`} className="dv-ink3">
+            {`${d.symbol}, ${shortDate(d.exDate)}: ${d.yahoo === null
+              ? `NSE ${d.currency} ${formatPerShare(d.nse)} a share, not on Yahoo`
+              : `Yahoo ${d.currency} ${formatPerShare(d.yahoo)} a share, NSE ${d.currency} ${formatPerShare(d.nse)}`}`}
           </p>
         ))}
         <p className="dv-ink3">{stamp.neverRun ? "The dividend feed hasn't run yet. It checks each night." : 'It checks each night.'}</p>

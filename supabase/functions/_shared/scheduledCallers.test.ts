@@ -57,6 +57,12 @@ let earnCalls = 0;
 // The checks on record, as dividend_feed_state lists them: longest ago first.
 let feedState: Record<string, unknown>[] = [];
 let feedStateOrders: (string | null)[] = [];
+// NSE's side of the dividend run (SHR-478): the checks on record, the symbols
+// it is asked about, what is recorded, and what the database says to that.
+let nseFeedState: Record<string, unknown>[] = [];
+let nseAsked: string[] = [];
+let nseRecords: Record<string, unknown>[] = [];
+let nseRecorded: Record<string, unknown> = { ok: true, listed: 0 };
 // The FDs fd-accrual finds, what it wrote to each, and one whose write fails.
 let fdAccounts: Record<string, unknown>[] = [];
 let fdFilters: string[] = [];
@@ -139,7 +145,18 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.origin === SUPABASE_URL && url.pathname === "/rest/v1/dividend_feed_state") {
     if (refuse.has("dividend_feed_state")) return refusal("dividend_feed_state");
     feedStateOrders.push(url.searchParams.get("order"));
-    return json(feedState);
+    return json(url.searchParams.get("provider") === "eq.nse" ? nseFeedState : feedState);
+  }
+  if (url.origin === SUPABASE_URL && url.pathname === "/rest/v1/rpc/record_nse_actions") {
+    const body = await req.json();
+    nseRecords.push(body);
+    // The database records a failed answer as one, and says so.
+    return json(body.p_result.ok ? nseRecorded : { ok: true, failed: true, listed: 0 });
+  }
+  if (url.hostname === "mcp.nseindia.in") {
+    const { symbol } = (await req.json()).params.arguments;
+    nseAsked.push(symbol);
+    return json({ jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text: JSON.stringify({ symbol, count: 0, actions: [] }) }] } });
   }
   if (url.origin === SUPABASE_URL && url.pathname === "/rest/v1/rpc/record_dividend_fetch") {
     dividendRecords.push(await req.json());
@@ -231,6 +248,10 @@ function test(name: string, fn: () => Promise<void>): void {
       earnCalls = 0;
       feedState = [];
       feedStateOrders = [];
+      nseFeedState = [];
+      nseAsked = [];
+      nseRecords = [];
+      nseRecorded = { ok: true, listed: 0 };
       fdAccounts = [];
       fdFilters = [];
       fdPatches = [];
@@ -707,7 +728,82 @@ test("dividend-refresh reads the shares tried longest ago first, so ones it skip
   const res = await call(dividendRefresh, "POST", null, SCHEDULER_SECRET);
   await res.body?.cancel();
   assertEquals(dividendRecords.filter((r) => r.p_kind === "dividends").map((r) => r.p_symbol), ["D.NS", "C.NS", "A.NS", "B.NS"]);
-  assertEquals(feedStateOrders, ["last_attempt_at.asc.nullsfirst"]);
+  // Once for Yahoo and once for NSE.
+  assertEquals(feedStateOrders, ["last_attempt_at.asc.nullsfirst", "last_attempt_at.asc.nullsfirst"]);
+});
+
+// NSE beside Yahoo for Indian shares (SHR-478).
+test("dividend-refresh asks NSE about its Indian shares, and records each under Rokda's symbol", async () => {
+  dividendSymbols = [followed("ABC.NS", "yahoo"), followed("A&B.NS", "yahoo"), followed("ELSE.BO", "yahoo"), followed("XYZ", "alphavantage")];
+  const res = await call(dividendRefresh, "POST", null, SCHEDULER_SECRET);
+  const body = await res.json();
+  assertEquals(nseAsked, ["ABC", "A%26B"]);
+  assertEquals(nseRecords, ["ABC.NS", "A&B.NS"].map((p_symbol) => ({ p_symbol, p_result: { ok: true, dividends: [], splits: [], unread: 0 } })));
+  assertEquals([body.nse, body.nse_failures, body.nse_skipped, body.nse_unread], [2, 0, 0, 0]);
+});
+
+test("dividend-refresh hands on what NSE lists, and counts what it couldn't read", async () => {
+  dividendSymbols = [followed("ABC.NS", "yahoo")];
+  const actions = [
+    { exDate: "2026-12-30", actionType: "DIVIDEND", purpose: "Interim Dividend - Rs 3 Per Share", adjustmentFactor: 1 },
+    { exDate: "2026-06-10", actionType: "BONUS", purpose: "Bonus 1:1", adjustmentFactor: 0.5 },
+    { exDate: "2022-03-09", actionType: "DIVIDEND", purpose: "Interim Dividend", adjustmentFactor: 1 },
+  ];
+  providerAnswer["mcp.nseindia.in"] = () => json({ result: { content: [{ type: "text", text: JSON.stringify({ symbol: "ABC", count: 3, actions }) }] } });
+  const res = await call(dividendRefresh, "POST", null, SCHEDULER_SECRET);
+  assertEquals((await res.json()).nse_unread, 1);
+  assertEquals(nseRecords[0].p_result, {
+    ok: true, dividends: [{ ex_date: "2026-12-30", amount: 3 }], splits: [{ effective_date: "2026-06-10", ratio: 2 }], unread: 1,
+  });
+});
+
+test("dividend-refresh does everything else as before when NSE is down", async () => {
+  const down: [string, (req: Request) => Response | Promise<Response>, string][] = [
+    ["silent", (req) => stall(req), "No answer within 0.05 s"],
+    ["refusing", () => new Response("Service Unavailable", { status: 503 }), "HTTP 503"],
+    ["answering a page", () => new Response("<html></html>", { status: 200 }), "no answer in the response"],
+  ];
+  for (const [how, answer, error] of down) {
+    dividendSymbols = [followed("ABC.NS", "yahoo")];
+    dividendRecords = [];
+    nseRecords = [];
+    earnCalls = 0;
+    providerAnswer["mcp.nseindia.in"] = answer;
+    const res = await call(dividendRefresh, "POST", null, SCHEDULER_SECRET);
+    const body = await res.json();
+    assertEquals([res.status, body.failures, body.nse_failures], [200, 0, 1], how);
+    assertEquals(nseRecords, [{ p_symbol: "ABC.NS", p_result: { ok: false, error } }], how);
+    assertEquals(dividendRecords.map((r) => [r.p_kind, (r.p_result as { ok: boolean }).ok]), [["splits", true], ["dividends", true]], how);
+    assertEquals(earnCalls, 1, how);
+  }
+});
+
+test("dividend-refresh counts an answer of NSE's the database didn't believe as failed", async () => {
+  dividendSymbols = [followed("ABC.NS", "yahoo")];
+  nseRecorded = { ok: true, failed: true, listed: 0 };
+  const res = await call(dividendRefresh, "POST", null, SCHEDULER_SECRET);
+  const body = await res.json();
+  assertEquals([body.failures, body.nse_failures], [0, 1]);
+});
+
+test("dividend-refresh holds up no one else while NSE stalls, and stops in time", async () => {
+  dividendSymbols = ["A.NS", "B.NS"].map((s) => followed(s, "yahoo"));
+  Object.assign(dividendModule.timing, { requestMs: 200, budgetMs: 300 });
+  providerAnswer["mcp.nseindia.in"] = (req) => stall(req);
+  const res = await call(dividendRefresh, "POST", null, SCHEDULER_SECRET);
+  const body = await res.json();
+  assertEquals([body.yahoo, body.skipped, body.nse, body.nse_skipped], [2, 0, 1, 1]);
+  assertEquals(earnCalls, 1);
+});
+
+test("dividend-refresh asks NSE first about the share it was asked longest ago", async () => {
+  dividendSymbols = ["A.NS", "B.NS"].map((s) => followed(s, "yahoo"));
+  feedState = ["A.NS", "B.NS"].map((symbol) => ({ symbol }));
+  nseFeedState = ["B.NS", "A.NS"].map((symbol) => ({ symbol }));
+  const res = await call(dividendRefresh, "POST", null, SCHEDULER_SECRET);
+  await res.body?.cancel();
+  assertEquals(nseAsked, ["B", "A"]);
+  assertEquals(dividendRecords.filter((r) => r.p_kind === "dividends").map((r) => r.p_symbol), ["A.NS", "B.NS"]);
 });
 
 test("dividend-refresh still reads every share when it can't tell which were tried longest ago", async () => {

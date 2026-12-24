@@ -1,7 +1,8 @@
 // SHR-366: the nightly dividend run. Reads what each followed share pays from
 // Yahoo (Indian shares) and Alpha Vantage (US-listed shares), records each
 // answer through record_dividend_fetch (which keeps every amount on its
-// ex-date's share basis and marks what the source still lists), then has the
+// ex-date's share basis and marks what the source still lists), and what NSE
+// adds for Indian shares through record_nse_actions (SHR-478), then has the
 // database record what each holding earned (earn_dividends). Nothing here
 // works out a dividend: the database does, from the trades.
 //
@@ -17,8 +18,13 @@ import {
   alphaVantageUrl,
   type FetchResult,
   type FollowedSymbol,
+  NSE_URL,
+  nseRequestBody,
+  type NseResult,
+  nseSymbol,
   parseAlphaVantageDividends,
   parseAlphaVantageSplits,
+  parseNseActions,
   parseYahooChart,
   planAlphaVantageCalls,
   planYahooSymbols,
@@ -69,15 +75,15 @@ async function record(symbol: string, provider: string, kind: "dividends" | "spl
   return !error && result.ok;
 }
 
-// Yahoo's shares, the ones tried longest ago first: a share the last run had no
+// A source's shares, the ones tried longest ago first: a share the last run had no
 // time for goes ahead of those it tried, whether they answered or not. The
 // last success can't tell those apart when a source is down. Without the
 // record of tries the shares are read in the order given.
-async function triedLongestAgoFirst(symbols: string[]): Promise<string[]> {
+async function triedLongestAgoFirst(symbols: string[], provider: "yahoo" | "nse"): Promise<string[]> {
   const { data, error } = await supabase
     .from("dividend_feed_state")
     .select("symbol")
-    .eq("provider", "yahoo")
+    .eq("provider", provider)
     .eq("kind", "dividends")
     .order("last_attempt_at", { ascending: true, nullsFirst: true });
   if (error) console.error(`dividend_feed_state: ${error.message}`);
@@ -106,7 +112,7 @@ Deno.serve(async (req) => {
   // Splits first, so the dividends recorded next are put back on their
   // ex-date's basis from splits the same answer gave.
   const readYahoo = async () => {
-    const planned = await triedLongestAgoFirst(planYahooSymbols(symbols, now));
+    const planned = await triedLongestAgoFirst(planYahooSymbols(symbols, now), "yahoo");
     for (const [i, symbol] of planned.entries()) {
       if (!hasTime(deadline)) {
         skipped += planned.length - i;
@@ -124,6 +130,38 @@ Deno.serve(async (req) => {
       const dividendsOk = await record(symbol, "yahoo", "dividends", parsed.dividends);
       yahoo += 1;
       if (!splitsOk || !dividendsOk) failures += 1;
+    }
+  };
+
+  // NSE, for the same Indian shares. It only adds to what Yahoo gives, so its
+  // failures are counted apart.
+  const nse = { nse: 0, nse_failures: 0, nse_skipped: 0, nse_unread: 0 };
+  const readNse = async () => {
+    const listed = planYahooSymbols(symbols, now).filter((symbol) => nseSymbol(symbol) !== null);
+    if (!listed.length) return;
+    const planned = await triedLongestAgoFirst(listed, "nse");
+    for (const [i, symbol] of planned.entries()) {
+      if (!hasTime(deadline)) {
+        nse.nse_skipped = planned.length - i;
+        return;
+      }
+      const sent = nseSymbol(symbol)!;
+      let result: NseResult;
+      try {
+        result = parseNseActions(await fetchJson(NSE_URL, {
+          method: "POST",
+          headers: { ...JSON_HEADERS, Accept: "application/json, text/event-stream" },
+          body: nseRequestBody(sent, now.toISOString().slice(0, 10)),
+        }), sent);
+      } catch (err) {
+        result = failure(err);
+      }
+      // The database may refuse an answer that read well: an empty one, for a
+      // share that pays.
+      const { data, error } = await supabase.rpc("record_nse_actions", { p_symbol: symbol, p_result: result });
+      nse.nse += 1;
+      if (error || !data?.ok || data.failed) nse.nse_failures += 1;
+      if (result.ok) nse.nse_unread += result.unread;
     }
   };
 
@@ -153,13 +191,13 @@ Deno.serve(async (req) => {
   };
 
   // Side by side, so one source that stalls doesn't use up the other's time.
-  await Promise.all([readYahoo(), key ? readAlphaVantage(key) : null]);
+  await Promise.all([readYahoo(), readNse(), key ? readAlphaVantage(key) : null]);
 
   // A failed earning fails the run: the job's own record shows an error
   // status, not a success with the failure inside (SHR-430).
   const { data: earned, error: earnError } = await supabase.rpc("earn_dividends");
   return new Response(
-    JSON.stringify({ yahoo, alphavantage, failures, skipped, alphavantage_key: Boolean(key), earned: earnError ? { error: earnError.message } : earned }),
+    JSON.stringify({ yahoo, alphavantage, failures, skipped, ...nse, alphavantage_key: Boolean(key), earned: earnError ? { error: earnError.message } : earned }),
     { status: earnError ? 500 : 200, headers: JSON_HEADERS },
   );
 });

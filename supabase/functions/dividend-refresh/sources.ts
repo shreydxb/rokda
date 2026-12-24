@@ -7,6 +7,9 @@
 // and its splits in a separate call, on a free key of 25 calls a day. Every
 // check asks for the whole history, so a gap of any length is caught up by one
 // success, and what a check does not list the source no longer has.
+// NSE's public server gives an Indian share's announced dividends too, and the
+// split or bonus Yahoo loses when both fall on one day. It only adds to what
+// Yahoo gives (SHR-478).
 //
 // A response that does not read as the source's list, or has an item that
 // cannot be read, is a failure, never an empty or shorter list: that would
@@ -59,8 +62,9 @@ function localDate(seconds: number, timeZone: string): string | null {
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-// Alpha Vantage writes a missing date as "None".
-function avDate(value: unknown): string | null {
+// A date as the source writes one, or null: Alpha Vantage writes a missing one
+// as "None".
+function isoDate(value: unknown): string | null {
   return typeof value === "string" && ISO_DATE.test(value) ? value : null;
 }
 
@@ -121,7 +125,7 @@ export function parseAlphaVantageDividends(body: unknown): FetchResult<DividendI
   if (!list.ok) return list;
   const items: DividendItem[] = [];
   for (const row of list.data) {
-    const exDate = avDate(row.ex_dividend_date);
+    const exDate = isoDate(row.ex_dividend_date);
     const amount = Number(row.amount);
     if (!exDate || !Number.isFinite(amount) || amount < 0) return { ok: false, error: "a dividend in the answer could not be read" };
     // A zero entry pays nothing, so it earns nothing.
@@ -130,9 +134,9 @@ export function parseAlphaVantageDividends(body: unknown): FetchResult<DividendI
       ex_date: exDate,
       amount,
       currency: null,
-      pay_date: avDate(row.payment_date),
-      record_date: avDate(row.record_date),
-      declared_on: avDate(row.declaration_date),
+      pay_date: isoDate(row.payment_date),
+      record_date: isoDate(row.record_date),
+      declared_on: isoDate(row.declaration_date),
     });
   }
   return { ok: true, items, covered_from: earliest(items.map((d) => d.ex_date)) };
@@ -143,12 +147,94 @@ export function parseAlphaVantageSplits(body: unknown): FetchResult<SplitItem> {
   if (!list.ok) return list;
   const items: SplitItem[] = [];
   for (const row of list.data) {
-    const effective = avDate(row.effective_date);
+    const effective = isoDate(row.effective_date);
     const ratio = Number(row.split_factor);
     if (!effective || !Number.isFinite(ratio) || ratio <= 0) return { ok: false, error: "a split in the answer could not be read" };
     items.push({ effective_date: effective, ratio });
   }
   return { ok: true, items, covered_from: earliest(items.map((s) => s.effective_date)) };
+}
+
+export const NSE_URL = "https://mcp.nseindia.in/bhavcopy/cm/mcp";
+
+// The share as NSE's server must be asked for it, or null for one not listed
+// there. It puts the symbol into its own request as it is, so a plain "&"
+// gets an empty list and the encoded one gets the share.
+export function nseSymbol(symbol: string): string | null {
+  return symbol.endsWith(".NS") ? encodeURIComponent(symbol.slice(0, -3)) : null;
+}
+
+// The whole history, to the end of next year for what is announced.
+export function nseRequestBody(sent: string, today: string): string {
+  return JSON.stringify({
+    jsonrpc: "2.0",
+    id: 1,
+    method: "tools/call",
+    params: { name: "get_corporate_actions", arguments: { symbol: sent, fromDate: "2000-01-01", toDate: `${Number(today.slice(0, 4)) + 1}-12-31` } },
+  });
+}
+
+export type NseResult =
+  | { ok: true; dividends: { ex_date: string; amount: number }[]; splits: SplitItem[]; unread: number }
+  | { ok: false; error: string };
+
+// "Interim Dividend - Rs 11 Per Share/ Special Dividend - Rs 46 Per Share" is
+// 57. Null unless every dividend named has an amount read whole ("Rs 1,000"
+// must not read as 1, nor "Rs 1.50," as 1), and every amount is a dividend's.
+function nseAmount(purpose: string): number | null {
+  const amounts = [...purpose.matchAll(/Dividend\s*-?\s*R[se]\.?\s*(\d+(?:\.\d+)?)(?!\.?\d|,)/gi)].map((m) => Number(m[1]));
+  const named = purpose.match(/dividend/gi)?.length ?? 0;
+  const sum = Math.round(amounts.reduce((a, b) => a + b, 0) * 1e6) / 1e6;
+  const rupees = purpose.match(/R[se]\.?\s*\d/gi)?.length ?? 0;
+  return amounts.length === named && amounts.length === rupees && sum > 0 ? sum : null;
+}
+
+// New shares per old one: "Bonus 1:2" is one more for every two held. NSE's
+// own factor is the inverse, rounded to four places (0.6667), so it can only
+// check the wording. A bonus in debentures or preference shares isn't one.
+function nseRatio(purpose: string, factor: unknown): number | null {
+  const bonus = purpose.match(/^\s*Bonus (\d+):(\d+)\s*$/i);
+  const split = purpose.match(/From R[se]\.?\s*(\d+(?:\.\d+)?).*To R[se]\.?\s*(\d+(?:\.\d+)?)/i);
+  const ratio = bonus ? (Number(bonus[1]) + Number(bonus[2])) / Number(bonus[2]) : split ? Number(split[1]) / Number(split[2]) : NaN;
+  return Number.isFinite(ratio) && ratio > 0 && Math.abs(1 / ratio - Number(factor)) < 0.001 ? ratio : null;
+}
+
+// NSE's answer for the share asked about. An entry that can't be read is left
+// out and counted, not a failure: nothing is dropped only for being missing
+// from one answer of NSE's. The day's others of its kind go with it: a split
+// without its bonus, or a special dividend without the ordinary one, would
+// pass for the whole. An empty list may only mean it doesn't know the
+// share, which the database decides.
+export function parseNseActions(body: unknown, sent: string): NseResult {
+  // deno-lint-ignore no-explicit-any
+  const b = body as any;
+  if (b?.error) return { ok: false, error: String(b.error.message ?? "the call was refused") };
+  const text = b?.result?.content?.[0]?.text;
+  // deno-lint-ignore no-explicit-any
+  let answer: any = null;
+  try {
+    answer = JSON.parse(text);
+  } catch {
+    return { ok: false, error: typeof text === "string" ? text : "no answer in the response" };
+  }
+  if (answer?.error || answer?.warning) return { ok: false, error: String(answer.error || answer.warning) };
+  if (answer?.symbol !== sent) return { ok: false, error: "the answer is for another share" };
+  if (!Array.isArray(answer.actions)) return { ok: false, error: "no list in the response" };
+
+  const entries: { dividend: boolean; day: string | null; value: number | null }[] = [];
+  for (const action of answer.actions) {
+    const dividend = action?.actionType === "DIVIDEND";
+    if (!dividend && action?.actionType !== "SPLIT" && action?.actionType !== "BONUS") continue;
+    const purpose = String(action.purpose ?? "");
+    entries.push({ dividend, day: isoDate(action.exDate), value: dividend ? nseAmount(purpose) : nseRatio(purpose, action.adjustmentFactor) });
+  }
+  const read = entries.filter((e) => e.day && !entries.some((x) => x.value === null && x.day === e.day && x.dividend === e.dividend));
+  return {
+    ok: true,
+    dividends: read.filter((e) => e.dividend).map((e) => ({ ex_date: e.day!, amount: e.value! })),
+    splits: read.filter((e) => !e.dividend).map((e) => ({ effective_date: e.day!, ratio: e.value! })),
+    unread: entries.length - read.length,
+  };
 }
 
 const DAY = 86_400_000;

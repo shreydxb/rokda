@@ -5970,6 +5970,401 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------
+-- NSE beside Yahoo for Indian shares (SHR-478). NSE adds announced dividends
+-- and the splits Yahoo loses, and its amounts say which of Yahoo's are right.
+-- Only Yahoo's listing earns a dividend. t is today; each case has its share.
+-- ---------------------------------------------------------------------------
+create or replace function pg_temp.d4_nse(p_symbol text, p_dividends jsonb, p_splits jsonb default '[]', p_now timestamptz default clock_timestamp())
+returns jsonb language sql as $$
+  select record_nse_actions(p_symbol, jsonb_build_object('ok', true, 'dividends', p_dividends, 'splits', p_splits, 'unread', 0), p_now);
+$$;
+create or replace function pg_temp.d4_yahoo(p_symbol text, p_kind text, p_items jsonb, p_now timestamptz default clock_timestamp())
+returns jsonb language sql as $$
+  select record_dividend_fetch(p_symbol, 'yahoo', p_kind, jsonb_build_object('ok', true, 'items', p_items), p_now);
+$$;
+create or replace function pg_temp.d4_div(p_day date, p_amount numeric) returns jsonb language sql as $$
+  select jsonb_build_object('ex_date', p_day, 'amount', p_amount);
+$$;
+create or replace function pg_temp.d4_split(p_day date, p_ratio numeric) returns jsonb language sql as $$
+  select jsonb_build_object('effective_date', p_day, 'ratio', p_ratio);
+$$;
+-- What the feeds know of a share, without ids or times.
+create or replace function pg_temp.d4_known(p_symbol text) returns jsonb language sql as $$
+  select jsonb_build_object(
+    'events', (select jsonb_agg(jsonb_build_object('ex', ex_date, 'amount', amount, 'factor', source_factor, 'nse', nse_amount, 'source', source,
+      'missed', missed_checks) order by ex_date) from dividend_events where symbol = p_symbol),
+    'splits', (select jsonb_agg(jsonb_build_object('on', effective_date, 'ratio', ratio, 'source', source) order by effective_date)
+      from dividend_splits where symbol = p_symbol));
+$$;
+create or replace function pg_temp.d4_holding(p_id uuid, p_symbol text) returns void language sql as $$
+  select pg_temp.d1_holding(p_id, p_symbol, 'india_equity', 'INR', 'd1a00000-0000-0000-0000-000000000002', household_today() - 40, 100, 'yahoo');
+$$;
+
+-- D4-01: a dividend only NSE lists is kept as its own, and earns nothing.
+do $$
+declare t date := household_today(); h uuid := 'd4b00000-0000-0000-0000-000000000001'; e dividend_events%rowtype; r jsonb;
+begin
+  perform pg_temp.d4_holding(h, 'D401.NS');
+  r := pg_temp.d4_nse('D401.NS', jsonb_build_array(pg_temp.d4_div(t + 6, 3)));
+  if (not ((r ->> 'ok')::boolean and (r ->> 'listed')::int = 1)) is not false then raise exception 'D4-01 FAILED: the check gave %', r; end if;
+  perform pg_temp.d4_yahoo('D401.NS', 'dividends', jsonb_build_array(pg_temp.d4_div(t - 200, 2)));
+  select * into e from dividend_events where symbol = 'D401.NS' and ex_date = t + 6;
+  if (not (e.source = 'nse' and e.amount = 3 and e.nse_amount = 3 and e.currency = 'INR' and e.missed_checks = 0)) is not false then
+    raise exception 'D4-01 FAILED: the announced dividend is %', row_to_json(e);
+  end if;
+  perform earn_dividends();
+  if (exists (select 1 from holding_dividends where holding_id = h)) is not false then raise exception 'D4-01 FAILED: it was earned'; end if;
+  raise notice 'D4-01 ok: an announced dividend is kept, not earned, and not Yahoo''s to drop';
+end $$;
+
+-- D4-02: once Yahoo lists the same ex-date it is Yahoo's, and earned once.
+-- One NSE alone lists after its ex-date is never earned.
+do $$
+declare t date := household_today(); h uuid := 'd4b00000-0000-0000-0000-000000000002'; first_id uuid; e dividend_events%rowtype; n int;
+begin
+  perform pg_temp.d4_holding(h, 'D402.NS');
+  perform pg_temp.d4_nse('D402.NS', jsonb_build_array(pg_temp.d4_div(t - 1, 3)), '[]', now() - interval '3 days');
+  select id into first_id from dividend_events where symbol = 'D402.NS';
+  perform pg_temp.d4_nse('D402.NS', jsonb_build_array(pg_temp.d4_div(t - 1, 3)));
+  perform pg_temp.d4_yahoo('D402.NS', 'dividends', jsonb_build_array(pg_temp.d4_div(t - 200, 2)));
+  perform earn_dividends();
+  if (exists (select 1 from holding_dividends where holding_id = h)) is not false then raise exception 'D4-02 FAILED: NSE''s listing alone earned it'; end if;
+  perform pg_temp.d4_yahoo('D402.NS', 'dividends', jsonb_build_array(pg_temp.d4_div(t - 200, 2), pg_temp.d4_div(t - 1, 3)));
+  select * into e from dividend_events where symbol = 'D402.NS' and ex_date = t - 1;
+  if (not (e.id = first_id and e.source = 'yahoo' and e.amount = 3 and e.nse_amount = 3)) is not false then raise exception 'D4-02 FAILED: Yahoo''s listing left %', row_to_json(e); end if;
+  perform earn_dividends();
+  perform earn_dividends();
+  select count(*) into n from holding_dividends where holding_id = h and ex_date = t - 1 and per_share = 3;
+  if (not (n = 1 and (select count(*) from holding_dividends where holding_id = h) = 1)) is not false then raise exception 'D4-02 FAILED: it was earned % times', n; end if;
+  raise notice 'D4-02 ok: Yahoo''s listing earns an announced dividend, once';
+end $$;
+
+-- D4-03: an announced dividend NSE stops listing counts its missed checks;
+-- an empty answer is a failed check and counts as nothing.
+do $$
+declare t date := household_today(); r jsonb; missed int[] := '{}'; s dividend_feed_state%rowtype;
+begin
+  perform pg_temp.d4_nse('D403.NS', jsonb_build_array(pg_temp.d4_div(t - 100, 2), pg_temp.d4_div(t + 6, 3)));
+  for i in 1..2 loop
+    perform pg_temp.d4_nse('D403.NS', jsonb_build_array(pg_temp.d4_div(t - 100, 2)));
+    missed := missed || (select missed_checks from dividend_events where symbol = 'D403.NS' and ex_date = t + 6);
+  end loop;
+  r := pg_temp.d4_nse('D403.NS', '[]');
+  missed := missed || (select missed_checks from dividend_events where symbol = 'D403.NS' and ex_date = t + 6);
+  select * into s from dividend_feed_state where symbol = 'D403.NS' and provider = 'nse' and kind = 'dividends';
+  if (not (missed = '{1,2,2}' and (r ->> 'failed')::boolean and s.fail_count = 1 and s.last_success_at < s.last_failure_at)) is not false then
+    raise exception 'D4-03 FAILED: missed %, the empty answer gave %, state %', missed, r, row_to_json(s);
+  end if;
+  -- Listed again, it is announced again.
+  perform pg_temp.d4_nse('D403.NS', jsonb_build_array(pg_temp.d4_div(t - 100, 2), pg_temp.d4_div(t + 6, 3.5)));
+  if (not ((select missed_checks = 0 and amount = 3.5 and nse_amount = 3.5 from dividend_events where symbol = 'D403.NS' and ex_date = t + 6))) is not false then
+    raise exception 'D4-03 FAILED: listed again it is %', pg_temp.d4_known('D403.NS');
+  end if;
+  raise notice 'D4-03 ok: two checks without it drop an announced dividend, an empty answer never does';
+end $$;
+
+-- D4-04a, 05 and 07: a split and a bonus on one day. Yahoo adjusts for both
+-- and lists one; NSE's amount says the merged ratio is the right one. The
+-- order the sources are read in changes nothing, nor does Yahoo's next answer.
+do $$
+declare t date := household_today(); a jsonb; b jsonb; s text;
+  expected jsonb := jsonb_build_object(
+    'events', jsonb_build_array(jsonb_build_object('ex', t - 30, 'amount', 44, 'factor', 10, 'nse', 44, 'source', 'yahoo', 'missed', 0)),
+    'splits', jsonb_build_array(jsonb_build_object('on', t - 10, 'ratio', 10, 'source', 'nse')));
+begin
+  foreach s in array array['D404A.NS', 'D404B.NS'] loop
+    if s = 'D404B.NS' then
+      perform pg_temp.d4_nse(s, jsonb_build_array(pg_temp.d4_div(t - 30, 44)), jsonb_build_array(pg_temp.d4_split(t - 10, 5), pg_temp.d4_split(t - 10, 2)));
+    end if;
+    perform pg_temp.d4_yahoo(s, 'splits', jsonb_build_array(pg_temp.d4_split(t - 10, 2)));
+    perform pg_temp.d4_yahoo(s, 'dividends', jsonb_build_array(pg_temp.d4_div(t - 30, 4.4)));
+    if s = 'D404A.NS' then
+      if (not ((select amount from dividend_events where symbol = s) = 8.8)) is not false then raise exception 'D4-04a FAILED: Yahoo alone gave %', pg_temp.d4_known(s); end if;
+      perform pg_temp.d4_nse(s, jsonb_build_array(pg_temp.d4_div(t - 30, 44)), jsonb_build_array(pg_temp.d4_split(t - 10, 5), pg_temp.d4_split(t - 10, 2)));
+    end if;
+  end loop;
+  a := pg_temp.d4_known('D404A.NS'); b := pg_temp.d4_known('D404B.NS');
+  if (not (a = expected)) is not false then raise exception 'D4-04a FAILED: % where % was expected', a, expected; end if;
+  if (not (b = expected)) is not false then raise exception 'D4-07 FAILED: read NSE first, it is %', b; end if;
+  perform pg_temp.d4_yahoo('D404A.NS', 'splits', jsonb_build_array(pg_temp.d4_split(t - 10, 2)));
+  perform pg_temp.d4_yahoo('D404A.NS', 'dividends', jsonb_build_array(pg_temp.d4_div(t - 30, 4.4)));
+  a := pg_temp.d4_known('D404A.NS');
+  if (not (a = expected)) is not false then raise exception 'D4-05 FAILED: Yahoo''s next answer left %', a; end if;
+  raise notice 'D4-04a, 05, 07 ok: a split and a bonus on one day correct the amount, in either order, for good';
+end $$;
+
+-- D4-04b: NSE lists a split before Yahoo has adjusted for it. The amount as
+-- paid says so, and it is not multiplied.
+do $$
+declare t date := household_today();
+begin
+  perform pg_temp.d4_yahoo('D404C.NS', 'splits', '[]');
+  perform pg_temp.d4_yahoo('D404C.NS', 'dividends', jsonb_build_array(pg_temp.d4_div(t - 30, 10)));
+  perform pg_temp.d4_nse('D404C.NS', jsonb_build_array(pg_temp.d4_div(t - 30, 10)), jsonb_build_array(pg_temp.d4_split(t - 2, 5)));
+  if (not ((select amount from dividend_events where symbol = 'D404C.NS') = 10)) is not false then raise exception 'D4-04b FAILED: before Yahoo adjusted it is %', pg_temp.d4_known('D404C.NS'); end if;
+  perform pg_temp.d4_yahoo('D404C.NS', 'splits', jsonb_build_array(pg_temp.d4_split(t - 2, 5)));
+  perform pg_temp.d4_yahoo('D404C.NS', 'dividends', jsonb_build_array(pg_temp.d4_div(t - 30, 2)));
+  if (not ((select amount from dividend_events where symbol = 'D404C.NS') = 10)) is not false then raise exception 'D4-04b FAILED: once Yahoo adjusted it is %', pg_temp.d4_known('D404C.NS'); end if;
+  raise notice 'D4-04b ok: a split Yahoo has not adjusted for yet multiplies nothing';
+end $$;
+
+-- D4-04c: where no split explains the difference, Yahoo's amount stands and
+-- NSE's is kept beside it. Without an amount of NSE's, Yahoo's splits rule.
+do $$
+declare t date := household_today();
+begin
+  perform pg_temp.d4_yahoo('D404D.NS', 'dividends', jsonb_build_array(pg_temp.d4_div(t - 60, 4.4), pg_temp.d4_div(t - 30, 1.26)));
+  perform pg_temp.d4_nse('D404D.NS', jsonb_build_array(pg_temp.d4_div(t - 30, 1.3)), jsonb_build_array(pg_temp.d4_split(t - 45, 5)));
+  if (not ((select amount = 1.26 and nse_amount = 1.3 from dividend_events where symbol = 'D404D.NS' and ex_date = t - 30)
+      and (select amount = 4.4 and nse_amount is null from dividend_events where symbol = 'D404D.NS' and ex_date = t - 60))) is not false then
+    raise exception 'D4-04c FAILED: the amounts are %', pg_temp.d4_known('D404D.NS');
+  end if;
+  raise notice 'D4-04c ok: a difference no split explains leaves Yahoo''s amount, with NSE''s beside it';
+end $$;
+
+-- D4-06: one split the two sources date a day apart is one split, on NSE's
+-- date, whichever is read first; a split weeks away is another.
+do $$
+declare t date := household_today(); s text; expected jsonb := jsonb_build_array(
+    jsonb_build_object('on', t - 60, 'ratio', 2, 'source', 'yahoo'),
+    jsonb_build_object('on', t - 11, 'ratio', 5, 'source', 'nse'));
+begin
+  foreach s in array array['D406A.NS', 'D406B.NS'] loop
+    if s = 'D406B.NS' then perform pg_temp.d4_nse(s, '[]', jsonb_build_array(pg_temp.d4_split(t - 11, 5))); end if;
+    perform pg_temp.d4_yahoo(s, 'splits', jsonb_build_array(pg_temp.d4_split(t - 60, 2), pg_temp.d4_split(t - 10, 5)));
+    if s = 'D406A.NS' then perform pg_temp.d4_nse(s, '[]', jsonb_build_array(pg_temp.d4_split(t - 11, 5))); end if;
+    perform pg_temp.d4_yahoo(s, 'splits', jsonb_build_array(pg_temp.d4_split(t - 60, 2), pg_temp.d4_split(t - 10, 5)));
+    if (not (pg_temp.d4_known(s) -> 'splits' = expected)) is not false then raise exception 'D4-06 FAILED: % has %', s, pg_temp.d4_known(s) -> 'splits'; end if;
+  end loop;
+  raise notice 'D4-06 ok: a split dated a day apart is one split';
+end $$;
+
+-- D4-08: an answer that failed, can't be read, or lists nothing for a share
+-- with dividends or splits changes nothing.
+do $$
+declare t date := household_today(); before jsonb; bad jsonb; n int := 0; r jsonb;
+begin
+  perform pg_temp.d4_yahoo('D408.NS', 'dividends', jsonb_build_array(pg_temp.d4_div(t - 30, 10)));
+  perform pg_temp.d4_nse('D408.NS', jsonb_build_array(pg_temp.d4_div(t - 30, 10), pg_temp.d4_div(t + 6, 3)));
+  before := pg_temp.d4_known('D408.NS');
+  foreach bad in array array[
+    '{"ok": false, "error": "no answer"}'::jsonb,
+    '{"ok": true}'::jsonb,
+    '{"ok": true, "dividends": [{"ex_date": "2026-02-31", "amount": 1}], "splits": []}'::jsonb,
+    '{"ok": true, "dividends": [{"ex_date": "2026-02-01", "amount": 0}], "splits": []}'::jsonb,
+    '{"ok": true, "dividends": [{"ex_date": "2026-02-01", "amount": 1}], "splits": [{"effective_date": "2026-02-01", "ratio": 0}]}'::jsonb,
+    '{"ok": true, "dividends": [{"ex_date": "2026-02-01"}], "splits": []}'::jsonb,
+    '{"ok": true, "dividends": [], "splits": []}'::jsonb] loop
+    n := n + 1;
+    r := record_nse_actions('D408.NS', bad);
+    if (not ((r ->> 'failed')::boolean and pg_temp.d4_known('D408.NS') = before
+        and (select fail_count from dividend_feed_state where symbol = 'D408.NS' and provider = 'nse') = n)) is not false then
+      raise exception 'D4-08 FAILED: % gave % and left %', bad, r, pg_temp.d4_known('D408.NS');
+    end if;
+  end loop;
+  perform pg_temp.d4_yahoo('D408B.NS', 'splits', jsonb_build_array(pg_temp.d4_split(t - 30, 2)));
+  r := pg_temp.d4_nse('D408B.NS', '[]');
+  if (not ((r ->> 'failed')::boolean)) is not false then raise exception 'D4-08 FAILED: empty for a share with a split gave %', r; end if;
+  -- A share nothing is known of may well have none.
+  r := pg_temp.d4_nse('D408C.NS', '[]');
+  if (not ((r ->> 'ok')::boolean and not coalesce((r ->> 'failed')::boolean, false)
+      and (select last_success_at is not null and fail_count = 0 from dividend_feed_state where symbol = 'D408C.NS'))) is not false then
+    raise exception 'D4-08 FAILED: empty for a share with nothing gave %', r;
+  end if;
+  raise notice 'D4-08 ok: an answer NSE can''t stand behind changes nothing';
+end $$;
+
+-- D4-09: a dividend only NSE lists replaces none that Yahoo dropped.
+do $$
+declare t date := household_today(); h uuid := 'd4b00000-0000-0000-0000-000000000009';
+begin
+  perform pg_temp.d4_holding(h, 'D409.NS');
+  perform pg_temp.d4_yahoo('D409.NS', 'dividends', jsonb_build_array(pg_temp.d4_div(t - 200, 2), pg_temp.d4_div(t - 10, 3)));
+  perform earn_dividends();
+  perform pg_temp.d4_nse('D409.NS', jsonb_build_array(pg_temp.d4_div(t - 7, 3)));
+  for i in 1..2 loop perform pg_temp.d4_yahoo('D409.NS', 'dividends', jsonb_build_array(pg_temp.d4_div(t - 200, 2))); end loop;
+  perform earn_dividends();
+  if (not ((select superseded_by is null from dividend_events where symbol = 'D409.NS' and ex_date = t - 10)
+      and (select ex_date = t - 10 and review_reason = 'moved_ex_date' from holding_dividends where holding_id = h))) is not false then
+    raise exception 'D4-09 FAILED: the dividend is %', (select row_to_json(d) from holding_dividends d where holding_id = h);
+  end if;
+  raise notice 'D4-09 ok: what NSE alone lists decides no moved ex-date';
+end $$;
+
+-- D4-10: a corrected amount reaches an earned dividend, and a received one is
+-- asked about once.
+do $$
+declare t date := household_today(); h uuid := 'd4b00000-0000-0000-0000-000000000010'; dv uuid; r jsonb;
+begin
+  perform pg_temp.d4_holding(h, 'D410.NS');
+  perform pg_temp.d4_yahoo('D410.NS', 'splits', jsonb_build_array(pg_temp.d4_split(t - 2, 2)));
+  perform pg_temp.d4_yahoo('D410.NS', 'dividends', jsonb_build_array(pg_temp.d4_div(t - 20, 4.4), pg_temp.d4_div(t - 10, 1.2)));
+  perform earn_dividends();
+  select id into dv from holding_dividends where holding_id = h and ex_date = t - 20;
+  r := pg_temp.d2_save(dv, jsonb_build_object('action', 'record', 'credited_on', t - 5));
+  if (not ((r ->> 'ok')::boolean)) is not false then raise exception 'D4-10 FAILED: the fixture could not be received: %', r; end if;
+  perform pg_temp.d4_nse('D410.NS', jsonb_build_array(pg_temp.d4_div(t - 20, 44), pg_temp.d4_div(t - 10, 12)), jsonb_build_array(pg_temp.d4_split(t - 2, 5), pg_temp.d4_split(t - 2, 2)));
+  perform earn_dividends();
+  if (not ((select per_share = 12 and status = 'earned' and review_reason is null and expected_gross = 1200 from holding_dividends where holding_id = h and ex_date = t - 10)
+      and (select per_share = 8.8 and status = 'received' and review_reason = 'feed_changed' from holding_dividends where id = dv))) is not false then
+    raise exception 'D4-10 FAILED: the dividends are %', (select jsonb_agg(row_to_json(d)) from holding_dividends d where holding_id = h);
+  end if;
+  r := keep_dividend(dv, (select version from holding_dividends where id = dv), p_member_id => '22222222-2222-2222-2222-0000000000b7');
+  perform earn_dividends();
+  perform earn_dividends();
+  if (not ((select review_reason is null from holding_dividends where id = dv))) is not false then raise exception 'D4-10 FAILED: a kept dividend was asked about again'; end if;
+  raise notice 'D4-10 ok: a corrected amount follows the rules a changed one has';
+end $$;
+
+-- D4-11: one dividend the two sources date a day apart is earned once, on
+-- Yahoo's date.
+do $$
+declare t date := household_today(); h uuid := 'd4b00000-0000-0000-0000-000000000011';
+begin
+  perform pg_temp.d4_holding(h, 'D411.NS');
+  perform pg_temp.d4_nse('D411.NS', jsonb_build_array(pg_temp.d4_div(t - 4, 3)));
+  perform pg_temp.d4_yahoo('D411.NS', 'dividends', jsonb_build_array(pg_temp.d4_div(t - 5, 3)));
+  perform earn_dividends();
+  perform earn_dividends();
+  if (not ((select array_agg(ex_date) from holding_dividends where holding_id = h) = array[t - 5])) is not false then
+    raise exception 'D4-11 FAILED: earned on %', (select array_agg(ex_date) from holding_dividends where holding_id = h);
+  end if;
+  raise notice 'D4-11 ok: a dividend dated a day apart is earned once';
+end $$;
+
+-- D4-12: an announced split whose day moves is not left on both days; one
+-- that has taken effect stays.
+do $$
+declare t date := household_today();
+begin
+  perform pg_temp.d4_nse('D412.NS', '[]', jsonb_build_array(pg_temp.d4_split(t - 90, 2), pg_temp.d4_split(t + 5, 5)));
+  perform pg_temp.d4_nse('D412.NS', '[]', jsonb_build_array(pg_temp.d4_split(t + 20, 5)));
+  if (not ((select array_agg(effective_date order by effective_date) from dividend_splits where symbol = 'D412.NS') = array[t - 90, t + 20])) is not false then
+    raise exception 'D4-12 FAILED: the splits are %', pg_temp.d4_known('D412.NS') -> 'splits';
+  end if;
+  raise notice 'D4-12 ok: an announced split that moves is listed once';
+end $$;
+
+-- D4-13: a split whose day NSE changes is still one split, and the dividend
+-- before it stays at what was paid: (a) corrected after the fact, (b)
+-- announced for one day and made on another Yahoo lists first, (c) announced
+-- again for later once the old day has passed.
+do $$
+declare t date := household_today(); paid jsonb := jsonb_build_array(pg_temp.d4_div(household_today() - 40, 10));
+  one jsonb := jsonb_build_array(pg_temp.d4_div(household_today() - 40, 2)); wrong text := '';
+begin
+  perform pg_temp.d4_yahoo('D413A.NS', 'splits', jsonb_build_array(pg_temp.d4_split(t - 10, 5)), now() - interval '2 days');
+  perform pg_temp.d4_yahoo('D413A.NS', 'dividends', one, now() - interval '2 days');
+  perform pg_temp.d4_nse('D413A.NS', paid, jsonb_build_array(pg_temp.d4_split(t - 11, 5)), now() - interval '2 days');
+  perform pg_temp.d4_nse('D413A.NS', paid, jsonb_build_array(pg_temp.d4_split(t - 10, 5)), now() - interval '1 day');
+  perform pg_temp.d4_yahoo('D413A.NS', 'splits', jsonb_build_array(pg_temp.d4_split(t - 10, 5)));
+  perform pg_temp.d4_yahoo('D413A.NS', 'dividends', one);
+
+  perform pg_temp.d4_yahoo('D413B.NS', 'dividends', paid, now() - interval '12 days');
+  perform pg_temp.d4_nse('D413B.NS', paid, jsonb_build_array(pg_temp.d4_split(t - 6, 5)), now() - interval '12 days');
+  perform pg_temp.d4_yahoo('D413B.NS', 'splits', jsonb_build_array(pg_temp.d4_split(t - 3, 5)), now() - interval '2 days');
+  perform pg_temp.d4_yahoo('D413B.NS', 'dividends', one, now() - interval '2 days');
+  if (not ((select amount from dividend_events where symbol = 'D413B.NS') = 10)) is not false then wrong := wrong || ' before NSE said so ' || pg_temp.d4_known('D413B.NS'); end if;
+  perform pg_temp.d4_nse('D413B.NS', paid, jsonb_build_array(pg_temp.d4_split(t - 3, 5)), now() - interval '1 day');
+  perform pg_temp.d4_yahoo('D413B.NS', 'splits', jsonb_build_array(pg_temp.d4_split(t - 3, 5)));
+  perform pg_temp.d4_yahoo('D413B.NS', 'dividends', one);
+
+  perform pg_temp.d4_yahoo('D413C.NS', 'dividends', paid, now() - interval '12 days');
+  perform pg_temp.d4_nse('D413C.NS', paid, jsonb_build_array(pg_temp.d4_split(t - 6, 5)), now() - interval '12 days');
+  perform pg_temp.d4_nse('D413C.NS', paid, jsonb_build_array(pg_temp.d4_split(t + 20, 5)));
+  perform pg_temp.d4_yahoo('D413C.NS', 'dividends', paid);
+
+  if (not ((select jsonb_agg(jsonb_build_array(symbol, effective_date, ratio) order by symbol, effective_date) from dividend_splits where symbol like 'D413%')
+      = jsonb_build_array(jsonb_build_array('D413A.NS', t - 10, 5), jsonb_build_array('D413B.NS', t - 3, 5), jsonb_build_array('D413C.NS', t + 20, 5))
+      and (select array_agg(distinct amount) from dividend_events where symbol like 'D413%') = array[10::numeric] and wrong = '')) is not false then
+    raise exception 'D4-13 FAILED:% %, %, %', wrong, pg_temp.d4_known('D413A.NS'), pg_temp.d4_known('D413B.NS'), pg_temp.d4_known('D413C.NS');
+  end if;
+  raise notice 'D4-13 ok: a split whose day changes is one split';
+end $$;
+
+-- D4-14: where the two date a split differently, Yahoo's amounts are worked
+-- back by Yahoo's own day. Ex-dates before, on and between the two days, and
+-- a night between them.
+do $$
+declare t date := household_today(); got jsonb;
+begin
+  -- Yahoo's day first, and both dividends since paid on the new shares by its account.
+  perform pg_temp.d4_yahoo('D414A.NS', 'splits', jsonb_build_array(pg_temp.d4_split(t - 10, 5)));
+  perform pg_temp.d4_yahoo('D414A.NS', 'dividends', jsonb_build_array(pg_temp.d4_div(t - 30, 2), pg_temp.d4_div(t - 10, 3), pg_temp.d4_div(t - 9, 3), pg_temp.d4_div(t - 8, 3)));
+  perform pg_temp.d4_nse('D414A.NS', jsonb_build_array(pg_temp.d4_div(t - 30, 10), pg_temp.d4_div(t - 10, 3), pg_temp.d4_div(t - 9, 3), pg_temp.d4_div(t - 8, 3)), jsonb_build_array(pg_temp.d4_split(t - 8, 5)));
+  -- NSE's day first.
+  perform pg_temp.d4_nse('D414B.NS', jsonb_build_array(pg_temp.d4_div(t - 30, 10), pg_temp.d4_div(t - 10, 3), pg_temp.d4_div(t - 9, 3)), jsonb_build_array(pg_temp.d4_split(t - 10, 5)));
+  perform pg_temp.d4_yahoo('D414B.NS', 'splits', jsonb_build_array(pg_temp.d4_split(t - 8, 5)));
+  perform pg_temp.d4_yahoo('D414B.NS', 'dividends', jsonb_build_array(pg_temp.d4_div(t - 30, 2), pg_temp.d4_div(t - 10, 0.6), pg_temp.d4_div(t - 9, 0.6)));
+  -- Tonight falls between Yahoo's day and NSE's.
+  perform pg_temp.d4_yahoo('D414C.NS', 'splits', jsonb_build_array(pg_temp.d4_split(t - 2, 5)));
+  perform pg_temp.d4_yahoo('D414C.NS', 'dividends', jsonb_build_array(pg_temp.d4_div(t - 30, 2)));
+  perform pg_temp.d4_nse('D414C.NS', jsonb_build_array(pg_temp.d4_div(t - 30, 10)), jsonb_build_array(pg_temp.d4_split(t + 1, 5)));
+  select jsonb_object_agg(symbol, a) into got from (select symbol, jsonb_agg(trim_scale(amount) order by ex_date) as a from dividend_events where symbol like 'D414%' group by symbol) x;
+  if (not (got = '{"D414A.NS": [10, 3, 3, 3], "D414B.NS": [10, 3, 3], "D414C.NS": [10]}')) is not false then
+    raise exception 'D4-14 FAILED: the amounts are %', got;
+  end if;
+  raise notice 'D4-14 ok: a split dated differently leaves every amount as paid';
+end $$;
+
+-- D4-15: an NSE split takes one of Yahoo's, the one it is, and leaves any
+-- other close to it as Yahoo's own, in either order.
+do $$
+declare t date := household_today(); s text; y jsonb; n jsonb; want jsonb;
+begin
+  foreach s in array array['D415A.NS', 'D415B.NS', 'D415C.NS', 'D415D.NS'] loop
+    -- A and B: NSE's other entry couldn't be read. C and D: its day is as near to both.
+    if s < 'D415C' then
+      y := jsonb_build_array(pg_temp.d4_split(t - 14, 5), pg_temp.d4_split(t - 10, 2)); n := jsonb_build_array(pg_temp.d4_split(t - 14, 5));
+      want := jsonb_build_array(jsonb_build_array(t - 14, 5, 'nse'), jsonb_build_array(t - 10, 2, 'yahoo'));
+    else
+      y := jsonb_build_array(pg_temp.d4_split(t - 13, 2), pg_temp.d4_split(t - 11, 5)); n := jsonb_build_array(pg_temp.d4_split(t - 12, 5));
+      want := jsonb_build_array(jsonb_build_array(t - 13, 2, 'yahoo'), jsonb_build_array(t - 12, 5, 'nse'));
+    end if;
+    if s in ('D415B.NS', 'D415D.NS') then perform pg_temp.d4_nse(s, '[]', n); end if;
+    perform pg_temp.d4_yahoo(s, 'splits', y);
+    perform pg_temp.d4_yahoo(s, 'dividends', jsonb_build_array(pg_temp.d4_div(t - 40, 1)));
+    if s in ('D415A.NS', 'D415C.NS') then perform pg_temp.d4_nse(s, '[]', n); end if;
+    perform pg_temp.d4_yahoo(s, 'splits', y);
+    if (not ((select jsonb_agg(jsonb_build_array(effective_date, ratio, source) order by effective_date) from dividend_splits where symbol = s) = want
+        and (select amount from dividend_events where symbol = s) = 10)) is not false then
+      raise exception 'D4-15 FAILED: % has %', s, pg_temp.d4_known(s);
+    end if;
+  end loop;
+  raise notice 'D4-15 ok: two splits close together stay two';
+end $$;
+
+-- D4-16: a split whose day Yahoo changes is one split too, whether NSE had it
+-- there already (A) or moved as well (B). An answer of Yahoo's that only
+-- leaves one out, or lists none, takes nothing away (C).
+do $$
+declare t date := household_today(); h uuid := 'd4b00000-0000-0000-0000-000000000016'; paid jsonb := jsonb_build_array(pg_temp.d4_div(household_today() - 20, 10));
+  shrunk jsonb := jsonb_build_array(pg_temp.d4_div(household_today() - 20, 2)); s text;
+begin
+  perform pg_temp.d4_holding(h, 'D416A.NS');
+  foreach s in array array['D416A.NS', 'D416B.NS'] loop
+    perform pg_temp.d4_yahoo(s, 'splits', jsonb_build_array(pg_temp.d4_split(t - 9, 5)), now() - interval '2 days');
+    perform pg_temp.d4_yahoo(s, 'dividends', shrunk, now() - interval '2 days');
+    perform pg_temp.d4_nse(s, paid, jsonb_build_array(pg_temp.d4_split(case when s = 'D416A.NS' then t - 10 else t - 9 end, 5)), now() - interval '2 days');
+    perform pg_temp.d4_yahoo(s, 'splits', jsonb_build_array(pg_temp.d4_split(t - 10, 5)));
+    perform pg_temp.d4_yahoo(s, 'dividends', shrunk);
+    perform pg_temp.d4_nse(s, paid, jsonb_build_array(pg_temp.d4_split(t - 10, 5)));
+  end loop;
+  perform pg_temp.d4_yahoo('D416C.NS', 'splits', jsonb_build_array(pg_temp.d4_split(t - 90, 2), pg_temp.d4_split(t - 14, 3), pg_temp.d4_split(t - 10, 5)), now() - interval '2 days');
+  perform pg_temp.d4_yahoo('D416C.NS', 'splits', jsonb_build_array(pg_temp.d4_split(t - 10, 5)), now() - interval '1 day');
+  perform pg_temp.d4_yahoo('D416C.NS', 'splits', '[]');
+  perform earn_dividends();
+  if (not ((select jsonb_agg(jsonb_build_array(symbol, effective_date, ratio) order by symbol, effective_date) from dividend_splits where symbol like 'D416%')
+      = jsonb_build_array(jsonb_build_array('D416A.NS', t - 10, 5), jsonb_build_array('D416B.NS', t - 10, 5),
+        jsonb_build_array('D416C.NS', t - 90, 2), jsonb_build_array('D416C.NS', t - 14, 3), jsonb_build_array('D416C.NS', t - 10, 5))
+      and (select array_agg(distinct amount) from dividend_events where symbol like 'D416%') = array[10::numeric]
+      and (select per_share = 10 and expected_gross = 1000 from holding_dividends where holding_id = h))) is not false then
+    raise exception 'D4-16 FAILED: %, %, %', pg_temp.d4_known('D416A.NS'), pg_temp.d4_known('D416B.NS'), pg_temp.d4_known('D416C.NS') -> 'splits';
+  end if;
+  raise notice 'D4-16 ok: a split whose day Yahoo changes is one split';
+end $$;
+
+-- ---------------------------------------------------------------------------
 -- Dividend tax years (SHR-366), part 1. Member 2222…00b7 of household 1111…
 -- owns every holding below; returns and statements are hers. Each refused
 -- write runs in its own block, so the rest of the file goes on.
