@@ -6679,16 +6679,16 @@ way. NSE now runs a free public server that has both (SHR-478; design:
   worked back by Yahoo's own dates.
 - **One split, one row.** A split NSE lists stands for at most one of Yahoo's
   within a week of it, on NSE's day and at its ratio. When either source
-  changes a split's day, the old day goes. So does one NSE had only announced
-  and stops listing. Any other a source leaves out stays.
-  A split and a bonus a member recorded as two trades match the one ratio the
+  changes a split's day by up to a week, the old day goes. So does one NSE had
+  only announced and stops listing. Any other a source leaves out stays. A
+  split and a bonus a member recorded as two trades match the one ratio the
   feed gives.
-- **The chip stays quiet about NSE.** Nothing earned or received depends on
-  it, and an old difference would keep the chip amber for two years. Only an
-  announced dividend does: with NSE's checks failing, one that was moved or
-  cancelled stays in "Coming up" until its ex-date. NSE's checks and the
-  differences are behind it. A dividend Yahoo hasn't listed a week after its
-  ex-date is among them, to add by hand, unless Yahoo has the same amount
-  within a week of that date.
+- **The chip stays quiet about NSE.** NSE never decides whether a dividend is
+  earned, though it can correct the amount, and an old difference would keep
+  the chip amber for two years. With NSE's checks failing, an announced
+  dividend that was moved or cancelled stays in "Coming up" until its ex-date.
+  NSE's checks and the differences are behind the chip. A dividend Yahoo
+  hasn't listed a week after its ex-date is among them, to add by hand, unless
+  Yahoo has the same amount within a week of that date.
 - **Kite CLI was looked at and left out.** Zerodha's command line needs a
   password and code typed in every day, and the same login can place orders.

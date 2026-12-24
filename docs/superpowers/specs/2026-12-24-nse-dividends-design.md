@@ -83,9 +83,9 @@ ABC, 13 Jun: Yahoo ₹1.26 a share, NSE ₹1.30
 XYZ, 2 Dec: NSE ₹3 a share, not on Yahoo
 ```
 
-An NSE failure or a difference never turns the chip amber (my call): nothing
-earned or received depends on NSE, and an old difference would keep it amber
-for two years. A failing NSE check says in the details when it last worked.
+An NSE failure or a difference never turns the chip amber (my call): NSE never
+decides whether a dividend is earned, though it can correct the amount, and an
+old difference would keep the chip amber for two years. A failing NSE check says in the details when it last worked.
 
 ## Rules
 
