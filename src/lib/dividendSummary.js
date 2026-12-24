@@ -10,7 +10,7 @@ import { estimateAed } from './fxHistory';
 import { scopedValue } from './scope';
 import { paysDividends, visibleHoldings } from './holdings';
 import { closedMonths } from './forecast';
-import { addMonths, marketOf, sameSplit, sharePayments, shareFrequency, splitsWithTrades, usualGapDays } from './dividendHistory';
+import { addDays, addMonths, marketOf, sharePayments, shareFrequency, splitTradesFor, splitsWithTrades, usualGapDays } from './dividendHistory';
 import { forecastHolding, nextYearYields } from './dividendForecast';
 import { formatPerShare, reviewText, shortDate } from './dividends';
 
@@ -48,7 +48,7 @@ export function dividendDestination(holding, accounts) {
 function pendingSplits({ splits, trades, today }, holding) {
   const own = (trades ?? []).filter((t) => t.holding_id === holding.id);
   const from = own.find((t) => t.kind === 'opening')?.trade_date ?? today;
-  return (splits ?? []).filter((s) => s.symbol === holding.price_symbol && s.effective_date > from && !own.some((t) => t.kind === 'split' && sameSplit(s, t)));
+  return (splits ?? []).filter((s) => s.symbol === holding.price_symbol && s.effective_date > from && !splitTradesFor(s, own).length);
 }
 
 // Everything the summaries read, from the screen's data, once.
@@ -56,12 +56,17 @@ export function buildDividendInput({ data, household, scopeMemberId, today }) {
   const holdings = visibleHoldings(data.holdings ?? [], scopeMemberId, 'All').filter((h) => paysDividends(h.asset_class));
   const ids = new Set(holdings.map((h) => h.id));
   const dividends = (data.holdingDividends ?? []).filter((d) => ids.has(d.holding_id));
-  const events = data.dividendEvents ?? [];
+  // A dividend only NSE lists is announced until its ex-date. From then on
+  // Yahoo's listing is what counts it, so one Yahoo never lists is no payment,
+  // only a difference to show (SHR-478).
+  const unconfirmed = (e) => e.source === 'nse' && e.ex_date <= today;
+  const events = (data.dividendEvents ?? []).filter((e) => !unconfirmed(e));
+  const nseOnly = (data.dividendEvents ?? []).filter(unconfirmed);
   const splits = data.dividendSplits ?? [];
   const specialParts = data.dividendSpecialParts ?? [];
   const feedStatus = data.dividendFeedStatus ?? [];
   const input = {
-    holdings, dividends, events, splits, specialParts, feedStatus, trades: data.holdingTrades ?? [], accounts: data.accounts ?? [],
+    holdings, dividends, events, nseOnly, splits, specialParts, feedStatus, trades: data.holdingTrades ?? [], accounts: data.accounts ?? [],
     scopeMemberId, fx: { fxHistory: data.fxRateHistory ?? [], inrPerAed: household?.inr_per_aed ?? null }, today, payments: {}, forecasts: {},
   };
   // Amounts go on today's basis by the feed's splits and the ones members have
@@ -485,9 +490,37 @@ export function feedFreshness(input) {
   });
 }
 
+// NSE's checks of the Indian shares in scope: when one last worked, and the
+// shares whose check fails, as one line's worth. Null with no share on NSE.
+function nseChecks(input) {
+  const symbols = new Set(input.holdings.filter((h) => feedProvider(h) === 'yahoo' && h.price_symbol.endsWith('.NS')).map((h) => h.price_symbol));
+  if (!symbols.size) return null;
+  const checks = (input.feedStatus ?? []).filter((s) => s.provider === 'nse' && symbols.has(s.symbol));
+  const latest = (list) => list.map((s) => s.last_success_at).filter(Boolean).sort().at(-1) ?? null;
+  const failing = checks.filter((s) => Number(s.fail_count) > 0);
+  return { checkedAt: latest(checks), failing: failing.length ? { symbol: failing[0].symbol, more: failing.length - 1, lastSuccessAt: latest(failing) } : null };
+}
+
+// Where Yahoo and NSE differ over the last two years, newest first: amounts
+// more than half a percent apart, as the database compares them, and a
+// dividend Yahoo hasn't listed a week after its ex-date (yahoo: null).
+export function feedDifferences(input) {
+  const symbols = new Set(input.holdings.map((h) => h.price_symbol));
+  const since = addMonths(input.today, -24);
+  const weekAgo = addDays(input.today, -7);
+  const current = (e) => symbols.has(e.symbol) && e.superseded_by == null && Number(e.missed_checks ?? 0) < 2 && e.ex_date > since;
+  const row = (e, yahoo) => ({ symbol: e.symbol, exDate: e.ex_date, currency: e.currency, yahoo, nse: Number(e.nse_amount) });
+  const apart = (e) => e.nse_amount != null && Math.abs(Number(e.amount) - Number(e.nse_amount)) > 0.005 * Number(e.nse_amount);
+  return [
+    ...(input.events ?? []).filter((e) => current(e) && apart(e)).map((e) => row(e, Number(e.amount))),
+    ...(input.nseOnly ?? []).filter((e) => current(e) && e.ex_date <= weekAgo).map((e) => row(e, null)),
+  ].sort((a, b) => (a.exDate < b.exDate ? 1 : a.exDate > b.exDate ? -1 : 0));
+}
+
 // The Feed chip (the revamp, phase 5c): when the feed last checked, across
 // the markets, each market's own check for its pop-over, and the symbols
-// failing, so the chip can turn amber and name one.
+// failing, so the chip can turn amber and name one. NSE's checks come apart:
+// no figure depends on them, so they never turn it.
 export function feedStamp(input) {
   const markets = feedFreshness(input);
   const checks = markets.map((m) => m.lastSuccessAt).filter(Boolean).sort();
@@ -496,5 +529,6 @@ export function feedStamp(input) {
     neverRun: markets.every((m) => m.neverRun),
     markets: markets.map((m) => ({ market: m.market, checkedAt: m.lastSuccessAt, coveredFrom: m.coveredFrom })),
     failing: markets.flatMap((m) => m.failing.map((f) => ({ market: m.market, ...f }))),
+    nse: nseChecks(input),
   };
 }

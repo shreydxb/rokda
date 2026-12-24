@@ -354,6 +354,43 @@ describe('Dividends: the Feed chip', () => {
     errors.mockRestore();
   });
 
+  // SHR-478: NSE only adds to what Yahoo gives, so nothing of its own turns
+  // the chip; what it found is behind it.
+  it("keeps NSE's checks and its differences behind the chip, without turning it amber", () => {
+    const d = data();
+    const nse = (symbol, last_success_at, fail_count = 0) => ({ symbol, provider: 'nse', kind: 'dividends', last_success_at, last_failure_at: null, fail_count, covered_from: null });
+    d.holdings = [...d.holdings, { ...IN, id: 'h-in2', name: 'LATE', price_symbol: 'LATE.NS' }, { ...IN, id: 'h-in3', name: 'NEW', price_symbol: 'NEW.NS' }];
+    d.dividendFeedStatus = [...d.dividendFeedStatus, nse('LATE.NS', '2026-10-30T01:30:00Z', 2), nse('NEW.NS', null, 1), nse('XYZ.NS', `${TODAY}T01:30:00Z`)];
+    d.dividendEvents = [
+      ...d.dividendEvents,
+      event('e-in3', 'XYZ.NS', ago(60), 1.26, { currency: 'INR', source: 'yahoo', nse_amount: 1.3 }),
+      event('e-in4', 'XYZ.NS', ago(10), 3, { currency: 'INR', source: 'nse', nse_amount: 3 }),
+    ];
+    open(d);
+    const chip = screen.getByRole('button', { name: /^Feed: checked / });
+    expect(chip.className).not.toContain('ds-chip-warn');
+    fireEvent.click(chip);
+    expect(screen.getByText(new RegExp(`^India, NSE: checked ${shortDate(TODAY)}, \\d{2}:\\d{2}$`))).toBeTruthy();
+    const texts = [
+      `NSE check failing for LATE.NS and 1 more: last worked ${shortDate('2026-10-30')}`,
+      `XYZ.NS, ${shortDate(ago(10))}: NSE INR 3.00 a share, not on Yahoo`,
+      `XYZ.NS, ${shortDate(ago(60))}: Yahoo INR 1.26 a share, NSE INR 1.30`,
+    ];
+    for (const text of texts) expect(screen.getByText(text).className).toBe('dv-ink3');
+  });
+
+  it("says when NSE hasn't been asked yet, and when it has never worked for a share", () => {
+    open();
+    fireEvent.click(screen.getByRole('button', { name: /^Feed: checked / }));
+    expect(screen.getByText('India, NSE: not checked yet')).toBeTruthy();
+    cleanup();
+    const d = data();
+    d.dividendFeedStatus = [...d.dividendFeedStatus, { symbol: 'XYZ.NS', provider: 'nse', kind: 'dividends', last_success_at: null, last_failure_at: null, fail_count: 1, covered_from: null }];
+    open(d);
+    fireEvent.click(screen.getByRole('button', { name: /^Feed: checked / }));
+    expect(screen.getByText('NSE check failing for XYZ.NS: never worked')).toBeTruthy();
+  });
+
   it("says when the feed hasn't run yet", () => {
     open(data({ dividendFeedStatus: [] }));
     expect(screen.getByRole('button', { name: 'Feed: not checked yet' })).toBeTruthy();

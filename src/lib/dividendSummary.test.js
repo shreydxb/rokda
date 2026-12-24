@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildDividendInput, comingUp, dividendDestination, dividendHeadline, dividendSources, dividendsByHolding, dividendsByMarket, dividendsByMonth, feedFreshness,
-  feedStamp, needsYou, spendingEquivalent,
+  feedDifferences, feedStamp, needsYou, spendingEquivalent,
 } from './dividendSummary';
 
 const TODAY = '2026-11-03';
@@ -352,8 +352,24 @@ describe('the feed stamp', () => {
       // With how far back each market's history goes (the fresh review of 5c).
       markets: [{ market: 'IN', checkedAt: '2026-11-03T01:30:00Z', coveredFrom: '2005-04-01' }, { market: 'US', checkedAt: '2026-11-02T01:30:00Z', coveredFrom: '2012-01-01' }],
       failing: [{ market: 'IN', symbol: 'XYZ.NS', kind: 'dividends', lastSuccessAt: '2026-11-03T01:30:00Z', lastFailureAt: null }],
+      nse: { checkedAt: null, failing: null },
     });
     expect(feedStamp(input())).toMatchObject({ checkedAt: null, neverRun: true, failing: [] });
+  });
+
+  // SHR-478: no figure depends on NSE, so its checks never turn the chip.
+  it("gives NSE's checks of the Indian shares apart, never among the symbols failing", () => {
+    const OTHER = { ...IN, id: 'h-in2', price_symbol: 'LATE.NS' };
+    const nse = (symbol, last_success_at, fail_count = 0) => ({ symbol, provider: 'nse', kind: 'dividends', last_success_at, last_failure_at: null, fail_count, covered_from: null });
+    const stamp = (...feedStatus) => feedStamp(input({ holdings: [US, IN, OTHER], feedStatus }));
+    expect(stamp(nse('LATE.NS', '2026-11-02T21:30:00Z'), nse('XYZ.NS', '2026-11-02T21:31:00Z'))).toMatchObject({
+      checkedAt: null, failing: [], nse: { checkedAt: '2026-11-02T21:31:00Z', failing: null },
+    });
+    expect(stamp(nse('LATE.NS', '2026-10-30T21:30:00Z', 3), nse('XYZ.NS', null, 1))).toMatchObject({
+      failing: [], nse: { checkedAt: '2026-10-30T21:30:00Z', failing: { symbol: 'LATE.NS', more: 1, lastSuccessAt: '2026-10-30T21:30:00Z' } },
+    });
+    expect(feedStamp(input({ holdings: [US] })).nse).toBeNull();
+    expect(feedStamp(input({ holdings: [{ ...IN, price_symbol: 'ELSE.BO' }] })).nse).toBeNull();
   });
 });
 
@@ -424,6 +440,59 @@ describe('building the input', () => {
     expect(gross(build([{ symbol: 'ABC', effective_date: '2026-10-18', ratio: 10 }]))).toEqual([100, 100, 100, 100]);
     // Needs you still compares the trades against the feed's own splits.
     expect(build([]).splits).toEqual([]);
+  });
+
+  // SHR-478: NSE beside Yahoo for Indian shares.
+  const indian = ({ dividendEvents = [], dividendSplits = [], trades = [], holdings = [IN] }) => buildDividendInput({
+    data: {
+      holdings, holdingDividends: [], holdingTrades: [{ holding_id: 'h-in', kind: 'opening', trade_date: '2025-01-01', units: 100 }, ...trades], dividendEvents, dividendSplits,
+      dividendSpecialParts: [], accounts: ACCOUNTS, fxRateHistory: RUPEES, dividendFeedStatus: [],
+    },
+    household: { inr_per_aed: 24 }, scopeMemberId: null, today: TODAY,
+  });
+  const listing = (ex_date, amount, extra = {}) => ({
+    id: `e-${ex_date}`, symbol: 'XYZ.NS', ex_date, pay_date: null, amount, currency: 'INR', source: 'yahoo', nse_amount: null, superseded_by: null, missed_checks: 0, ...extra,
+  });
+  const onlyNse = (ex_date, amount, extra = {}) => listing(ex_date, amount, { source: 'nse', nse_amount: amount, ...extra });
+
+  it('shows a dividend NSE has announced as declared, and counts none that only NSE lists once its ex-date has come', () => {
+    const built = indian({
+      dividendEvents: [onlyNse('2026-10-31', 4), onlyNse('2026-11-03', 5), onlyNse('2026-11-09', 3)],
+      dividendSplits: [{ symbol: 'XYZ.NS', effective_date: '2026-10-31', ratio: 2 }],
+      trades: [{ holding_id: 'h-in', kind: 'split', trade_date: '2026-10-31', units: 2 }],
+    });
+    expect(comingUp(built).map((x) => [x.kind, x.eventId])).toEqual([['declared', 'e-2026-11-09']]);
+    expect(built.payments['XYZ.NS']).toEqual([]);
+    expect(needsYou(built)).toEqual([]);
+  });
+
+  it("doesn't ask about a split and a bonus recorded as two trades, nor apply them twice", () => {
+    const split = (units) => ({ holding_id: 'h-in', kind: 'split', trade_date: '2026-06-16', units });
+    const facts = { dividendEvents: [listing('2026-05-30', 44)], dividendSplits: [{ symbol: 'XYZ.NS', effective_date: '2026-06-16', ratio: 10 }] };
+    const built = indian({ ...facts, trades: [split(2), split(5)] });
+    expect(needsYou(built)).toEqual([]);
+    expect(built.payments['XYZ.NS'][0].todayAmount).toBe(4.4);
+    // Only the split recorded: the whole ratio is asked about.
+    expect(needsYou(indian({ ...facts, trades: [split(2)] })).map((x) => x.text)).toEqual(["XYZ split 10 for 1 on 16 Jun, but its trades don't show it."]);
+  });
+
+  it("lists where Yahoo and NSE differ over the last two years, newest first", () => {
+    const at = (day, yahoo, nse, extra) => ({ symbol: 'XYZ.NS', exDate: day, currency: 'INR', yahoo, nse, ...extra });
+    const built = indian({
+      dividendEvents: [
+        listing('2026-06-13', 1.26, { nse_amount: 1.3 }),
+        listing('2026-07-01', 10, { nse_amount: 10.04 }), // within half a percent
+        listing('2026-08-01', 7), // nothing of NSE's to compare
+        listing('2026-08-10', 7, { nse_amount: 9, superseded_by: 'e-2026-08-01' }),
+        listing('2024-11-02', 7, { nse_amount: 9 }), // over two years ago
+        onlyNse('2026-10-27', 3), // seven days ago
+        onlyNse('2026-10-28', 4), // six: Yahoo may list it yet
+        onlyNse('2026-10-01', 5, { missed_checks: 2 }), // NSE dropped it
+        listing('2026-09-01', 7, { nse_amount: 9, symbol: 'NOTOURS.NS' }),
+      ],
+    });
+    expect(feedDifferences(built)).toEqual([at('2026-10-27', null, 3), at('2026-06-13', 1.26, 1.3)]);
+    expect(feedDifferences(input())).toEqual([]);
   });
 
   // SHR-460: the units a declared dividend will be paid on.
