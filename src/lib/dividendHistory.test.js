@@ -52,6 +52,11 @@ describe("today's basis", () => {
     expect(found(trade('2026-06-16', 2), trade('2026-06-16', 4))).toEqual([]);
     expect(found(trade('2026-06-16', 2), trade('2026-08-01', 5))).toEqual([]);
     expect(found(trade('2026-06-16', 2), trade('2026-06-16', 5, 'buy'))).toEqual([]);
+    // Another split soon after has a trade of its own, which is no part of this one.
+    const later = { symbol: 'ABC', effective_date: '2026-07-06', ratio: 3 };
+    const three = [trade('2026-06-16', 2), trade('2026-06-16', 5), trade('2026-07-06', 3)];
+    expect(splitTradesFor(feed, three, [feed, later]).map((t) => t.units)).toEqual([2, 5]);
+    expect(splitTradesFor(later, three, [feed, later]).map((t) => t.units)).toEqual([3]);
   });
 
   it('counts a split recorded as two trades once', () => {
@@ -61,6 +66,9 @@ describe("today's basis", () => {
     const factor = (splits) => todayFactor('ABC', '2026-03-01', splitsWithTrades(splits, two, holdings), '2026-11-03');
     expect(splitsWithTrades([listed(10)], two, holdings)).toEqual([listed(10)]);
     expect([factor([listed(10)]), factor([listed(2)]), factor([])]).toEqual([10, 10, 10]);
+    const later = { symbol: 'ABC', effective_date: '2026-07-06', ratio: 3 };
+    const three = [...two, { holding_id: 'h', kind: 'split', trade_date: '2026-07-06', units: 3 }];
+    expect(todayFactor('ABC', '2026-03-01', splitsWithTrades([listed(10), later], three, holdings), '2026-11-03')).toBe(30);
   });
 
   it('leaves out events the source replaced, dropped or has not yet paid', () => {

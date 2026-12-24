@@ -49,14 +49,17 @@ export function marketOf(holding) {
 // member may record it when the new shares arrive, not on the effective day.
 // The feed gives a split and a bonus on one day as one ratio, which a member
 // may have recorded as the two trades their broker shows (SHR-478): together
-// they are that split. `trades` are one holding's; the ones found come back.
+// they are that split. A trade that is another of the share's `splits` is no
+// part of it. `trades` are one holding's; the ones found come back.
 const SAME_SPLIT_DAYS = 31;
-export function splitTradesFor(feedSplit, trades) {
+export function splitTradesFor(feedSplit, trades, splits = []) {
   const ratio = round6(Number(feedSplit.ratio));
   const near = (trades ?? []).filter((t) => t.kind === 'split' && Number(t.units) > 0 && Math.abs(daysBetween(feedSplit.effective_date, t.trade_date)) <= SAME_SPLIT_DAYS);
   const same = near.filter((t) => round6(Number(t.units)) === ratio);
   if (same.length) return same;
-  return round6(near.reduce((product, t) => product * Number(t.units), 1)) === ratio ? near : [];
+  const others = splits.filter((s) => s !== feedSplit && s.symbol === feedSplit.symbol);
+  const parts = near.filter((t) => !others.some((s) => splitTradesFor(s, [t]).length));
+  return round6(parts.reduce((product, t) => product * Number(t.units), 1)) === ratio ? parts : [];
 }
 
 // The feed's splits, and each split the holdings' trades show that the feed
@@ -69,7 +72,7 @@ export function splitsWithTrades(splits, trades, holdings) {
     const symbol = symbolOf.get(t.holding_id);
     if (t.kind !== 'split' || !symbol || !(Number(t.units) > 0)) continue;
     const own = trades.filter((x) => x.holding_id === t.holding_id);
-    if (out.some((s) => s.symbol === symbol && splitTradesFor(s, own).includes(t))) continue;
+    if (out.some((s) => s.symbol === symbol && splitTradesFor(s, own, splits ?? []).includes(t))) continue;
     out.push({ symbol, effective_date: t.trade_date, ratio: Number(t.units) });
   }
   return out;

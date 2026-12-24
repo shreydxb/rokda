@@ -472,6 +472,9 @@ describe('building the input', () => {
     const built = indian({ ...facts, trades: [split(2), split(5)] });
     expect(needsYou(built)).toEqual([]);
     expect(built.payments['XYZ.NS'][0].todayAmount).toBe(4.4);
+    // Nor with another split, recorded too, three weeks later.
+    const later = { ...facts, dividendSplits: [...facts.dividendSplits, { symbol: 'XYZ.NS', effective_date: '2026-07-06', ratio: 3 }] };
+    expect(needsYou(indian({ ...later, trades: [split(2), split(5), { ...split(3), trade_date: '2026-07-06' }] }))).toEqual([]);
     // Only the split recorded: the whole ratio is asked about.
     expect(needsYou(indian({ ...facts, trades: [split(2)] })).map((x) => x.text)).toEqual(["XYZ split 10 for 1 on 16 Jun, but its trades don't show it."]);
   });
@@ -489,6 +492,8 @@ describe('building the input', () => {
         onlyNse('2026-10-28', 4), // six: Yahoo may list it yet
         onlyNse('2026-10-01', 5, { missed_checks: 2 }), // NSE dropped it
         listing('2026-09-01', 7, { nse_amount: 9, symbol: 'NOTOURS.NS' }),
+        listing('2026-09-10', 6), // the same dividend, dated a day apart
+        onlyNse('2026-09-11', 6),
       ],
     });
     expect(feedDifferences(built)).toEqual([at('2026-10-27', null, 3), at('2026-06-13', 1.26, 1.3)]);
