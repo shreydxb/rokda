@@ -6671,13 +6671,20 @@ way. NSE now runs a free public server that has both (SHR-478; design:
   half a percent. NSE can list a split before Yahoo has adjusted for it, and
   applying it then would multiply dividends that were never shrunk.
   Otherwise Yahoo's amount stands, and the difference is shown.
-- **One split, one row.** The two sources' splits within a week of each other
-  are one, on NSE's day and at its ratio. An announced split NSE stops
-  listing is removed, since its day can still move. A split and a bonus a
-  member recorded as two trades match the one ratio the feed gives.
+- **Each source's splits are kept as it gives them,** and the ones that count
+  are worked out afresh from both after every answer. A first version patched
+  one merged list, and the review showed a split whose day moved staying in it
+  twice, which made past dividends five times too big. Yahoo's amounts are
+  worked back by Yahoo's own dates.
+- **One split, one row.** A split NSE lists stands for at most one of Yahoo's
+  within a week of it, on NSE's day and at its ratio. One NSE had only
+  announced is removed when it stops listing it, since its day can still move.
+  A split and a bonus a member recorded as two trades match the one ratio the
+  feed gives.
 - **The chip stays quiet about NSE.** No figure depends on it, and an old
   difference would keep the chip amber for two years. NSE's checks and the
   differences are behind it. A dividend Yahoo hasn't listed a week after its
-  ex-date is among them, to add by hand.
+  ex-date is among them, to add by hand, unless Yahoo has the same amount
+  within a week of that date.
 - **Kite CLI was looked at and left out.** Zerodha's command line needs a
   password and code typed in every day, and the same login can place orders.

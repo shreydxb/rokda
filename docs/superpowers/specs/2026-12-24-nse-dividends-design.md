@@ -107,6 +107,7 @@ years. A failing NSE check says in the details when it last worked.
   another symbol, or is empty for a share Yahoo lists dividends or splits for.
   A failed answer changes nothing.
 - An entry left out changes nothing either, and is counted in the run's answer.
+  So is one with an amount that isn't a dividend's ("Special - Rs 10").
 
 **Announced dividends**
 
@@ -121,15 +122,22 @@ years. A failing NSE check says in the details when it last worked.
 
 **Splits and bonuses**
 
-- NSE's ratio wins over Yahoo's for the same split, and Yahoo's nightly answer
-  doesn't overwrite it. A split only one of them lists still counts.
+- Each source's splits are kept as it gives them, with its own dates, and the
+  ones that count are worked out afresh from both after every answer (changed
+  after the review: patching one merged list left a moved split in it twice).
+- NSE's ratio wins over Yahoo's for the same split. A split only one of them
+  lists still counts.
 - The same split dated up to seven days apart by the two is one split, kept at
-  NSE's date (my call), so it is never applied twice.
+  NSE's date (my call), so it is never applied twice. One of NSE's stands for
+  at most one of Yahoo's.
+- NSE lists a split before its day, and the day can move. One it leaves out is
+  removed if NSE had only announced it, or if a new date within a week takes
+  its place. Otherwise the entry just wasn't read, and it stays.
 
 **The amount of a past dividend**
 
 Yahoo's amount is worked back to its ex-date twice: with the splits Yahoo
-lists, as now, and with the merged list. The second is used only when it
+lists, on Yahoo's dates, as now, and with the merged list. The second is used only when it
 agrees with NSE's amount within half a percent. Otherwise Yahoo's stands, and
 a difference of more than that is shown.
 
@@ -150,8 +158,8 @@ and is asked about once.
 
 - **`dividend-refresh`:** an NSE reader in `sources.ts`, and its calls in
   `index.ts`.
-- **One migration:** NSE as a source and a provider; Yahoo's own ratio kept
-  beside the ratio that counts; NSE's amount kept on each dividend; the
+- **One migration:** NSE as a source and a provider; a table of each source's
+  own splits, which no member reads; NSE's amount kept on each dividend; the
   recording, amount and moved-date functions; and NSE's checks in
   `dividend_feed_status()`. The function running in production must keep
   working between the migration and the deploy.
