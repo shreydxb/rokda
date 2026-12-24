@@ -353,7 +353,10 @@ async function refreshHoldings(deadline: number) {
   // gives the holdings it skipped their turn. If the database refuses this,
   // only the next run's order is lost.
   const tried = holdings.filter((h) => results.has(h.id)).map((h) => h.id);
-  if (tried.length) await supabase.from("holdings").update({ price_attempted_at: nowIso }).in("id", tried);
+  if (tried.length) {
+    const { error: markError } = await supabase.from("holdings").update({ price_attempted_at: nowIso }).in("id", tried);
+    if (markError) console.error("Marking the holdings tried failed:", markError.message);
+  }
 
   // Saved and shown on Wealth; a network error quotes the request's address,
   // which carries Twelve Data's key (SHR-412). A failure the database won't

@@ -608,6 +608,21 @@ test("price-refresh starts with the holdings the last run skipped, before those 
   assertEquals(attemptMarks, [["answers", "stalls"], ["skipped", "answers", "stalls"]]);
 });
 
+test("price-refresh logs a refused mark, and still saves the prices", async () => {
+  feedHoldings = [RELIANCE];
+  refuse.add("holdings PATCH");
+  const logged: string[] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => void logged.push(args.join(" "));
+  try {
+    const body = await (await call(priceRefresh, "POST", null, SCHEDULER_SECRET)).json();
+    assertEquals([body.holdings.updated, body.holdings.failed], [1, 0]);
+  } finally {
+    console.error = original;
+  }
+  assertEquals(logged, ["Marking the holdings tried failed: refused holdings PATCH"]);
+});
+
 // Twelve Data's answer for every symbol asked, at 10: one symbol comes back as
 // its own object, several keyed by symbol.
 function twelveDataQuotes(_req: Request, url: URL): Response {
