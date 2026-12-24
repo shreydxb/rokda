@@ -200,8 +200,10 @@ function nseRatio(purpose: string, factor: unknown): number | null {
 }
 
 // NSE's answer for the share asked about. An entry that can't be read is left
-// out and counted, not a failure: nothing is ever dropped for being missing
-// from one answer of NSE's. An empty list may only mean it doesn't know the
+// out and counted, not a failure: nothing is dropped only for being missing
+// from one answer of NSE's. The day's others of its kind go with it: a split
+// without its bonus, or a special dividend without the ordinary one, would
+// pass for the whole. An empty list may only mean it doesn't know the
 // share, which the database decides.
 export function parseNseActions(body: unknown, sent: string): NseResult {
   // deno-lint-ignore no-explicit-any
@@ -219,18 +221,20 @@ export function parseNseActions(body: unknown, sent: string): NseResult {
   if (answer?.symbol !== sent) return { ok: false, error: "the answer is for another share" };
   if (!Array.isArray(answer.actions)) return { ok: false, error: "no list in the response" };
 
-  const out = { ok: true as const, dividends: [] as { ex_date: string; amount: number }[], splits: [] as SplitItem[], unread: 0 };
+  const entries: { dividend: boolean; day: string | null; value: number | null }[] = [];
   for (const action of answer.actions) {
-    const type = action?.actionType;
-    if (type !== "DIVIDEND" && type !== "SPLIT" && type !== "BONUS") continue;
-    const day = isoDate(action.exDate);
+    const dividend = action?.actionType === "DIVIDEND";
+    if (!dividend && action?.actionType !== "SPLIT" && action?.actionType !== "BONUS") continue;
     const purpose = String(action.purpose ?? "");
-    const value = type === "DIVIDEND" ? nseAmount(purpose) : nseRatio(purpose, action.adjustmentFactor);
-    if (!day || value === null) out.unread += 1;
-    else if (type === "DIVIDEND") out.dividends.push({ ex_date: day, amount: value });
-    else out.splits.push({ effective_date: day, ratio: value });
+    entries.push({ dividend, day: isoDate(action.exDate), value: dividend ? nseAmount(purpose) : nseRatio(purpose, action.adjustmentFactor) });
   }
-  return out;
+  const read = entries.filter((e) => e.day && !entries.some((x) => x.value === null && x.day === e.day && x.dividend === e.dividend));
+  return {
+    ok: true,
+    dividends: read.filter((e) => e.dividend).map((e) => ({ ex_date: e.day!, amount: e.value! })),
+    splits: read.filter((e) => !e.dividend).map((e) => ({ effective_date: e.day!, ratio: e.value! })),
+    unread: entries.length - read.length,
+  };
 }
 
 const DAY = 86_400_000;

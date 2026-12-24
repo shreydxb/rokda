@@ -234,6 +234,22 @@ Deno.test("NSE: a split and a bonus on one day both come through", () => {
   assertEquals(splits.map((s) => s.ratio), [5, 2]);
 });
 
+// One of a day's entries is not the day's: it would replace a ratio or an
+// amount that has both.
+Deno.test("NSE: an entry that can't be read leaves out the others of its kind that day", () => {
+  const split = nseEntry("SPLIT", "Face Value Split (Sub-Division) - From Rs 5/- Per Share To Re 1/- Per Share", 0.2);
+  const dividend = nseEntry("DIVIDEND", "Special Dividend - Rs 46 Per Share");
+  const other = nseEntry("DIVIDEND", "Dividend - Rs 2 Per Share", 1, "2025-06-10");
+  assertEquals(readNse(split, nseEntry("BONUS", "Bonus 1:1", undefined), dividend, other), {
+    ok: true, dividends: [{ ex_date: "2026-06-10", amount: 46 }, { ex_date: "2025-06-10", amount: 2 }], splits: [], unread: 2,
+  });
+  assertEquals(readNse(split, nseEntry("DIVIDEND", "Interim Dividend"), dividend, other), {
+    ok: true, dividends: [{ ex_date: "2025-06-10", amount: 2 }], splits: [{ effective_date: "2026-06-10", ratio: 5 }], unread: 2,
+  });
+  // With no day of its own it says nothing of any other's.
+  assertEquals(readNse(dividend, nseEntry("DIVIDEND", "Interim Dividend", 1, "")).dividends.length, 1);
+});
+
 Deno.test("NSE: other actions are ignored, and an entry with no readable date is left out", () => {
   const others = ["Buy Back", "Rights 3:25 @ Premium Rs 10/-", "Annual General Meeting"].map((p) => nseEntry("OTHER", p));
   assertEquals(readNse(...others), { ok: true, dividends: [], splits: [], unread: 0 });

@@ -6334,6 +6334,36 @@ begin
   raise notice 'D4-15 ok: two splits close together stay two';
 end $$;
 
+-- D4-16: a split whose day Yahoo changes is one split too, whether NSE had it
+-- there already (A) or moved as well (B). An answer of Yahoo's that only
+-- leaves one out, or lists none, takes nothing away (C).
+do $$
+declare t date := household_today(); h uuid := 'd4b00000-0000-0000-0000-000000000016'; paid jsonb := jsonb_build_array(pg_temp.d4_div(household_today() - 20, 10));
+  shrunk jsonb := jsonb_build_array(pg_temp.d4_div(household_today() - 20, 2)); s text;
+begin
+  perform pg_temp.d4_holding(h, 'D416A.NS');
+  foreach s in array array['D416A.NS', 'D416B.NS'] loop
+    perform pg_temp.d4_yahoo(s, 'splits', jsonb_build_array(pg_temp.d4_split(t - 9, 5)), now() - interval '2 days');
+    perform pg_temp.d4_yahoo(s, 'dividends', shrunk, now() - interval '2 days');
+    perform pg_temp.d4_nse(s, paid, jsonb_build_array(pg_temp.d4_split(case when s = 'D416A.NS' then t - 10 else t - 9 end, 5)), now() - interval '2 days');
+    perform pg_temp.d4_yahoo(s, 'splits', jsonb_build_array(pg_temp.d4_split(t - 10, 5)));
+    perform pg_temp.d4_yahoo(s, 'dividends', shrunk);
+    perform pg_temp.d4_nse(s, paid, jsonb_build_array(pg_temp.d4_split(t - 10, 5)));
+  end loop;
+  perform pg_temp.d4_yahoo('D416C.NS', 'splits', jsonb_build_array(pg_temp.d4_split(t - 90, 2), pg_temp.d4_split(t - 14, 3), pg_temp.d4_split(t - 10, 5)), now() - interval '2 days');
+  perform pg_temp.d4_yahoo('D416C.NS', 'splits', jsonb_build_array(pg_temp.d4_split(t - 10, 5)), now() - interval '1 day');
+  perform pg_temp.d4_yahoo('D416C.NS', 'splits', '[]');
+  perform earn_dividends();
+  if (not ((select jsonb_agg(jsonb_build_array(symbol, effective_date, ratio) order by symbol, effective_date) from dividend_splits where symbol like 'D416%')
+      = jsonb_build_array(jsonb_build_array('D416A.NS', t - 10, 5), jsonb_build_array('D416B.NS', t - 10, 5),
+        jsonb_build_array('D416C.NS', t - 90, 2), jsonb_build_array('D416C.NS', t - 14, 3), jsonb_build_array('D416C.NS', t - 10, 5))
+      and (select array_agg(distinct amount) from dividend_events where symbol like 'D416%') = array[10::numeric]
+      and (select per_share = 10 and expected_gross = 1000 from holding_dividends where holding_id = h))) is not false then
+    raise exception 'D4-16 FAILED: %, %, %', pg_temp.d4_known('D416A.NS'), pg_temp.d4_known('D416B.NS'), pg_temp.d4_known('D416C.NS') -> 'splits';
+  end if;
+  raise notice 'D4-16 ok: a split whose day Yahoo changes is one split';
+end $$;
+
 -- ---------------------------------------------------------------------------
 -- Dividend tax years (SHR-366), part 1. Member 2222…00b7 of household 1111…
 -- owns every holding below; returns and statements are hers. Each refused
