@@ -551,8 +551,10 @@ declare cmd text; sched text;
 begin
   select command, schedule into cmd, sched from cron.job where jobname = 'weekday-price-refresh';
   if (cmd is null) is not false then raise exception 'QA-#7 FAILED: the migrations do not create weekday-price-refresh'; end if;
-  if (sched <> '0 23 * * 0,1,2,3,4') is not false then
-    raise exception 'QA-#7 FAILED: weekday-price-refresh runs on %, expected weekdays at 23:00', sched;
+  -- 3am in Dubai, Monday to Saturday: Saturday's run records Friday's close
+  -- (SHR-482).
+  if (sched <> '0 23 * * 0,1,2,3,4,5') is not false then
+    raise exception 'QA-#7 FAILED: weekday-price-refresh runs on %, expected 23:00 from Sunday to Friday', sched;
   end if;
   if (position('/functions/v1/price-refresh' in cmd) = 0) is not false then
     raise exception 'QA-#7 FAILED: weekday-price-refresh does not call the price-refresh function';

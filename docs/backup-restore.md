@@ -127,7 +127,7 @@ Several things live outside the `public` schema and are missed by the obvious
   them the functions deploy and run and every outbound call fails. Also
   re-provisioned, see §5.
 - **`cron.job`** (4: `daily-fd-accrual` 23:00, `daily-recurring-nudge-check`
-  05:00, `weekday-price-refresh` 23:00 Sun–Thu, `daily-dividend-refresh` 01:30).
+  05:00, `weekday-price-refresh` 23:00 Sun–Fri, `daily-dividend-refresh` 01:30).
   All four are created by the
   migrations now — `daily-fd-accrual` was scheduled by hand and existed in no
   migration, so a rebuilt project simply never accrued fixed-deposit interest

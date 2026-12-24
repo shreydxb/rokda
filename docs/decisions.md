@@ -787,8 +787,11 @@ UTC day too.
 - **Screens still read the browser's clock** for "this month" and "due soon".
   In Dubai that is the household's day. A member looking from another zone
   sees their own day there, but the dates the forms offer are Dubai's.
-- **Price history is dated the Dubai day it was fetched.** The weekday run at
-  03:00 Dubai used to be dated the day before. The month-end check-in shows
+- **Price history is dated the Dubai day it was fetched.** The run at 03:00
+  Dubai used to be dated the day before. It runs from Monday to Saturday, so
+  each close is on record the next morning: until December 2026 there was no
+  Saturday run, Friday's close was first recorded on Monday, and the weekend
+  showed Thursday's prices (SHR-482). The month-end check-in shows
   the Dubai date a balance was confirmed.
 
 ## Rupee balances follow the rate
