@@ -891,5 +891,12 @@
   "fingerprint": "16f3507ec938c7766e303bd5886b8699",
   "framingFingerprint": "1ed483f6cb98370b29ec3b1f71ff1b1f",
   "fingerprintVersion": 2
+ },
+ {
+  "version": "20261224115348",
+  "name": "price_attempted_at",
+  "fingerprint": "ebb15a3407f76f0080569c7c6a0d886a",
+  "framingFingerprint": "21eb842ec403b9c9dc45db8578abdac1",
+  "fingerprintVersion": 2
  }
 ]
