@@ -1446,7 +1446,9 @@ desktop and a phone viewport against a stubbed Supabase. It checks for
 console errors, raw values such as "NaN" in the page, and sideways scrolling,
 plus focus, theme, the Content-Security-Policy and the receipt viewer. It was
 only ever run by hand. It now runs on every push and pull request (the
-`browser` job), and keeps its screenshots for a week. In CI a failing test is
+`browser` job), and keeps its screenshots for a week, with one of the page as
+it was when a test failed. The repository is public, so anyone can download
+them: the browser tests show made-up data only. In CI a failing test is
 retried once and reported as flaky if the retry passes; locally there is no
 retry.
 
