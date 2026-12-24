@@ -59,6 +59,11 @@ or cash account, both balances move, each in its own currency:
   stays marked not confirmed. Moving one side only would make net worth jump.
 - All five transfer functions, and the bot's, go through one helper in the
   database. Each movement is kept in the balance history.
+- The bot's check of a broker's holdings statement counts such a transfer as the
+  fund having moved (`fundMovedSince` in `statementMessages.ts`). Otherwise the cash
+  on a statement from before a top-up would be offered, and a yes would wipe the
+  top-up out.
+- *My call:* a move between two brokers' funds is left out and works as today.
 - The form says what will happen before saving: "Dollar broker funds: USD 100 →
   USD 1,100. Current account stays: confirmed after this day."
 
@@ -107,9 +112,9 @@ and new averages first. It gets no setting on screen.
   actual tax on the next working day. Only the final charge counts; the
   provisional lines are never read as tax.
 - After an Indian sale is saved, the bot says it will ask for the tax. From the
-  second morning it asks once a day, with the day's other questions, until the tax
-  is given or 7 days have passed since the sale was saved. The app keeps showing the sale as awaiting its
-  tax.
+  second morning it asks once a day, with the day's other questions, until the
+  tax is given or 7 days have passed since the sale was saved. The app keeps
+  showing the sale as awaiting its tax.
 - The answer can be a screenshot of the ledger sent as a reply, "tax 120", or a
   **No tax** button for a sale at a loss.
 - The bot shows the fix with the database's figures: tax, charges, profit after
@@ -123,15 +128,20 @@ and new averages first. It gets no setting on screen.
 ## Checks
 
 - Database cases first: both balances move; one stays when confirmed since; change,
-  delete, unlink and join; a transfer from before this change; net worth level across
+  delete, unlink and join; a transfer from before this change; a statement older than a
+  top-up doesn't offer its cash; net worth level across
   a top-up at 3.6725, and otherwise off only by the difference in rate; and a second
   save adds nothing.
 - The bot: a receipt photo is still an expense, a trade photo never is, and a
   provisional tax line is never read as tax.
 - Fixtures copy the samples' layout with invented figures. Samples stay on the
   Linear issue.
-- `docs/decisions.md`: "Account balances are manual snapshots" says that a broker
-  transfer moves balances, beside the exceptions it already has.
+- `docs/decisions.md`: a new section for this, and a note at the top of each one it
+  changes: "Account balances are manual snapshots", "A broker's cash is an account",
+  "A broker statement is checked as of its own day", "The bot records transfers",
+  "Transfers are neither income nor spending", "A joined transfer's sides keep their
+  own rupees", and "A PPF account is kept by its rules" where it says how a transfer
+  is edited.
 
 ## Build sessions
 

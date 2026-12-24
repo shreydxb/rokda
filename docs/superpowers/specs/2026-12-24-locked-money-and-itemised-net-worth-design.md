@@ -58,12 +58,15 @@ reachable, since one can be broken early.
 - A year's spending and goals are paid from the pot less what is held back:
   each PPF not yet matured, plus the emergency fund.
 - A PPF is reachable from the first year that starts on or after its maturity.
-  One that matures in April counts from the next January, because the plan takes
-  a year's spending at its start.
+  One that matures on 31 March 2029 counts from 2030, because the plan takes a
+  year's spending at its start.
 - Its held-back value grows as the plan's invested money does, market fall
   included, and follows the rupee case.
 - The emergency fund is the target of every goal marked as kept and not done, in
   today's money. It is held back in every year and never grows.
+- While work goes on, a year that spends more than it earns also draws on the pot.
+  Any part of that which only held-back money could cover is a shortfall in that
+  year. With nothing held back, such a year is carried on as today.
 - The pot itself, and so net worth and the chart, does not change.
 - "Needed then" (`potNeededAt`) counts both. It starts at the stop year, so it is
   given what a PPF still locked then is worth by then. "Short by" stays the
@@ -74,7 +77,9 @@ reachable, since one can be broken early.
 **What Plan says:**
 
 - When only a lock causes the gap: "Short in 2041: the rest is locked until
-  2044."
+  2044," where 2044 is the first year it can be used. The same words replace "runs
+  out" wherever it is said: the verdict chips, the chart's marker, the year rows and
+  Overview's plan strip.
 - When only the emergency fund would cover it: "From 2071 it would use the
   emergency fund."
 - "Left at the end" says it includes the emergency fund.
@@ -82,8 +87,9 @@ reachable, since one can be broken early.
 **Known limit.** Deposits still to be made into a PPF are counted as reachable.
 Plan's (i) says so.
 
-**Example.** The pot is 1,000: 300 in a PPF locked until 2030, and an emergency
-fund of 100. In 2028 the plan can spend 600; in 2030, 900.
+**Example,** leaving growth out. The pot is 1,000: 300 in a PPF that matures on
+31 March 2029, and an emergency fund of 100. In 2028 and 2029 the plan can spend
+600; from 2030, 900.
 
 ## Part 2: every item on one list
 
@@ -94,7 +100,7 @@ A fold, "Every item", under the ledger on Net worth, for whoever is in view.
 | Name and owner | as in the ledger | as in Investments |
 | In its own currency | balance | units × price |
 | In the display currency | as counted; a card or loan as owed | as counted |
-| As of | the day the balance was confirmed | the day of the price |
+| As of | the day the balance was confirmed; today for a fixed deposit or a PPF | the day of the price |
 | Set by | App, Telegram, or Worked out | the price feed, or By hand |
 
 - Rows sit under Assets and Liabilities, and the total equals the figure at the
@@ -103,13 +109,16 @@ A fold, "Every item", under the ledger on Net worth, for whoever is in view.
   valued.
 - "Set by" is Worked out for a fixed deposit or a PPF. For other accounts it is the
   source of the latest `account_balance_events` row, and "Not recorded" with none.
-  Confirming an unchanged balance adds no such row, so only "As of" moves then.
+  Confirming an unchanged balance adds no such row, so only "As of" moves then. The
+  source `system` reads Rokda.
+- A holding on a price feed says so; any other says By hand.
 - *My call:* closed accounts and sold holdings are left out, as in the total.
 
 ## Checks
 
 - Unit tests first for the plan: a PPF before and after it matures, the rupee
-  case, the emergency fund held once, a pot smaller than the fund, and the solvers.
+  case, the emergency fund held once, a pot smaller than the fund, a working
+  year that spends more than it earns, and the solvers.
 - With no PPF and no kept goal, every plan figure is the same as before.
 - A section in `docs/decisions.md` for each part, and `docs/features.md`.
 

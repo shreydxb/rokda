@@ -54,12 +54,14 @@ once and never kept.
 - Each bank has a small layout: how a line looks, how a credit is marked, and
   where the period and balances are. A bank with no layout is told so, and CSV
   still works.
-- CSV reading comes from October's `src/lib/csvImport.js` (commit `504d131`): the
-  column guess, date order, and decimal point or comma.
+- CSV reading comes from October's `src/lib/csvImport.js`: the column guess, date
+  order, and decimal point or comma. It is commit `504d131`, after
+  `git fetch origin refs/pull/111/head`.
 - **Proof of a full read:** the opening balance plus the lines must give the
   closing balance. If not, the screen gives the difference and names the lines it
-  couldn't read, and the statement can't be reconciled from that file. A file
-  without both balances says it can't be proved.
+  couldn't read, and the statement can't be reconciled from that file. If the
+  file doesn't give both balances, the person types them from the statement; without
+  them it can be compared but not reconciled.
 - A file for another card or another period is refused, with the reason.
 
 **3. Compare.** Each statement line is matched to at most one record on the same
@@ -74,7 +76,7 @@ then the closer name.
 | Waiting in the Inbox | approve it with the statement's date and amount |
 | Missing | add it |
 | Card payment | left out |
-| In Rokda, not on the statement | open the record, or move it to the day after the statement closes when it will be on the next one; never deleted here |
+| In Rokda, not on the statement (transfers aren't listed) | open the record, or move it to the day after the statement closes when it will be on the next one; never deleted here |
 
 Any line can be left out by hand, such as a purchase made for someone else.
 
@@ -95,13 +97,14 @@ its refunds, without card payments, income or left-out lines.
 - Works out Rokda's spending for the period itself. Equal to the cent is
   Reconciled; anything else is Doesn't match.
 
-Each added record carries the statement it came from and a key made from its
-date, amount and description, unique per account. That is what makes a second try
-add nothing. Two identical lines on one day count as two.
+Each added record carries the statement it came from and a key, unique per account,
+made from its date, amount, description and how many identical lines came before it
+in the file (October's `withImportKeys`). So a second try adds nothing, and two
+identical lines on one day stay two.
 
-**5. Undo.** Removes the records that check added and nobody has changed since,
-then reopens the statement. It says what it left: changed records, approved Inbox
-entries, and date or amount fixes.
+**5. Undo.** Removes the records added from that statement, by every check of it,
+that nobody has changed since, then reopens the statement. It says what it left:
+changed records, approved Inbox entries, and date or amount fixes.
 
 *My call:* October's separate `import_batches` table isn't needed. A card has one
 row per statement already, and that row is the batch.
@@ -111,12 +114,14 @@ row per statement already, and that row is the batch.
 - The same check, opened from a current or savings account's drawer. The file
   gives the period.
 - Card payments and moves between the household's own accounts are left out.
-- Reconciled means something else here, since salary and transfers aren't spending:
-  Rokda's records for the period, money in less money out, equal the statement's
-  change in balance without the left-out lines. A rupee account is compared in
-  rupees.
+- Reconciled means something else here, since salary and transfers aren't
+  spending: Rokda's records for the period, money in less money out and without
+  its transfers, equal the statement's change in balance without the left-out
+  lines. A rupee account is compared in rupees.
 - After saving, the closing balance is offered as the account's balance on the
-  statement's last day. It isn't offered if the balance was confirmed since.
+  statement's last day. It isn't offered if the balance was confirmed since, or if a
+  transfer to or from a broker dated that day or later moved it (SHR-492): setting it
+  would undo that move.
 - A rupee account keeps the rupees and an estimated dirham figure at the day's
   rate, as records in rupees do today.
 - Its rows in `statement_reconciliations` show only in the account's drawer. Month
