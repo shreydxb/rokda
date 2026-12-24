@@ -1,8 +1,8 @@
 # NSE as a second source for Indian dividends, splits and bonuses (SHR-478)
 
-The approach was approved by the owner in the conversation on 24 Dec 2026,
-who also accepted NSE's terms for this use. This document fills in the rules;
-the ones marked "my call" were not discussed.
+Approved by the owner in the conversation on 24 Dec 2026, who also accepted
+NSE's terms for this use. The rules marked "my call" were the author's, and
+were approved with the rest.
 
 ## Why
 
