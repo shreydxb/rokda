@@ -1807,7 +1807,7 @@ begin
   if ((select count(*) from dividend_feed_status() where symbol = 'ABC') <> 1) is not false then
     raise exception 'dividend freshness RLS FAILED: a member could not read their own share''s feed state';
   end if;
-  if ((select array_agg(provider order by provider) from dividend_feed_status() where symbol = 'OURS.NS') = array['nse', 'yahoo']) is not true then
+  if (not ((select array_agg(provider order by provider) from dividend_feed_status() where symbol = 'OURS.NS') = array['nse', 'yahoo'])) is not false then
     raise exception 'dividend freshness RLS FAILED: a member could not read both checks of their Indian share';
   end if;
   begin
