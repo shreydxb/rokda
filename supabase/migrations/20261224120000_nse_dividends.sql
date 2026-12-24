@@ -13,10 +13,23 @@
 alter table dividend_events add column nse_amount numeric(18,6) check (nse_amount > 0);
 comment on column dividend_events.nse_amount is
   'What NSE lists for this ex-date, per share as paid; null when it lists none. It decides which splits Yahoo''s amount is multiplied back by, and is shown where it differs.';
-alter table dividend_splits add column yahoo_ratio numeric(18,8) check (yahoo_ratio > 0);
-comment on column dividend_splits.yahoo_ratio is
-  'The ratio Yahoo lists for this split, null when it lists none. `ratio` is the one that counts: NSE''s where it lists the split.';
-update dividend_splits set yahoo_ratio = ratio where source = 'yahoo';
+
+-- Each source's splits of an Indian share, as it gives them: its own day and
+-- its own ratio. dividend_splits is worked out afresh from the two lists
+-- after every answer (private.merge_splits), so a day either source changes
+-- leaves nothing behind. The feed's own bookkeeping: no member reads it.
+create table dividend_split_listings (
+  symbol text not null,
+  source text not null check (source in ('yahoo', 'nse')),
+  effective_date date not null,
+  ratio numeric(18,8) not null check (ratio > 0),
+  last_seen_at timestamptz not null,
+  primary key (symbol, source, effective_date)
+);
+alter table dividend_split_listings enable row level security;
+revoke all on dividend_split_listings from anon, authenticated;
+insert into dividend_split_listings (symbol, source, effective_date, ratio, last_seen_at)
+select symbol, 'yahoo', effective_date, ratio, last_seen_at from dividend_splits where source = 'yahoo';
 
 alter table dividend_events drop constraint dividend_events_source_check;
 alter table dividend_events add constraint dividend_events_source_check check (source in ('alphavantage', 'yahoo', 'nse'));
@@ -29,10 +42,9 @@ alter table dividend_feed_state add constraint dividend_feed_state_provider_chec
 -- 2. The amount on the ex-date's basis
 -- ---------------------------------------------------------------------------
 
--- The product of the ratios of a share's splits after an ex-date and before a
--- day: every split known, or only as Yahoo lists them.
-drop function private.split_factor_after(text, date, date);
-create function private.split_factor_after(p_symbol text, p_ex_date date, p_before date, p_yahoo_only boolean)
+-- As private.split_factor_after, by the splits Yahoo lists on Yahoo's own
+-- days: the ones it had applied to an amount it gave before p_before.
+create function private.yahoo_split_factor_after(p_symbol text, p_ex_date date, p_before date)
 returns numeric
 language plpgsql
 stable
@@ -43,9 +55,8 @@ declare
   v_ratio numeric;
 begin
   for v_ratio in
-    select case when p_yahoo_only then s.yahoo_ratio else s.ratio end from public.dividend_splits s
-    where s.symbol = p_symbol and s.effective_date > p_ex_date and s.effective_date < coalesce(p_before, 'infinity'::date)
-      and (s.yahoo_ratio is not null or not p_yahoo_only)
+    select l.ratio from public.dividend_split_listings l
+    where l.symbol = p_symbol and l.source = 'yahoo' and l.effective_date > p_ex_date and l.effective_date < coalesce(p_before, 'infinity'::date)
   loop
     v_factor := v_factor * v_ratio;
   end loop;
@@ -75,8 +86,8 @@ as $$
       end as factor
     from public.dividend_events ev
     cross join lateral (select
-      private.split_factor_after(ev.symbol, ev.ex_date, ev.source_fetched_on, false) as every_split,
-      private.split_factor_after(ev.symbol, ev.ex_date, ev.source_fetched_on, true) as yahoos) f
+      private.split_factor_after(ev.symbol, ev.ex_date, ev.source_fetched_on) as every_split,
+      private.yahoo_split_factor_after(ev.symbol, ev.ex_date, ev.source_fetched_on) as yahoos) f
     where ev.symbol = p_symbol
   ) x
   where e.id = x.id and (e.source_factor is distinct from x.factor or e.amount is distinct from round(e.source_amount * x.factor, 6));
@@ -86,10 +97,50 @@ $$;
 -- 3. Recording what the sources return
 -- ---------------------------------------------------------------------------
 
+-- Works out the splits that count for an Indian share from what each source
+-- lists. A split NSE lists counts on its day and at its ratio (it gives a
+-- split and a bonus on one day, where Yahoo loses one), and stands for at most
+-- one of Yahoo's within a week of it: one on the same day, else one of the
+-- same ratio, else the nearest. Every other split of Yahoo's counts as its own.
+create function private.merge_splits(p_symbol text, p_now timestamptz)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_pair record;
+  v_yahoo date[] := '{}';
+  v_nse date[] := '{}';
+begin
+  for v_pair in
+    select y.effective_date as yahoo, n.effective_date as nse
+    from public.dividend_split_listings y
+    join public.dividend_split_listings n on n.symbol = y.symbol and n.source = 'nse' and abs(n.effective_date - y.effective_date) <= 7
+    where y.symbol = p_symbol and y.source = 'yahoo'
+    order by n.effective_date <> y.effective_date, n.ratio <> y.ratio, abs(n.effective_date - y.effective_date), y.effective_date, n.effective_date
+  loop
+    if v_pair.yahoo <> all (v_yahoo) and v_pair.nse <> all (v_nse) then
+      v_yahoo := v_yahoo || v_pair.yahoo;
+      v_nse := v_nse || v_pair.nse;
+    end if;
+  end loop;
+
+  delete from public.dividend_splits s
+  where s.symbol = p_symbol and not exists (
+    select 1 from public.dividend_split_listings l
+    where l.symbol = p_symbol and l.effective_date = s.effective_date and (l.source = 'nse' or l.effective_date <> all (v_yahoo)));
+  insert into public.dividend_splits (symbol, effective_date, ratio, source, first_seen_at, last_seen_at)
+  select p_symbol, l.effective_date, l.ratio, l.source, p_now, l.last_seen_at
+  from public.dividend_split_listings l
+  where l.symbol = p_symbol and (l.source = 'nse' or l.effective_date <> all (v_yahoo))
+  on conflict (symbol, effective_date) do update set ratio = excluded.ratio, source = excluded.source, last_seen_at = excluded.last_seen_at;
+end;
+$$;
+
 -- As 20261102181711_dividends has it, with three changes: one check of a
--- share at a time, so two sources recorded together each see the other's; a
--- split NSE lists keeps NSE's date and ratio; and Yahoo's check doesn't count
--- a dividend only NSE lists as missed.
+-- share at a time, so two sources recorded together each see the other's;
+-- Yahoo's splits are kept as its own and merged with NSE's; and Yahoo's check
+-- doesn't count a dividend only NSE lists as missed.
 create or replace function public.record_dividend_fetch(
   p_symbol text, p_provider text, p_kind text, p_result jsonb, p_now timestamptz default clock_timestamp())
 returns jsonb
@@ -100,7 +151,6 @@ as $$
 declare
   v_items jsonb := p_result -> 'items';
   v_item jsonb;
-  v_split record;
   v_today date := (p_now at time zone 'Asia/Dubai')::date;
   v_currency text;
   v_old public.dividend_events%rowtype;
@@ -158,26 +208,21 @@ begin
   end if;
 
   if p_kind = 'splits' then
-    -- Two splits on one date are one split of both ratios. One NSE lists
-    -- within a week is the same split: NSE's date and ratio stand, with what
-    -- Yahoo says beside them.
-    for v_split in
-      select (i ->> 'effective_date')::date as day, round(exp(sum(ln((i ->> 'ratio')::numeric)))::numeric, 8) as ratio
+    -- Two splits on one date are one split of both ratios.
+    if p_provider = 'yahoo' then
+      insert into public.dividend_split_listings (symbol, source, effective_date, ratio, last_seen_at)
+      select p_symbol, 'yahoo', (i ->> 'effective_date')::date, round(exp(sum(ln((i ->> 'ratio')::numeric)))::numeric, 8), p_now
       from jsonb_array_elements(v_items) i
-      group by 1 order by 1
-    loop
-      update public.dividend_splits set yahoo_ratio = v_split.ratio
-      where p_provider = 'yahoo' and symbol = p_symbol and effective_date = (
-        select n.effective_date from public.dividend_splits n
-        where n.symbol = p_symbol and n.source = 'nse' and abs(n.effective_date - v_split.day) <= 7
-        order by abs(n.effective_date - v_split.day), n.effective_date limit 1);
-      if not found then
-        insert into public.dividend_splits (symbol, effective_date, ratio, yahoo_ratio, source, first_seen_at, last_seen_at)
-        values (p_symbol, v_split.day, v_split.ratio, case when p_provider = 'yahoo' then v_split.ratio end, p_provider, p_now, p_now)
-        on conflict (symbol, effective_date) do update set
-          ratio = excluded.ratio, yahoo_ratio = excluded.yahoo_ratio, source = excluded.source, last_seen_at = excluded.last_seen_at;
-      end if;
-    end loop;
+      group by (i ->> 'effective_date')::date
+      on conflict (symbol, source, effective_date) do update set ratio = excluded.ratio, last_seen_at = excluded.last_seen_at;
+      perform private.merge_splits(p_symbol, p_now);
+    else
+      insert into public.dividend_splits (symbol, effective_date, ratio, source, first_seen_at, last_seen_at)
+      select p_symbol, x.effective_date, round(exp(sum(ln(x.ratio)))::numeric, 8), p_provider, p_now, p_now
+      from (select (i ->> 'effective_date')::date as effective_date, (i ->> 'ratio')::numeric as ratio from jsonb_array_elements(v_items) i) x
+      group by x.effective_date
+      on conflict (symbol, effective_date) do update set ratio = excluded.ratio, source = excluded.source, last_seen_at = excluded.last_seen_at;
+    end if;
     -- A splits check answers the question a changed past amount raised.
     update public.dividend_feed_state set needs_splits = false
     where symbol = p_symbol and provider = p_provider and kind = 'dividends';
@@ -256,7 +301,6 @@ declare
   v_dividends jsonb := p_result -> 'dividends';
   v_splits jsonb := p_result -> 'splits';
   v_today date := (p_now at time zone 'Asia/Dubai')::date;
-  v_split record;
   v_error text;
 begin
   if p_symbol is null or btrim(p_symbol) = '' then
@@ -292,29 +336,26 @@ begin
     return jsonb_build_object('ok', true, 'failed', true, 'listed', 0);
   end if;
 
-  -- An announced split has no day behind it yet: one NSE no longer lists was
-  -- moved or withdrawn, and would count twice beside its new day.
-  delete from public.dividend_splits s
-  where s.symbol = p_symbol and s.source = 'nse' and s.yahoo_ratio is null and s.effective_date > v_today
-    and not exists (select 1 from jsonb_array_elements(v_splits) i where (i ->> 'effective_date')::date = s.effective_date);
-  -- Two on one day (a split and a bonus) are one split of both ratios. The
-  -- split Yahoo lists within a week is the same one, and takes NSE's day.
-  for v_split in
-    select (i ->> 'effective_date')::date as day, round(exp(sum(ln((i ->> 'ratio')::numeric)))::numeric, 8) as ratio
-    from jsonb_array_elements(v_splits) i
-    group by 1 order by 1
-  loop
-    if not exists (select 1 from public.dividend_splits where symbol = p_symbol and effective_date = v_split.day and source = 'nse') then
-      update public.dividend_splits set effective_date = v_split.day
-      where symbol = p_symbol and effective_date = (
-        select y.effective_date from public.dividend_splits y
-        where y.symbol = p_symbol and y.source = 'yahoo' and abs(y.effective_date - v_split.day) <= 7
-        order by abs(y.effective_date - v_split.day), y.effective_date limit 1);
-    end if;
-    insert into public.dividend_splits (symbol, effective_date, ratio, source, first_seen_at, last_seen_at)
-    values (p_symbol, v_split.day, v_split.ratio, 'nse', p_now, p_now)
-    on conflict (symbol, effective_date) do update set ratio = excluded.ratio, source = excluded.source, last_seen_at = excluded.last_seen_at;
-  end loop;
+  -- A split NSE leaves out has moved if NSE only ever announced it (it wasn't
+  -- listed on or after its day), or if a day new to NSE's list is within a
+  -- week of it. Any other was only not read this time, and stays.
+  delete from public.dividend_split_listings l
+  where l.symbol = p_symbol and l.source = 'nse'
+    and not exists (select 1 from jsonb_array_elements(v_splits) i where (i ->> 'effective_date')::date = l.effective_date)
+    and ((l.last_seen_at at time zone 'Asia/Dubai')::date < l.effective_date
+      or exists (
+        select 1 from jsonb_array_elements(v_splits) i
+        where abs((i ->> 'effective_date')::date - l.effective_date) <= 7
+          and not exists (
+            select 1 from public.dividend_split_listings k
+            where k.symbol = p_symbol and k.source = 'nse' and k.effective_date = (i ->> 'effective_date')::date)));
+  -- Two on one day (a split and a bonus) are one split of both ratios.
+  insert into public.dividend_split_listings (symbol, source, effective_date, ratio, last_seen_at)
+  select p_symbol, 'nse', (i ->> 'effective_date')::date, round(exp(sum(ln((i ->> 'ratio')::numeric)))::numeric, 8), p_now
+  from jsonb_array_elements(v_splits) i
+  group by (i ->> 'effective_date')::date
+  on conflict (symbol, source, effective_date) do update set ratio = excluded.ratio, last_seen_at = excluded.last_seen_at;
+  perform private.merge_splits(p_symbol, p_now);
 
   -- Two on one ex-date (an ordinary and a special one) are one of both amounts.
   insert into public.dividend_events as e (
@@ -400,6 +441,7 @@ as $$
   order by s.symbol, s.provider, s.kind;
 $$;
 
-revoke execute on function private.split_factor_after(text, date, date, boolean) from public, anon, authenticated;
+revoke execute on function private.yahoo_split_factor_after(text, date, date) from public, anon, authenticated;
+revoke execute on function private.merge_splits(text, timestamptz) from public, anon, authenticated;
 revoke execute on function public.record_nse_actions(text, jsonb, timestamptz) from public, anon, authenticated;
 grant execute on function public.record_nse_actions(text, jsonb, timestamptz) to service_role;

@@ -1815,6 +1815,16 @@ begin
     raise exception 'dividend freshness RLS FAILED: a member recorded an answer of NSE''s';
   exception when insufficient_privilege then null;
   end;
+  begin
+    perform 1 from dividend_split_listings;
+    raise exception 'dividend freshness RLS FAILED: a member read each source''s own splits';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into dividend_split_listings (symbol, source, effective_date, ratio, last_seen_at) values ('OURS.NS', 'nse', '2026-10-01', 5, now());
+    raise exception 'dividend freshness RLS FAILED: a member wrote a source''s split';
+  exception when insufficient_privilege then null;
+  end;
   if (exists (select 1 from dividend_feed_status() where symbol in ('XYZ', 'THEIRS.NS'))) is not false then
     raise exception 'dividend freshness RLS FAILED: a member read another household''s share';
   end if;

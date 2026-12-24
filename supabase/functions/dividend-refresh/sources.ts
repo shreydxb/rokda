@@ -179,13 +179,14 @@ export type NseResult =
   | { ok: false; error: string };
 
 // "Interim Dividend - Rs 11 Per Share/ Special Dividend - Rs 46 Per Share" is
-// 57. Null unless every dividend named has an amount read whole: a comma
-// ("Rs 1,000") must not read as 1.
+// 57. Null unless every dividend named has an amount read whole ("Rs 1,000"
+// must not read as 1, nor "Rs 1.50," as 1), and every amount is a dividend's.
 function nseAmount(purpose: string): number | null {
-  const amounts = [...purpose.matchAll(/Dividend\s*-?\s*R[se]\.?\s*(\d+(?:\.\d+)?)(?![\d,])/gi)].map((m) => Number(m[1]));
+  const amounts = [...purpose.matchAll(/Dividend\s*-?\s*R[se]\.?\s*(\d+(?:\.\d+)?)(?!\.?\d|,)/gi)].map((m) => Number(m[1]));
   const named = purpose.match(/dividend/gi)?.length ?? 0;
   const sum = Math.round(amounts.reduce((a, b) => a + b, 0) * 1e6) / 1e6;
-  return amounts.length === named && sum > 0 ? sum : null;
+  const rupees = purpose.match(/R[se]\.?\s*\d/gi)?.length ?? 0;
+  return amounts.length === named && amounts.length === rupees && sum > 0 ? sum : null;
 }
 
 // New shares per old one: "Bonus 1:2" is one more for every two held. NSE's

@@ -198,7 +198,11 @@ Deno.test("NSE: a dividend's amount is every amount in its wording", () => {
 });
 
 Deno.test("NSE: a dividend whose amount can't be read in full is left out, never read short", () => {
-  for (const purpose of ["Interim Dividend", "Dividend - Rs 5 Per Share/Special Dividend", "Dividend - Rs 1,000 Per Share"]) {
+  const partly = [
+    "Interim Dividend", "Dividend - Rs 5 Per Share/Special Dividend", "Dividend - Rs 1,000 Per Share", "Dividend - Rs 1.50, Per Share",
+    "Interim Dividend - Rs 1.50, Special Dividend - Rs 2 Per Share", "Interim Dividend - Rs 5 Per Share / Special - Rs 10 Per Share",
+  ];
+  for (const purpose of partly) {
     const { dividends, unread } = readNse(nseEntry("DIVIDEND", purpose), nseEntry("DIVIDEND", "Dividend - Rs 2 Per Share", 1, "2025-06-10"));
     assertEquals([dividends, unread], [[{ ex_date: "2025-06-10", amount: 2 }], 1], purpose);
   }

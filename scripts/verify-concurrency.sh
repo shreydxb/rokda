@@ -356,9 +356,9 @@ echo "verify-concurrency: Yahoo and NSE recorded at once (SHR-478)"
 overlap a "select record_dividend_fetch('BOTH.NS', 'yahoo', 'splits', '{\"ok\": true, \"items\": [{\"effective_date\": \"2026-10-16\", \"ratio\": 5}]}');" &
 overlap b "select record_nse_actions('BOTH.NS', '{\"ok\": true, \"dividends\": [], \"splits\": [{\"effective_date\": \"2026-10-15\", \"ratio\": 5}]}');" &
 wait
-splits=$(psql -At -d "$DB" -c "select string_agg(effective_date || ' ' || source || ' ' || ratio::int || ' ' || coalesce(yahoo_ratio::int::text, '-'), ';' order by effective_date) from dividend_splits where symbol = 'BOTH.NS'")
+splits=$(psql -At -d "$DB" -c "select string_agg(effective_date || ' ' || source || ' ' || ratio::int, ';' order by effective_date) from dividend_splits where symbol = 'BOTH.NS'")
 told=$(replies '"ok": (true|false)')
-if [ "$splits;$told" = '2026-10-15 nse 5 5;"ok": true exit 0,"ok": true exit 0' ]; then
+if [ "$splits;$told" = '2026-10-15 nse 5;"ok": true exit 0,"ok": true exit 0' ]; then
   echo "  ok   one split recorded by both sources at once is kept once ($splits)"
 else
   echo "  FAIL one split recorded by both sources at once left $splits and replies $told" >&2
