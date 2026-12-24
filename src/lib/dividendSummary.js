@@ -523,7 +523,8 @@ export function feedDifferences(input) {
 // The Feed chip (the revamp, phase 5c): when the feed last checked, across
 // the markets, each market's own check for its pop-over, and the symbols
 // failing, so the chip can turn amber and name one. NSE's checks come apart:
-// no figure depends on them, so they never turn it.
+// nothing earned or received depends on them, only what is announced, so
+// they never turn it.
 export function feedStamp(input) {
   const markets = feedFreshness(input);
   const checks = markets.map((m) => m.lastSuccessAt).filter(Boolean).sort();

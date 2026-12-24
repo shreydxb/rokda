@@ -6665,7 +6665,8 @@ way. NSE now runs a free public server that has both (SHR-478; design:
   symbol sent already encoded.
 - **What can't be read whole is left out.** Amounts and ratios come from
   NSE's wording, because its own factor is rounded. A dividend with an amount
-  missing, or a bonus in debentures, is counted and skipped, never guessed.
+  missing, or a bonus in debentures, is counted and skipped, never guessed,
+  and so are that day's others of its kind, which would pass for the whole.
 - **A past amount needs NSE's agreement.** Yahoo's amount is worked back
   with every split known only when that gives what NSE says was paid, within
   half a percent. NSE can list a split before Yahoo has adjusted for it, and
@@ -6677,12 +6678,15 @@ way. NSE now runs a free public server that has both (SHR-478; design:
   twice, which made past dividends five times too big. Yahoo's amounts are
   worked back by Yahoo's own dates.
 - **One split, one row.** A split NSE lists stands for at most one of Yahoo's
-  within a week of it, on NSE's day and at its ratio. One NSE had only
-  announced is removed when it stops listing it, since its day can still move.
+  within a week of it, on NSE's day and at its ratio. When either source
+  changes a split's day, the old day goes. So does one NSE had only announced
+  and stops listing. Any other a source leaves out stays.
   A split and a bonus a member recorded as two trades match the one ratio the
   feed gives.
-- **The chip stays quiet about NSE.** No figure depends on it, and an old
-  difference would keep the chip amber for two years. NSE's checks and the
+- **The chip stays quiet about NSE.** Nothing earned or received depends on
+  it, and an old difference would keep the chip amber for two years. Only an
+  announced dividend does: with NSE's checks failing, one that was moved or
+  cancelled stays in "Coming up" until its ex-date. NSE's checks and the
   differences are behind it. A dividend Yahoo hasn't listed a week after its
   ex-date is among them, to add by hand, unless Yahoo has the same amount
   within a week of that date.

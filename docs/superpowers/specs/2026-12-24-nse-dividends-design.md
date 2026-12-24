@@ -83,9 +83,9 @@ ABC, 13 Jun: Yahoo ₹1.26 a share, NSE ₹1.30
 XYZ, 2 Dec: NSE ₹3 a share, not on Yahoo
 ```
 
-An NSE failure or a difference never turns the chip amber (my call): the
-figures don't depend on NSE, and an old difference would keep it amber for two
-years. A failing NSE check says in the details when it last worked.
+An NSE failure or a difference never turns the chip amber (my call): nothing
+earned or received depends on NSE, and an old difference would keep it amber
+for two years. A failing NSE check says in the details when it last worked.
 
 ## Rules
 
@@ -107,7 +107,8 @@ years. A failing NSE check says in the details when it last worked.
   another symbol, or is empty for a share Yahoo lists dividends or splits for.
   A failed answer changes nothing.
 - An entry left out changes nothing either, and is counted in the run's answer.
-  So is one with an amount that isn't a dividend's ("Special - Rs 10").
+  So is one with an amount that isn't a dividend's ("Special - Rs 10"), and
+  the day's others of its kind, which would pass for the whole.
 
 **Announced dividends**
 
@@ -130,9 +131,9 @@ years. A failing NSE check says in the details when it last worked.
 - The same split dated up to seven days apart by the two is one split, kept at
   NSE's date (my call), so it is never applied twice. One of NSE's stands for
   at most one of Yahoo's.
-- NSE lists a split before its day, and the day can move. One it leaves out is
-  removed if NSE had only announced it, or if a new date within a week takes
-  its place. Otherwise the entry just wasn't read, and it stays.
+- Either source can change a split's date. One it leaves out is removed if a
+  date new to its list is within a week of it, or if NSE had only announced
+  it. Otherwise the entry just wasn't given, and it stays.
 
 **The amount of a past dividend**
 
