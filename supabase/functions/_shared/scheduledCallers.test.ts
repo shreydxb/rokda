@@ -45,6 +45,9 @@ let requests: string[] = [];
 let feedHoldings: Record<string, unknown>[] = [];
 let yahooMeta: Record<string, unknown> = {};
 let holdingPatches: Record<string, unknown>[] = [];
+// The holdings each run marked as tried (SHR-475), kept apart from the
+// failures it saved.
+let attemptMarks: string[][] = [];
 // Each price the run writes through set_holding_price, and the filter each
 // read of the holdings asked for.
 let priceWrites: Record<string, unknown>[] = [];
@@ -115,18 +118,28 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   if (url.origin === SUPABASE_URL && url.pathname === "/rest/v1/rpc/set_holding_price") {
     if (refuse.has("set_holding_price")) return refusal("set_holding_price");
-    priceWrites.push(await req.json());
+    const write = await req.json();
+    priceWrites.push(write);
+    feedHoldings = feedHoldings.map((h) => (h.id === write.p_holding_id ? { ...h, price_fetched_at: write.p_fetched_at } : h));
     return json(3672.5);
   }
   if (url.origin === SUPABASE_URL && url.pathname === "/rest/v1/holdings") {
     if (req.method === "GET") {
       if (refuse.has("holdings GET")) return refusal("holdings GET");
       holdingFilters.push(url.searchParams.get("or"));
-      holdingOrders.push(url.searchParams.get("order"));
-      return json(feedHoldings);
+      const order = url.searchParams.get("order");
+      holdingOrders.push(order);
+      // As the database sorts: oldest first, a blank before any time.
+      const column = (order ?? "").split(".")[0];
+      const at = (h: Record<string, unknown>) => String(h[column] ?? "");
+      return json([...feedHoldings].sort((a, b) => (at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0)));
     }
     if (refuse.has("holdings PATCH")) return refusal("holdings PATCH");
-    holdingPatches.push(await req.json());
+    const patch = await req.json();
+    const ids = (url.searchParams.get("id") ?? "").replace(/^(eq\.|in\.\()/, "").replace(/\)$/, "").split(",");
+    feedHoldings = feedHoldings.map((h) => (ids.includes(String(h.id)) ? { ...h, ...patch } : h));
+    if ("price_attempted_at" in patch) attemptMarks.push(ids);
+    else holdingPatches.push(patch);
     return new Response(null, { status: 204 });
   }
   if (url.origin === SUPABASE_URL && url.pathname === "/rest/v1/accounts") {
@@ -241,6 +254,7 @@ function test(name: string, fn: () => Promise<void>): void {
       feedHoldings = [];
       yahooMeta = {};
       holdingPatches = [];
+      attemptMarks = [];
       priceWrites = [];
       holdingFilters = [];
       dividendSymbols = [];
@@ -536,7 +550,7 @@ test("price-refresh gives up on the exchange rate when it doesn't answer, and st
 });
 
 // A run has a fixed time (SHR-430). What it doesn't reach is left as it was,
-// and the next run starts with it: the holdings fetched longest ago go first.
+// and the next run starts with it: the holdings tried longest ago go first.
 // The nightly job stops waiting at 120 s (the cron's timeout_milliseconds),
 // and the run's writes come after its last request: the budget leaves them
 // twenty seconds, so the job's own record holds the answer.
@@ -545,11 +559,11 @@ test("price-refresh answers inside the nightly job's 120-second wait, with time 
   return Promise.resolve();
 });
 
-test("price-refresh reads the holdings fetched longest ago first", async () => {
+test("price-refresh reads the holdings tried longest ago first", async () => {
   feedHoldings = [RELIANCE];
   const res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET);
   await res.body?.cancel();
-  assertEquals(holdingOrders, ["price_fetched_at.asc.nullsfirst"]);
+  assertEquals(holdingOrders, ["price_attempted_at.asc.nullsfirst"]);
 });
 
 test("price-refresh leaves the holdings it has no time for, and says which", async () => {
@@ -564,6 +578,49 @@ test("price-refresh leaves the holdings it has no time for, and says which", asy
   assertEquals(holdingPatches.length, 1, "the holding not reached was marked failed");
   assertEquals(priceWrites, []);
   assertEquals(requests.filter((r) => r.includes("yahoo")).length, 1);
+});
+
+// SHR-475: with a provider down, the holdings that failed kept their place
+// ahead of the ones the run skipped, which could wait until it recovered.
+test("price-refresh starts with the holdings the last run skipped, before those it tried", async () => {
+  const last = (day: string) => ({ price_fetched_at: `${day}T00:00:00.000Z`, price_attempted_at: `${day}T00:00:00.000Z` });
+  feedHoldings = [
+    { ...feedHolding("answers", "yahoo", "AAA.NS", "INR"), ...last("2026-12-01") },
+    { ...feedHolding("stalls", "yahoo", "BBB.NS", "INR"), ...last("2026-12-02") },
+    { ...feedHolding("skipped", "yahoo", "CCC.NS", "INR"), ...last("2026-12-03") },
+  ];
+  // Time for one stalled request, not two, with room for a slow machine.
+  Object.assign(priceModule.timing, { requestMs: 200, budgetMs: 300 });
+  const asked: string[] = [];
+  providerAnswer["query1.finance.yahoo.com"] = (req, url) => {
+    const symbol = decodeURIComponent(url.pathname.split("/").pop()!);
+    asked.push(symbol);
+    return symbol === "BBB.NS" ? stall(req) : json({ chart: { result: [{ meta: { regularMarketPrice: 100 } }] } });
+  };
+  const first = await (await call(priceRefresh, "POST", null, SCHEDULER_SECRET)).json();
+  assertEquals([first.holdings.updated, first.holdings.failed, first.holdings.notReached], [1, 1, ["skipped"]]);
+  assertEquals(asked, ["AAA.NS", "BBB.NS"]);
+
+  asked.length = 0;
+  const second = await (await call(priceRefresh, "POST", null, SCHEDULER_SECRET)).json();
+  assertEquals(asked[0], "CCC.NS", "the skipped holding didn't go first");
+  assertEquals(second.holdings.notReached, []);
+  assertEquals(attemptMarks, [["answers", "stalls"], ["skipped", "answers", "stalls"]]);
+});
+
+test("price-refresh logs a refused mark, and still saves the prices", async () => {
+  feedHoldings = [RELIANCE];
+  refuse.add("holdings PATCH");
+  const logged: string[] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => void logged.push(args.join(" "));
+  try {
+    const body = await (await call(priceRefresh, "POST", null, SCHEDULER_SECRET)).json();
+    assertEquals([body.holdings.updated, body.holdings.failed], [1, 0]);
+  } finally {
+    console.error = original;
+  }
+  assertEquals(logged, ["Marking the holdings tried failed: refused holdings PATCH"]);
 });
 
 // Twelve Data's answer for every symbol asked, at 10: one symbol comes back as
