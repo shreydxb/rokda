@@ -290,15 +290,16 @@ async function refreshHoldings(deadline: number) {
   // start was undone) is priced whatever its units, so a zero typed by hand
   // values it at zero.
   //
-  // The holdings fetched longest ago come first, so the ones a run had no
-  // time for head the next run (SHR-430).
+  // The holdings tried longest ago come first, so the ones a run had no time
+  // for head the next run (SHR-430), ahead of those it tried and failed
+  // (SHR-475).
   const { data, error } = await supabase
     .from("holdings")
     .select("id, currency, price_symbol, price_provider, price_fetch_fail_count")
     .not("price_symbol", "is", null)
     .not("price_provider", "is", null)
     .or("quantity.is.null,quantity.gt.0,trades_version.lte.0")
-    .order("price_fetched_at", { ascending: true, nullsFirst: true });
+    .order("price_attempted_at", { ascending: true, nullsFirst: true });
   if (error) return { ok: false, error: error.message, updated: 0, failed: 0, notSaved: [], notReached: [], historyCaptured: 0 };
   const holdings = (data ?? []) as Holding[];
 
@@ -347,6 +348,12 @@ async function refreshHoldings(deadline: number) {
   const notSaved: string[] = [];
   const notReached: string[] = [];
   const nowIso = new Date().toISOString();
+
+  // Marked before the prices are written, so a run cut off part-way still
+  // gives the holdings it skipped their turn. If the database refuses this,
+  // only the next run's order is lost.
+  const tried = holdings.filter((h) => results.has(h.id)).map((h) => h.id);
+  if (tried.length) await supabase.from("holdings").update({ price_attempted_at: nowIso }).in("id", tried);
 
   // Saved and shown on Wealth; a network error quotes the request's address,
   // which carries Twelve Data's key (SHR-412). A failure the database won't

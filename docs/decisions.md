@@ -6220,8 +6220,12 @@ success.
     batches holds up no one else.
   - A request that couldn't finish in time isn't started. Its holdings are
     left as they were, and Investments names them.
-  - The holdings fetched longest ago go first, so the next run starts with
-    what this one missed.
+  - The holdings tried longest ago go first, so the next run starts with
+    what this one missed. Ordered by when a price last came, as it first was,
+    the holdings a stalled provider failed stayed ahead of the ones skipped,
+    which could wait until it recovered (SHR-475). The time of the last try
+    is kept apart from `price_fetched_at`, which Investments shows as when
+    prices were refreshed: a run whose every lookup failed must not move it.
   - The page itself stops waiting after 150 seconds.
   - A dividend run's requests get 90 seconds (SHR-454), so many stalled
     sources can't keep it from earning, which comes last. Yahoo and Alpha

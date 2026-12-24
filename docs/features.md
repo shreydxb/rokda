@@ -933,7 +933,9 @@ the dividends fails, `fd-accrual` when any account was left behind. A night
 with nothing to do succeeds. Every request to a price, rate or dividend source
 gives up after ten seconds. `dividend-refresh` stops asking its sources after
 90 seconds, so it always goes on to work out what was earned; the shares it
-had no time for are read first the next night.
+had no time for are read first the next night. `price-refresh` stops after
+100 seconds, and the holdings it had no time for go first in the next run,
+before those it tried, whether they answered or failed.
 `price-refresh` runs for the job, or for a signed-in household member pressing
 Refresh prices on the Investments screen. The bot's webhook needs its own shared
 secret. Every secret is compared in constant time.
