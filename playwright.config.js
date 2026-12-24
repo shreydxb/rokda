@@ -26,6 +26,8 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     baseURL: `http://localhost:${PORT}`,
+    // A picture of the page as it was when a test failed; CI keeps it.
+    screenshot: 'only-on-failure',
     // Some sandboxes ship a preinstalled Chromium pinned to a different build
     // than this Playwright expects, so `npx playwright install` is both
     // unnecessary and unavailable there. CHROMIUM_PATH points at the existing
