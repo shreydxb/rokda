@@ -1,7 +1,7 @@
 # Share trades: broker transfers, confirmations and Indian sale tax (SHR-370)
 
-The owner chose the options below in the conversation on 24 Dec 2026. This
-written design waits for their approval. It finishes the design of 27 Oct
+Approved by the owner on 24 Dec 2026, who chose the options below in the
+conversation. It finishes the design of 27 Oct
 (`2026-10-27-share-trades-design.md`, sections 5.2, 5.3, 5.7 and 7). Where they
 differ, this one wins. "My call" marks what the author settled.
 

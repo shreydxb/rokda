@@ -1,8 +1,7 @@
 # Net worth: money the plan can't reach, and every item on one list (SHR-292)
 
-The owner chose the options below in the conversation on 24 Dec 2026. This
-written design waits for their approval. "My call" marks what the author
-settled.
+Approved by the owner on 24 Dec 2026, who chose the options below in the
+conversation. "My call" marks what the author settled.
 
 ## Why
 
