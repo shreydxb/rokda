@@ -877,5 +877,12 @@
   "fingerprint": "79b2b37dc29cf65f530dbc73095f7f59",
   "framingFingerprint": "eb92d2cda9518f49df83e232d3445dc4",
   "fingerprintVersion": 2
+ },
+ {
+  "version": "20261224102925",
+  "name": "nse_dividends",
+  "fingerprint": "1759fd011baf127cafba59aa3c04338e",
+  "framingFingerprint": "95adb3f8ea7fdcf43fb481abe173180e",
+  "fingerprintVersion": 2
  }
 ]

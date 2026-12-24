@@ -111,7 +111,7 @@ Deno.test("NSE: the symbol is encoded inside the request, and only NSE's shares 
 ### Task 2: The database merges NSE's answer
 
 **Files:**
-- Create: `supabase/migrations/20261224120000_nse_dividends.sql`
+- Create: `supabase/migrations/20261224102925_nse_dividends.sql`
 - Test: `supabase/test/migration-behaviour.test.sql`, `supabase/test/rls-policies.test.sql`
 
 **Interfaces:**
