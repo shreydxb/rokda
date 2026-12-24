@@ -2005,7 +2005,7 @@ used the latest rate because `fx_rates` keeps only the latest (SHR-321).
 - **A rate per day.** `fx_rate_history` keeps one rate per day per pair. The
   daily price refresh writes the day's rupee rate, and once fills the days
   before the history began from the ECB's reference rates (rupees per dollar,
-  through the dirham's dollar peg). A day without a rate (a weekend, a failed
+  through the dirham's dollar peg). A day without a rate (a Sunday, a failed
   refresh) uses the latest one before it. Before history reaches a date,
   today's rate is used and the estimate says it is today's.
 - **Dollars convert at the peg** (3.6725), but are still estimates until the
