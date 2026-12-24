@@ -127,7 +127,7 @@ Several things live outside the `public` schema and are missed by the obvious
   them the functions deploy and run and every outbound call fails. Also
   re-provisioned, see §5.
 - **`cron.job`** (4: `daily-fd-accrual` 23:00, `daily-recurring-nudge-check`
-  05:00, `weekday-price-refresh` 23:00 Sun–Thu, `daily-dividend-refresh` 01:30).
+  05:00, `weekday-price-refresh` 23:00 Sun–Fri, `daily-dividend-refresh` 01:30).
   All four are created by the
   migrations now — `daily-fd-accrual` was scheduled by hand and existed in no
   migration, so a rebuilt project simply never accrued fixed-deposit interest
@@ -470,7 +470,7 @@ cannot, because none of those four is a row in `public`.
      not re-create `service_role_key`; nothing reads it any more, and a
      restored project has no legacy keys to put in it. To see whether the two
      jobs got through, open Dashboard → Edge Functions → `fd-accrual`
-     (nightly) and `price-refresh` (Sunday to Thursday) → Invocations after
+     (nightly) and `price-refresh` (Sunday to Friday) → Invocations after
      23:00 UTC. A 403 there is a missing or wrong secret; a 401 means the
      function was deployed with `verify_jwt` on (step 6).
      (`net._http_response` names no job and keeps its rows for about six

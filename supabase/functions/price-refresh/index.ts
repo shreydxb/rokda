@@ -3,10 +3,9 @@
 // invents a number: a failed pull leaves the previous value in place and
 // records the failure, so staleness is visible rather than silently masked.
 //
-// Runs weekdays around 3am Gulf time (see the price_refresh_schedule
-// migration — safely after both the US close, ~midnight GST, and the NSE
-// close, ~2-2:30am GST) and on demand from the Wealth screen's "Refresh"
-// button.
+// Runs at 3am Gulf time from Monday to Saturday (schedule_all_jobs), after
+// the US close at midnight or 1am and the NSE close at 2pm the day before,
+// and on demand from the Wealth screen's "Refresh" button.
 import "jsr:@supabase/functions-js@2.117.2/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2.117.2";
 import { householdToday } from "../_shared/applib/day.js";

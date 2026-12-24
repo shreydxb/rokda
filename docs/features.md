@@ -921,7 +921,7 @@ went: Overview's Plan strip and To do say what it said.
 | Job | When (UTC) | What |
 |---|---|---|
 | `daily-recurring-nudge-check` | 05:00 daily | Runs the bot's nudges, briefs and the month-start check-in |
-| `weekday-price-refresh` | 23:00 Sun–Thu | Prices, and the rupee rate that re-values holdings, rupee accounts and rupee reminders (`price-refresh`) |
+| `weekday-price-refresh` | 23:00 Sun–Fri (3:00 Mon–Sat in Dubai) | Prices, and the rupee rate that re-values holdings, rupee accounts and rupee reminders (`price-refresh`) |
 | `daily-fd-accrual` | 23:00 daily | Re-values fixed deposits and PPF accounts for the Dubai day (`fd-accrual`) |
 | `daily-dividend-refresh` | 01:30 daily | What each followed share pays (Yahoo for Indian shares, with what NSE adds; Alpha Vantage for US-listed ones), then what each holding earned (`dividend-refresh`) |
 
