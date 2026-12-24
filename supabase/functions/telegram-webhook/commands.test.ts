@@ -359,6 +359,8 @@ freshTest("an /undo redelivered while the entry still can't be sent says it is u
 freshTest("an /undo redelivered after the entry was recorded again leaves that record, and says so", async () => {
   const prompt = await capture(9918);
   await record(9919, prompt);
+  // The line above can't be turned either, so the redelivery still owes that.
+  backend.faults.failEdits = 1;
   const before = await refusedUndo(9920);
   // Recorded again from the bot before the redelivery: a new transaction, and a new note.
   const row = capturedIntake()[0];
@@ -371,6 +373,8 @@ freshTest("an /undo redelivered after the entry was recorded again leaves that r
   assertEquals(again.status, 200);
   assertEquals(capturedIntake()[0].status, "approved", "the second record was taken back too");
   assertEquals(undoCalls(), 1);
+  // Not recorded again on that line, so it speaks of the undone record.
+  assertEquals(edits(prompt.id).at(-1)!.text, "Undone · Corner Bakery · AED 30 · Groceries");
   assertEquals(backend.telegramSent.length, before + 1);
   assertEquals(lastReply(), "Undone. It has been recorded or discarded since.");
 });

@@ -136,6 +136,8 @@ jobs:
         with:
           name: playwright-artifacts
           path: e2e/.artifacts
+          # The folder's name starts with a dot, so the action skips it by default.
+          include-hidden-files: true
           retention-days: 7
 
   # CI was green for five days while telegram-webhook ran an 8 Sep build and

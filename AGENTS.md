@@ -306,11 +306,14 @@ npx playwright test     # CHROMIUM_PATH=<chrome> where Playwright's own browser 
 node scripts/check-private.mjs --base origin/main
 ```
 
-Bot changes, from `supabase/functions` (delete `deno.lock` afterwards):
+Bot changes, from `supabase/functions`. Without Deno (a cloud session, where
+its own installer is blocked), install it from npm first. `--no-lock` keeps
+these runs from rewriting the root `deno.lock`.
 
 ```sh
-deno check --node-modules-dir=none telegram-webhook/index.ts
-deno test --node-modules-dir=none --allow-env --allow-read --allow-net=api.telegram.org,openrouter.ai,supabase.test telegram-webhook/ _shared/requestAuth.test.ts _shared/scheduledCallers.test.ts _shared/quoteTime.test.ts _shared/redactSecrets.test.ts dividend-refresh/sources.test.ts
+npm install -g deno@2   # only where `deno` is missing
+deno check --no-lock --node-modules-dir=none telegram-webhook/index.ts
+deno test --no-lock --node-modules-dir=none --allow-env --allow-read --allow-net=api.telegram.org,openrouter.ai,supabase.test telegram-webhook/ _shared/requestAuth.test.ts _shared/scheduledCallers.test.ts _shared/quoteTime.test.ts _shared/redactSecrets.test.ts dividend-refresh/sources.test.ts
 ```
 
 Database changes need a local Postgres. Set it up once, as
