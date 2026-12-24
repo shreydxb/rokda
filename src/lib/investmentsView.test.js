@@ -40,6 +40,15 @@ describe('priceFreshness', () => {
     expect(f.stale.map((h) => h.id)).toEqual(['B', 'Manual']);
   });
 
+  // The database copies a valuation typed by hand onto last_refreshed, as
+  // midnight UTC of its day: the stamp showed it as a refresh (SHR-479).
+  it('is not moved by a value typed by hand after the feed last ran', () => {
+    const byHand = holding('Manual', { priced_at: '2026-11-16T00:00:00Z', last_refreshed: '2026-11-16T00:00:00Z' });
+    const fed = holding('A', { price_provider: 'twelvedata', price_fetched_at: '2026-11-14T02:00:00Z', last_refreshed: '2026-11-13T21:00:00Z', priced_at: '2026-11-13T21:00:00Z' });
+    expect(priceFreshness([fed, byHand], NOW).lastRefreshed.toISOString()).toBe('2026-11-14T02:00:00.000Z');
+    expect(priceFreshness([byHand], NOW).lastRefreshed).toBeNull();
+  });
+
   it('has no dates when nothing has been refreshed or valued', () => {
     expect(priceFreshness([holding('New', { priced_at: null, value_aed: 0 })], NOW)).toMatchObject({ lastRefreshed: null, oldestPricedAt: null, liveFeeds: 0, neverPriced: 1, failing: [], stale: [] });
   });

@@ -40,7 +40,7 @@ function initialForm(holding, trade, funds) {
 // answer, and "Save trade" saves exactly the trade that was checked, on the
 // version of the holding it was checked against. Any change to a field
 // clears the check, so what is saved is always what was last shown.
-export default function TradeForm({ holding, trade = null, trades = [], accounts = [], onCancel, onSaved }) {
+export default function TradeForm({ holding, trade = null, trades = [], accounts = [], onCancel, onSaved, onUnsure }) {
   const uid = useId();
   const funds = useMemo(() => fundsFor(accounts, holding), [accounts, holding]);
   const [form, setForm] = useState(() => initialForm(holding, trade, funds));
@@ -114,7 +114,7 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
     setBusy(false);
     if (mine !== checkSeqRef.current) return;
     if (error) {
-      setMessage(`Couldn't check this trade: ${error.message}. Nothing was saved.`);
+      setMessage(`Couldn't check this trade: ${error.message}. ${unsure ? 'Your save may still have gone through.' : 'Nothing was saved.'}`);
       return;
     }
     if (!data?.ok) {
@@ -172,6 +172,7 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
       setBusy(false);
       setChecked(null);
       setUnsure(true);
+      onUnsure?.();
       setMessage(trade
         ? `Couldn't tell whether this fix was saved (${error.message}). Check it again before saving: saving the same figures twice changes nothing more.`
         : `Couldn't tell whether this trade was saved (${error.message}). Check it again before saving: if it was saved, the check says so.`);

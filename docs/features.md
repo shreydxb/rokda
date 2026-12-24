@@ -382,7 +382,8 @@ Net worth, which holds the accounts.
   worth and today, every third month and Today named beneath it, "Close
   {month}" (to Month end) while the month just ended isn't closed and an
   account is open, a line naming any month not closed (the one just ended,
-  or an older one skipped) or saying every month is closed, and the history
+  or an older one skipped, with its year when 12 months old or more) or saying
+  every month is closed, and the history
   as a table with each month's assets, liabilities, net worth and change. History is the household's, so
   one person's view says to switch to Both. Under them, **What changed**:
   each group (cash and bank, fixed deposits, investments, schemes, other
@@ -508,7 +509,8 @@ Net worth, which holds the accounts.
   checked by the database first, and saved exactly as shown: a save is
   refused if the holding changed or its fund's balance was confirmed since
   the check, and a trade saved again after its answer was lost is found,
-  not booked twice. A fix that moves a timed trade to another day keeps its
+  not booked twice. After a save with no answer, going back or closing the
+  drawer reloads the trades. A fix that moves a timed trade to another day keeps its
   time of day on the new day.
   A US-listed or Indian share has a withholding rate on dividends (30% and
   20.8% by default) and a fee per share in its editor, and a broker fund
@@ -523,8 +525,8 @@ Net worth, which holds the accounts.
   showing the net and what each fund gains or loses, and asking whether a
   receipt was already in a balance confirmed on its day (asked again if the
   fund is confirmed again before the answer). A save that gets no answer
-  says it can't tell whether it was saved, and going back reloads the
-  dividends. "Add a dividend"
+  says it can't tell whether it was saved, and going back, or closing the
+  drawer, reloads the dividends. "Add a dividend"
   adds one the feed missed. A flagged one can be kept as it is or linked to
   the feed's dividend, and a feed dividend's one-off part given.
 - **Dividends**: dividends as passive income, in the display currency and in the scope

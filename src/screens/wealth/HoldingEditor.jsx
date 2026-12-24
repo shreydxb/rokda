@@ -80,13 +80,16 @@ export default function HoldingEditor({
   // So has a dividend being recorded, fixed or added (SHR-366).
   const [dividendFormOpen, setDividendFormOpen] = useState(false);
   const subFormOpen = tradeFormOpen || dividendFormOpen;
+  // A trade's or a dividend's save got no answer, so it may have gone
+  // through: closing the drawer reloads, as the form's own Back does (SHR-476).
+  const [mayHaveSaved, setMayHaveSaved] = useState(false);
   // A trade or a dividend being typed is as much unsaved work as an edited
   // field.
   // The kit's drawer answers Escape on itself (lib/useCloseGuard.js).
   // Back asks before it takes unsaved work away, as Cancel and Escape do;
   // every way out on purpose takes the guard away first (lib/useBackGuard.js).
   const { release } = useBackGuard({ dirty: dirty || subFormOpen, onBack: () => requestClose() });
-  const leaveNow = () => release(onClose);
+  const leaveNow = () => release(mayHaveSaved ? onSaved : onClose);
   const { confirmingClose, requestClose, keepEditing, escapeKey } = useCloseGuard({ dirty: dirty || subFormOpen, onClose: leaveNow, listen: false });
   // Another tab keeps what was typed (every tab stays drawn), but a Delete
   // armed on Details is disarmed: coming back, one press shouldn't delete
@@ -378,6 +381,7 @@ export default function HoldingEditor({
                   disabledReason={disabledFor(dividendFormOpen ? 'Finish the dividend first.' : null)}
                   onChanged={onTradesChanged}
                   onFormOpen={setTradeFormOpen}
+                  onUnsure={() => setMayHaveSaved(true)}
                 />
               ) : (
                 <EmptyState title="No trade history yet" body="Its units and average price are kept in its details until its history starts with an opening entry." />
@@ -398,6 +402,7 @@ export default function HoldingEditor({
                   disabledReason={disabledFor(tradeFormOpen ? 'Finish the trade first.' : null)}
                   onChanged={onTradesChanged}
                   onFormOpen={setDividendFormOpen}
+                  onUnsure={() => setMayHaveSaved(true)}
                 />
               ) : (
                 <EmptyState title="No dividends" body="Dividends are followed on shares listed in the US, abroad or in India." />

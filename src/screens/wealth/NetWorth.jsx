@@ -8,7 +8,7 @@ import { resolveScopeMemberId, scopedValue } from '../../lib/scope';
 import { accountTypeLabel, accountValueAed, archivedAccounts, isCashAccount, unvaluedAccounts } from '../../lib/accounts';
 import { unconfirmedAccounts } from '../../lib/balance';
 import { historyState, pendingClose, unclosedMonths } from '../../lib/snapshots';
-import { buildNetWorthSeries, changeCaption, changeOverMonths, trendLabels } from '../../lib/netWorth';
+import { buildNetWorthSeries, changeCaption, changeOverMonths, monthName, trendLabels } from '../../lib/netWorth';
 import { ASSET_CLASS_LABELS, isClosedHolding, scopedHoldingValue, visibleHoldings } from '../../lib/holdings';
 import { isAwaitingFirstValuation } from '../../lib/valuation';
 import { stalePrice } from '../../lib/investmentsView';
@@ -64,10 +64,8 @@ const durationText = (months) => {
   return `${years} year${years === 1 ? '' : 's'}${rest ? ` ${rest} month${rest === 1 ? '' : 's'}` : ''}`;
 };
 
-// Which months a series point closed, as its label says it in full.
-const monthLong = (d) => d.toLocaleDateString('en-GB', { month: 'long' });
-// "September", "September and October", "3 months".
-const monthsText = (months) => (months.length === 1 ? monthLong(months[0]) : months.length === 2 ? `${monthLong(months[0])} and ${monthLong(months[1])}` : `${months.length} months`);
+// "September", "September 2025 and October", "3 months".
+const monthsText = (months, now) => (months.length <= 2 ? months.map((d) => monthName(d, now)).join(' and ') : `${months.length} months`);
 
 const countText = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 const pctText = (share) => `${share >= 0 ? '+' : '−'}${Math.round(Math.abs(share) * 100)}%`;
@@ -154,7 +152,7 @@ export default function NetWorth({ household, me, members, data, loading }) {
   // The month just ended is unclosed whatever is in view; only the offer to
   // close it needs an open account, as Month end's close does (SHR-387).
   const pending = pendingClose(netWorthSnapshots, now);
-  const pendingName = pending ? monthLong(pending.month) : null;
+  const pendingName = pending ? monthName(pending.month, now) : null;
   const closeOffer = open.length > 0 ? pending : null;
   // Older months skipped over: the line runs straight past them, so
   // "Every month is closed" would not be true (SHR-387).
@@ -342,7 +340,7 @@ export default function NetWorth({ household, me, members, data, loading }) {
                   {picked
                     ? `${picked.isLive ? 'Today' : picked.label} · ${money.code} ${money.fmtBalance(picked.net)}`
                     : pending || skipped.length > 0
-                      ? `${monthsText([...skipped, ...(pending ? [pending.month] : [])])} ${skipped.length + (pending ? 1 : 0) === 1 ? 'is' : 'are'} not closed`
+                      ? `${monthsText([...skipped, ...(pending ? [pending.month] : [])], now)} ${skipped.length + (pending ? 1 : 0) === 1 ? 'is' : 'are'} not closed`
                       : 'Every month is closed'}
                 </div>
               </div>

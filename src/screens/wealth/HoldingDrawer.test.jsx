@@ -18,7 +18,7 @@ let rpcAnswers = {};
 let updateFinds = false;
 vi.mock('../../lib/supabaseClient', () => ({
   supabase: {
-    rpc: async (name) => ({ data: rpcAnswers[name] ?? null, error: null }),
+    rpc: async (name) => (rpcAnswers[name] instanceof Error ? { data: null, error: rpcAnswers[name] } : { data: rpcAnswers[name] ?? null, error: null }),
     from(table) {
       const record = (op) => (payload) => {
         writes.push({ table, op, payload });
@@ -296,6 +296,80 @@ describe('the holding drawer after a save or a delete', () => {
     expect(screen.queryByText(/deleted elsewhere/)).toBeNull();
     await act(async () => finish());
     expect(where()).toBe('/wealth?tab=investments');
+  });
+});
+
+// A save with no answer may have gone through, so the page reads its data
+// again however the drawer is closed, not only on the form's own way back
+// (SHR-476).
+describe('the holding drawer closed after a save with no answer', () => {
+  const press = (name) =>
+    act(async () => {
+      fireEvent.click(screen.getByRole('button', { name }));
+      await historySettled();
+    });
+  // The footer's Close; the × beside the title does the same.
+  const pressClose = () =>
+    act(async () => {
+      fireEvent.click(within(document.querySelector('.ds-drawer-foot')).getByRole('button', { name: 'Close' }));
+      await historySettled();
+    });
+  const type = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const FUND = { id: 'f-usd', name: 'Dollar broker funds', type: 'broker_funds', currency: 'USD', archived_at: null };
+  const openOn = (view) => {
+    const data = dataFor([ABC], { accounts: [FUND] });
+    open(`/wealth?tab=investments&holding=h7&view=${view}`, data);
+    return data;
+  };
+  async function typeTrade() {
+    rpcAnswers.preview_trade = { ok: true, trades_version: 4, units_before: 9, holding_units_after: 10, avg_before: 110, holding_avg_after: 110, funds_account_id: 'f-usd', funds_delta: -100 };
+    await press('Record a trade');
+    type('Units traded', '1');
+    type('Price (USD)', '100');
+    await press('Check');
+  }
+
+  it('reloads when Discard leaves an unclear trade save', async () => {
+    const data = openOn('trades');
+    await typeTrade();
+    rpcAnswers.record_trade = new Error('Failed to fetch');
+    await press('Save trade');
+    expect(screen.getByText(/Couldn't tell whether this trade was saved/)).toBeTruthy();
+    await pressClose();
+    expect(data.reload).not.toHaveBeenCalled();
+    await press('Discard');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(where()).toBe('/wealth?tab=investments');
+    expect(data.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads when a second Escape leaves an unclear dividend save', async () => {
+    const data = openOn('dividends');
+    rpcAnswers = { preview_dividend: { ok: true, version: null, confirmations: {}, movements: [], dividend: { status: 'earned', expected_net: 7 } }, save_dividend: new Error('Failed to fetch') };
+    await press('Add a dividend');
+    type('Ex-date', '2026-11-02');
+    type('Units held on the ex-date', '10');
+    type('Amount per share (USD)', '1');
+    await press('Check');
+    await press('Save dividend');
+    expect(screen.getByText(/Couldn't tell whether this dividend was saved/)).toBeTruthy();
+    for (let i = 0; i < 2; i += 1) {
+      await act(async () => {
+        fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+        await historySettled();
+      });
+    }
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(data.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not reload when a trade never sent is discarded', async () => {
+    const data = openOn('trades');
+    await typeTrade();
+    await pressClose();
+    await press('Discard');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(data.reload).not.toHaveBeenCalled();
   });
 });
 

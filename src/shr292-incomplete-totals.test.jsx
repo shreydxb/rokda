@@ -18,6 +18,7 @@ import { renderScreen } from './test/renderScreen';
 import { incompleteNote, netWorthSummary, startingNetWorth } from './screens/overviewMath';
 import * as botMath from '../supabase/functions/_shared/applib/overviewMath.js';
 import { cashCoverStatus, formatCashCoverLine } from './lib/cashCover';
+import { isoDay } from './lib/day';
 import * as botCashCover from '../supabase/functions/_shared/applib/cashCover.js';
 import { cashCoverLine } from '../supabase/functions/_shared/applib/botFormat.js';
 
@@ -56,7 +57,7 @@ vi.mock('./screens/useOverviewData', async (importOriginal) => ({
 }));
 
 const NOW = new Date();
-const TODAY = NOW.toISOString().slice(0, 10);
+const TODAY = isoDay(NOW);
 const PRICED = new Date(NOW.getTime() - 86400000).toISOString();
 
 const ACCOUNTS = [
