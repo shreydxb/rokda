@@ -531,6 +531,8 @@ Net worth, which holds the accounts.
   chosen, with **Income** and **Tax years** as two views in the header
   beside the Feed chip (when the feed last checked, amber naming a share
   whose dividend or split check fails; behind it each market's last check,
+  NSE's own checks of Indian shares and each dividend of the last two years
+  where NSE and Yahoo differ (neither turns the chip amber),
   and for each failing check when it last worked and was last tried).
   **Income**:
   "Needs you", a boxed card only while something waits (the flagged
@@ -550,7 +552,7 @@ Net worth, which holds the accounts.
   ex-date is left out of Earned, and it says how many), with this year so
   far and next year's expected (named by the months the twelve ahead hold);
   beside it "Coming up", the earned and declared dividends still to come
-  in (a declared one at the units the holding will have on its ex-date, an
+  in (an Indian one from when NSE announces it; a declared one at the units the holding will have on its ex-date, an
   announced split included), "Record" for one that arrived and Fix or Skip under "⋯", each row's
   form open on its own, so another row's doesn't take what was typed. "By holding"
   is a table grouped by market (the group row giving what is withheld there
@@ -921,7 +923,7 @@ went: Overview's Plan strip and To do say what it said.
 | `daily-recurring-nudge-check` | 05:00 daily | Runs the bot's nudges, briefs and the month-start check-in |
 | `weekday-price-refresh` | 23:00 Sun–Thu | Prices, and the rupee rate that re-values holdings, rupee accounts and rupee reminders (`price-refresh`) |
 | `daily-fd-accrual` | 23:00 daily | Re-values fixed deposits and PPF accounts for the Dubai day (`fd-accrual`) |
-| `daily-dividend-refresh` | 01:30 daily | What each followed share pays (Yahoo for Indian shares, Alpha Vantage for US-listed ones), then what each holding earned (`dividend-refresh`) |
+| `daily-dividend-refresh` | 01:30 daily | What each followed share pays (Yahoo for Indian shares, with what NSE adds; Alpha Vantage for US-listed ones), then what each holding earned (`dividend-refresh`) |
 
 `fd-accrual` and `dividend-refresh` run only for their jobs, which send the vault's scheduler secret.
 A job that fails answers with an error status: `dividend-refresh` when earning

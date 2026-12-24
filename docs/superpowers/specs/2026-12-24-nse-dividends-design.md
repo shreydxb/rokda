@@ -77,8 +77,8 @@ dividend, and Yahoo alone listed one, the entry with no amount.
   difference in the last 24 months:
 
 ```text
-India: checked 24 Dec, 01:31 · history from 1 Jan 2002
-India, NSE: checked 24 Dec, 01:31
+India: checked 24 Dec, 05:31 · history from 1 Jan 2002
+India, NSE: checked 24 Dec, 05:31
 ABC, 13 Jun: Yahoo ₹1.26 a share, NSE ₹1.30
 XYZ, 2 Dec: NSE ₹3 a share, not on Yahoo
 ```
