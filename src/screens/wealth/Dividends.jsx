@@ -64,12 +64,13 @@ export default function Dividends({ household, members, me, data, loading }) {
   const [view, setView] = useState('income');
   const [, setParams] = useSearchParams();
   // A holding opens over the page, on the tab asked for; closing it goes back.
-  const openHolding = (id, tab = 'dividends') =>
+  const openHolding = (id, tab = 'dividends', add = null) =>
     setParams(
       (prev) => {
         const p = new URLSearchParams(prev);
         p.set('holding', id);
         p.set('view', tab);
+        if (add) p.set('add', add);
         return p;
       },
       { state: { drawer: true } },
@@ -262,13 +263,13 @@ function NeedsYou({ input, data, openHolding }) {
   if (items.length === 0) return null;
   const holdings = new Map(input.holdings.map((h) => [h.id, h]));
 
-  async function answer(item, special) {
+  async function answer(item, name, args) {
     setBusy(item.eventId);
     setRefusal(null);
-    const { data: result, error } = await supabase.rpc('set_special_part', { p_event_id: item.eventId, p_special_per_share: special });
+    const { data: result, error } = await supabase.rpc(name, args);
     setBusy(null);
     if (error || !result?.ok) {
-      setRefusal({ eventId: item.eventId, message: error ? `Couldn't tell whether that was saved (${error.message}). Refresh the page to see.` : dividendRefusalMessage(result?.error) });
+      setRefusal({ eventId: item.eventId, holdingId: item.holdingId, message: error ? `Couldn't tell whether that was saved (${error.message}). Refresh the page to see.` : dividendRefusalMessage(result?.error) });
       // No answer: it may have been saved, so the page reads its data again.
       if (error) await data.reload();
       return;
@@ -276,18 +277,20 @@ function NeedsYou({ input, data, openHolding }) {
     await data.reload();
   }
 
+  const oneOff = (item, special) => answer(item, 'set_special_part', { p_event_id: item.eventId, p_special_per_share: special });
+
   return (
     <Card title="Needs you" right={String(items.length)} action flush>
       <ul className="dv-rows">
         {items.map((item, i) => {
           const h = holdings.get(item.holdingId);
           return (
-            <li key={`${item.kind}-${item.dividendId ?? item.eventId ?? i}`} className="dv-row">
+            <li key={`${item.kind}-${item.holdingId}-${item.dividendId ?? item.eventId ?? i}`} className="dv-row">
               <div className="dv-row-main">
                 {/* A question that names the holding needs no name above it. */}
                 {!item.text.startsWith(h.name) && <span className="dv-name">{h.name}</span>}
                 <span className="dv-ink2">{item.text}</span>
-                {refusal && refusal.eventId === item.eventId && (
+                {refusal && refusal.eventId === item.eventId && refusal.holdingId === item.holdingId && (
                   <span className="dv-warn" role="alert">
                     {refusal.message}
                   </span>
@@ -296,11 +299,20 @@ function NeedsYou({ input, data, openHolding }) {
               <div className="dv-actions">
                 {item.kind === 'one_off' ? (
                   <>
-                    <button type="button" className="ds-btn ds-btn-sm" disabled={!!busy} onClick={() => answer(item, item.special)}>
+                    <button type="button" className="ds-btn ds-btn-sm" disabled={!!busy} onClick={() => oneOff(item, item.special)}>
                       Yes, part was a one-off
                     </button>
-                    <button type="button" className="ds-btn ds-btn-sm" disabled={!!busy} onClick={() => answer(item, 0)}>
+                    <button type="button" className="ds-btn ds-btn-sm" disabled={!!busy} onClick={() => oneOff(item, 0)}>
                       No, all ordinary
+                    </button>
+                  </>
+                ) : item.kind === 'missed' ? (
+                  <>
+                    <button type="button" className="ds-btn ds-btn-sm" disabled={!!busy} onClick={() => openHolding(h.id, 'dividends', item.eventId)}>
+                      Add it
+                    </button>
+                    <button type="button" className="ds-btn ds-btn-sm" disabled={!!busy} onClick={() => answer(item, 'skip_missed_dividend', { p_holding_id: h.id, p_event_id: item.eventId })}>
+                      Not ours
                     </button>
                   </>
                 ) : item.kind === 'split_not_traded' ? (

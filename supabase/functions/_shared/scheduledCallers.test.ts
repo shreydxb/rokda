@@ -132,7 +132,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       // As the database sorts: oldest first, a blank before any time.
       const column = (order ?? "").split(".")[0];
       const at = (h: Record<string, unknown>) => String(h[column] ?? "");
-      return json([...feedHoldings].sort((a, b) => (at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0)));
+      const provider = url.searchParams.getAll("price_provider").find((f) => f.startsWith("eq.")); // the evening job's
+      return json(feedHoldings.filter((h) => !provider || provider === `eq.${h.price_provider}`).sort((a, b) => (at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0)));
     }
     if (refuse.has("holdings PATCH")) return refusal("holdings PATCH");
     const patch = await req.json();
@@ -235,12 +236,12 @@ dividendModule.timing.sleep = () => Promise.resolve();
 
 // A request as the cron job or the browser would send it: `token` goes in the
 // Authorization header, `secret` in the scheduler header.
-function call(handler: Handler, method: string, token: string | null, secret: string | null = null): Promise<Response> {
+function call(handler: Handler, method: string, token: string | null, secret: string | null = null, body = "{}"): Promise<Response> {
   requests = [];
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (token) headers.Authorization = `Bearer ${token}`;
   if (secret !== null) headers[SCHEDULER_SECRET_HEADER] = secret;
-  return handler(new Request("http://edge.test/fn", { method, headers, body: method === "POST" ? "{}" : undefined }));
+  return handler(new Request("http://edge.test/fn", { method, headers, body: method === "POST" ? body : undefined }));
 }
 
 function test(name: string, fn: () => Promise<void>): void {
@@ -566,6 +567,27 @@ test("price-refresh reads the holdings tried longest ago first", async () => {
   assertEquals(holdingOrders, ["price_attempted_at.asc.nullsfirst"]);
 });
 
+// SHR-482: the evening run is for the Indian close. Twelve Data's allowance is
+// the US run's, so nothing else is asked, written or marked as tried.
+test("price-refresh asks only Yahoo when the evening job says so, after the rate", async () => {
+  feedHoldings = [feedHolding("y1", "yahoo", "AAA.NS", "INR"), feedHolding("t1", "twelvedata", "BBB", "USD"), feedHolding("c1", "coingecko", "coin-a", "USD")];
+  const res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET, '{"only":"yahoo"}');
+  const body = await res.json();
+  assertEquals([body.fx.ok, body.holdings.updated, body.holdings.failed, body.holdings.notReached], [true, 1, 0, []]);
+  assertEquals(priceWrites.map((w) => w.p_holding_id), ["y1"]);
+  assertEquals(attemptMarks, [["y1"]]);
+  assert(!requests.some((r) => r.includes("twelvedata") || r.includes("coingecko")), "another provider was asked");
+});
+
+test("price-refresh refreshes everything for any other body", async () => {
+  for (const sent of ["{}", "", "null", '{"only":"nse"}']) {
+    feedHoldings = [feedHolding("y1", "yahoo", "AAA.NS", "INR"), feedHolding("t1", "twelvedata", "BBB", "USD")];
+    const res = await call(priceRefresh, "POST", null, SCHEDULER_SECRET, sent);
+    await res.body?.cancel();
+    assert(requests.some((r) => r.includes("twelvedata")) && requests.some((r) => r.includes("yahoo")), `${sent} left a provider out`);
+  }
+});
+
 test("price-refresh leaves the holdings it has no time for, and says which", async () => {
   feedHoldings = [feedHolding("y1", "yahoo", "AAA.NS", "INR"), feedHolding("y2", "yahoo", "BBB.NS", "INR")];
   // Time for one request, not two, with room for a slow machine.
@@ -810,7 +832,7 @@ test("dividend-refresh hands on what NSE lists, and counts what it couldn't read
   const res = await call(dividendRefresh, "POST", null, SCHEDULER_SECRET);
   assertEquals((await res.json()).nse_unread, 1);
   assertEquals(nseRecords[0].p_result, {
-    ok: true, dividends: [{ ex_date: "2026-12-30", amount: 3 }], splits: [{ effective_date: "2026-06-10", ratio: 2 }], unread: 1,
+    ok: true, dividends: [{ ex_date: "2026-12-30", amount: 3, special: 0 }], splits: [{ effective_date: "2026-06-10", ratio: 2 }], unread: 1,
   });
 });
 

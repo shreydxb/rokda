@@ -181,19 +181,32 @@ Deno.test("NSE: the symbol is encoded inside the request, and only NSE's shares 
 });
 
 Deno.test("NSE: a dividend's amount is every amount in its wording", () => {
-  const amounts: [string, number][] = [
-    ["Interim Dividend - Rs 5.50 Per Share", 5.5],
-    ["Dividend - Re 1 Per Sh", 1],
-    ["Dividend - Rs  12 Per Share", 12],
-    ["Dividend - Rs12 Per Share", 12],
-    ["Dividend-Rs.7.5/- Per Sh.", 7.5],
-    ["Interim Dividend Rs 11 Per Share/ Special Dividend Rs 46 Per Share", 57],
-    ["Interim Dividend - Rs 10 Per Share Special Dividend - Rs 66 Per Share", 76],
-    ["Annual General Meeting/Dividend - Rs 21.10 Per Share", 21.1],
+  const amounts: [string, number, number | null][] = [
+    ["Interim Dividend - Rs 5.50 Per Share", 5.5, 0],
+    ["Dividend - Re 1 Per Sh", 1, 0],
+    ["Dividend - Rs  12 Per Share", 12, 0],
+    ["Dividend - Rs12 Per Share", 12, 0],
+    ["Dividend-Rs.7.5/- Per Sh.", 7.5, 0],
+    ["Interim Dividend Rs 11 Per Share/ Special Dividend Rs 46 Per Share", 57, 46],
+    ["Interim Dividend - Rs 10 Per Share Special Dividend - Rs 66 Per Share", 76, 66],
+    ["Annual General Meeting/Dividend - Rs 21.10 Per Share", 21.1, 0],
+    ["Special Dividend - Rs 10 Per Share", 10, 10],
+    ["Special Interim Dividend - Rs 4 Per Share", 4, 4],
+    ["Final Dividend Re.1/- Per Share And Jubilee Special Dividend Re.0.50 Per Share", 1.5, 0.5],
+    // Not where it says whose it is: not known, never 0 (SHR-484).
+    ["Interim Dividend - Rs 5 Per Share (Special)", 5, null],
+    ["Special & Final Dividend - Rs 5 Per Share Special", 5, null],
+    ["Interim Dividend - Rs 5 Per Share (Special) / Final Dividend - Rs 2 Per Share", 7, null],
+    ["Dividend - Rs 5 Per Share Special/ Dividend - Rs 2 Per Share", 7, null],
+    ["Special And Final Dividend - Rs 10 Per Share", 10, null],
+    ["Final & Special Dividend - Rs 12 Per Share", 12, null],
+    ["Interim/Special Dividend - Rs 12 Per Share", 12, null],
+    ["Spl Dividend - Rs 5 Per Share", 5, null],
+    ["Spl. Dividend - Rs 5 Per Share", 5, null],
   ];
-  for (const [purpose, amount] of amounts) {
+  for (const [purpose, amount, special] of amounts) {
     const { dividends, unread } = readNse(nseEntry("DIVIDEND", purpose));
-    assertEquals([dividends, unread], [[{ ex_date: "2026-06-10", amount }], 0], purpose);
+    assertEquals([dividends, unread], [[{ ex_date: "2026-06-10", amount, special }], 0], purpose);
   }
 });
 
@@ -204,7 +217,7 @@ Deno.test("NSE: a dividend whose amount can't be read in full is left out, never
   ];
   for (const purpose of partly) {
     const { dividends, unread } = readNse(nseEntry("DIVIDEND", purpose), nseEntry("DIVIDEND", "Dividend - Rs 2 Per Share", 1, "2025-06-10"));
-    assertEquals([dividends, unread], [[{ ex_date: "2025-06-10", amount: 2 }], 1], purpose);
+    assertEquals([dividends, unread], [[{ ex_date: "2025-06-10", amount: 2, special: 0 }], 1], purpose);
   }
 });
 
@@ -241,10 +254,10 @@ Deno.test("NSE: an entry that can't be read leaves out the others of its kind th
   const dividend = nseEntry("DIVIDEND", "Special Dividend - Rs 46 Per Share");
   const other = nseEntry("DIVIDEND", "Dividend - Rs 2 Per Share", 1, "2025-06-10");
   assertEquals(readNse(split, nseEntry("BONUS", "Bonus 1:1", undefined), dividend, other), {
-    ok: true, dividends: [{ ex_date: "2026-06-10", amount: 46 }, { ex_date: "2025-06-10", amount: 2 }], splits: [], unread: 2,
+    ok: true, dividends: [{ ex_date: "2026-06-10", amount: 46, special: 46 }, { ex_date: "2025-06-10", amount: 2, special: 0 }], splits: [], unread: 2,
   });
   assertEquals(readNse(split, nseEntry("DIVIDEND", "Interim Dividend"), dividend, other), {
-    ok: true, dividends: [{ ex_date: "2025-06-10", amount: 2 }], splits: [{ effective_date: "2026-06-10", ratio: 5 }], unread: 2,
+    ok: true, dividends: [{ ex_date: "2025-06-10", amount: 2, special: 0 }], splits: [{ effective_date: "2026-06-10", ratio: 5 }], unread: 2,
   });
   // With no day of its own it says nothing of any other's.
   assertEquals(readNse(dividend, nseEntry("DIVIDEND", "Interim Dividend", 1, "")).dividends.length, 1);

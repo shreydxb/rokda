@@ -43,11 +43,11 @@ beforeEach(() => {
   cleanup();
 });
 
-function open({ dividends = ROWS, specialParts = [], failed = false, disabledReason = null, onChanged = vi.fn().mockResolvedValue(undefined), onFormOpen = vi.fn(), onUnsure = vi.fn() } = {}) {
+function open({ dividends = ROWS, specialParts = [], events = [], adding = null, onAddLeft = vi.fn(), failed = false, disabledReason = null, onChanged = vi.fn().mockResolvedValue(undefined), onFormOpen = vi.fn(), onUnsure = vi.fn() } = {}) {
   renderScreen(
-    <HoldingDividends holding={ABC} dividends={dividends} specialParts={specialParts} accounts={ACCOUNTS} failed={failed} disabledReason={disabledReason} onChanged={onChanged} onFormOpen={onFormOpen} onUnsure={onUnsure} />,
+    <HoldingDividends holding={ABC} dividends={dividends} specialParts={specialParts} events={events} adding={adding} onAddLeft={onAddLeft} accounts={ACCOUNTS} failed={failed} disabledReason={disabledReason} onChanged={onChanged} onFormOpen={onFormOpen} onUnsure={onUnsure} />,
   );
-  return { onChanged, onFormOpen, onUnsure };
+  return { onChanged, onFormOpen, onUnsure, onAddLeft };
 }
 const rows = () => screen.getAllByRole('listitem');
 const button = (item, name) => within(item).queryByRole('button', { name });
@@ -143,6 +143,27 @@ describe('HoldingDividends: the rows and what each can do', () => {
   it('shows a one-off part already given', () => {
     open({ specialParts: [{ event_id: 'e-1', special_per_share: 0.1 }] });
     expect(within(rows()[1]).getByText(/USD 0.10 per share was a one-off/)).toBeTruthy();
+  });
+
+  // SHR-484: what NSE calls special shows as such, until a member answers.
+  it('shows the part NSE calls special, and starts a correction from it', () => {
+    const events = [{ id: 'e-1', amount: 0.25, nse_amount: 0.25, nse_special: 0.15 }];
+    open({ events });
+    expect(within(rows()[1]).getByText('USD 0.15 per share was a one-off, per NSE.')).toBeTruthy();
+    fireEvent.click(button(rows()[1], 'Part was a one-off…'));
+    expect(within(rows()[1]).getByLabelText('One-off part per share (USD)').value).toBe('0.15');
+    cleanup();
+    open({ events, specialParts: [{ event_id: 'e-1', special_per_share: 0 }] });
+    expect(screen.queryByText(/per NSE/)).toBeNull();
+  });
+
+  it('opens on the form for a dividend it is asked to add, with its figures, and says when it is left', () => {
+    const { onAddLeft } = open({ adding: { ex_date: '2026-10-01', per_share: '3.000000', units: 100 } });
+    expect(['Ex-date', 'Units held on the ex-date', 'Amount per share (USD)'].map((l) => screen.getByLabelText(l).value)).toEqual(['2026-10-01', '100', '3']);
+    expect(screen.getByLabelText('Credited on (blank if not yet)').value).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to dividends' }));
+    expect(onAddLeft).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Add a dividend' })).toBeTruthy();
   });
 
   it('opens the form to add a dividend, and tells the editor', () => {

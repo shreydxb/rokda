@@ -25,11 +25,12 @@ function defaultDestination(holding, accounts, destinations) {
 }
 
 // The form's fields as the dividend has them now, as text. Only what the
-// member changes is sent.
-function initialForm(dividend, holding, accounts, destinations) {
+// member changes is sent. One being added may start from a listed dividend's
+// (`preset`), and all of it is sent.
+function initialForm(dividend, preset, holding, accounts, destinations) {
   if (!dividend) {
     return {
-      ex_date: '', credited_on: '', units: '', per_share: '', tax_pct: asText(holding.dividend_tax_pct),
+      ex_date: preset?.ex_date ?? '', credited_on: '', units: asText(preset?.units), per_share: asText(preset?.per_share), tax_pct: asText(holding.dividend_tax_pct),
       paid_into_account_id: defaultDestination(holding, accounts, destinations), received_gross: '', received_tax: '', received_fees: '',
     };
   }
@@ -126,11 +127,11 @@ const NOTES = {
 // (preview_dividend), shows its answer, and "Save dividend" saves exactly the
 // change that was checked, on the version and fund confirmations it was
 // checked against. Any change to a field clears the check.
-export default function DividendForm({ holding, dividend = null, action, accounts = [], onCancel, onSaved, onUnsure }) {
+export default function DividendForm({ holding, dividend = null, preset = null, action, accounts = [], onCancel, onSaved, onUnsure }) {
   const uid = useId();
   const currency = dividend?.currency ?? holding.currency;
   const destinations = useMemo(() => destinationsFor(accounts, currency), [accounts, currency]);
-  const [initial] = useState(() => initialForm(dividend, holding, accounts, destinations));
+  const [initial] = useState(() => initialForm(dividend, preset, holding, accounts, destinations));
   const [addId] = useState(() => (action === 'add' ? crypto.randomUUID() : null));
   const [form, setForm] = useState(initial);
   const [errors, setErrors] = useState({});

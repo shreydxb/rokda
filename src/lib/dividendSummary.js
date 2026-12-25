@@ -10,7 +10,7 @@ import { estimateAed } from './fxHistory';
 import { scopedValue } from './scope';
 import { paysDividends, visibleHoldings } from './holdings';
 import { closedMonths } from './forecast';
-import { addDays, addMonths, daysBetween, marketOf, sharePayments, shareFrequency, splitTradesFor, splitsWithTrades, usualGapDays } from './dividendHistory';
+import { addDays, addMonths, daysBetween, marketOf, sameAmount, sharePayments, shareFrequency, splitTradesFor, splitsWithTrades, unitsOnExDate, usualGapDays } from './dividendHistory';
 import { forecastHolding, nextYearYields } from './dividendForecast';
 import { formatPerShare, reviewText, shortDate } from './dividends';
 
@@ -424,9 +424,33 @@ export function spendingEquivalent(input, { transactions, now }) {
   return { pct: Math.round((expectedOf(input).aed / yearly) * 1000) / 10, basis: 'expected' };
 }
 
+// The dividends only NSE lists, from a week to two years after their ex-date.
+// One Yahoo has at the same amount up to a week apart is the same dividend.
+const listedNow = (input, e) => e.superseded_by == null && Number(e.missed_checks ?? 0) < 2 && e.ex_date > addMonths(input.today, -24);
+function missedByYahoo(input) {
+  const weekAgo = addDays(input.today, -7);
+  return (input.nseOnly ?? []).filter((e) => listedNow(input, e) && e.ex_date <= weekAgo
+    && !(input.events ?? []).some((y) => y.symbol === e.symbol && y.superseded_by == null && sameAmount(y.amount, e.nse_amount) && Math.abs(daysBetween(y.ex_date, e.ex_date)) <= 7));
+}
+
+// Whether a holding has this dividend on record, skipped ones included: on its
+// event or ex-date, or at its amount within a week of it, or credited in the
+// two months after it when no ex-date was given.
+function onRecord(input, holding, e) {
+  return input.dividends.some((d) => {
+    if (d.holding_id !== holding.id) return false;
+    if (d.event_id === e.id || d.ex_date === e.ex_date) return true;
+    if (!sameAmount(d.per_share, e.nse_amount)) return false;
+    if (d.ex_date) return Math.abs(daysBetween(d.ex_date, e.ex_date)) <= 7;
+    const after = d.credited_on ? daysBetween(e.ex_date, d.credited_on) : -1;
+    return after >= 0 && after <= 60;
+  });
+}
+
 // What needs a member: rows the feed flagged, payments that look like a
-// one-off, splits the trades do not show, and dividends the feed could not
-// make (a pay date before the ex-date, or a split on the ex-date).
+// one-off, splits the trades do not show, dividends the feed could not
+// make (a pay date before the ex-date, or a split on the ex-date), and ones
+// only NSE lists, which nothing counts (SHR-483).
 export function needsYou(input) {
   const out = [];
   const byId = holdingById(input);
@@ -435,13 +459,14 @@ export function needsYou(input) {
   }
   const twoYearsAgo = addMonths(input.today, -24);
   const seen = new Set();
+  const missed = missedByYahoo(input);
   for (const h of input.holdings) {
     for (const p of input.payments[h.price_symbol] ?? []) {
       if (p.oneOff !== 'candidate' || p.exDate <= twoYearsAgo || seen.has(p.eventId)) continue;
       seen.add(p.eventId);
       out.push({
         kind: 'one_off', holdingId: h.id, eventId: p.eventId, special: p.special,
-        text: `${h.name} paid ${h.currency} ${formatPerShare(p.amount)} a share on ${shortDate(p.exDate, input.today)}, more than twice its usual. Was part of it a one-off?`,
+        text: `${h.name} paid ${h.currency} ${formatPerShare(p.amount)} a share on ${shortDate(p.exDate, input.today)}, more than twice its usual. Was part of it a one-off?${p.nseOrdinary ? ' NSE lists it as ordinary.' : ''}`,
       });
     }
     const opening = input.trades.find((t) => t.holding_id === h.id && t.kind === 'opening')?.trade_date;
@@ -462,6 +487,13 @@ export function needsYou(input) {
       if (input.dividends.some((d) => d.holding_id === h.id && (d.event_id === e.id || d.ex_date === e.ex_date))) continue;
       const why = early ? 'its pay date is before its ex-date' : 'a split took effect that day';
       out.push({ kind: 'add_by_hand', holdingId: h.id, eventId: e.id, text: `${h.name}'s dividend of ${shortDate(e.ex_date, input.today)} needs adding by hand: ${why}.` });
+    }
+    for (const e of missed) {
+      if (e.symbol !== h.price_symbol || onRecord(input, h, e) || !(unitsOnExDate(input.trades, h.id, e.ex_date) > 0)) continue;
+      out.push({
+        kind: 'missed', holdingId: h.id, eventId: e.id,
+        text: `${h.name}: NSE lists ${e.currency} ${formatPerShare(e.nse_amount)} a share on ${shortDate(e.ex_date, input.today)}, but Yahoo doesn't. Did you get it?`,
+      });
     }
   }
   return out.filter((x) => byId.has(x.holdingId));
@@ -507,16 +539,10 @@ function nseChecks(input) {
 // Yahoo dates up to a week apart is listed: adding it would count it twice.
 export function feedDifferences(input) {
   const symbols = new Set(input.holdings.map((h) => h.price_symbol));
-  const since = addMonths(input.today, -24);
-  const weekAgo = addDays(input.today, -7);
-  const current = (e) => symbols.has(e.symbol) && e.superseded_by == null && Number(e.missed_checks ?? 0) < 2 && e.ex_date > since;
   const row = (e, yahoo) => ({ symbol: e.symbol, exDate: e.ex_date, currency: e.currency, yahoo, nse: Number(e.nse_amount) });
-  const differs = (yahoo, nse) => Math.abs(Number(yahoo) - Number(nse)) > 0.005 * Number(nse);
-  const dated = (e) => (input.events ?? []).some((y) => y.symbol === e.symbol && y.superseded_by == null && !differs(y.amount, e.nse_amount)
-    && Math.abs(daysBetween(y.ex_date, e.ex_date)) <= 7);
   return [
-    ...(input.events ?? []).filter((e) => current(e) && e.nse_amount != null && differs(e.amount, e.nse_amount)).map((e) => row(e, Number(e.amount))),
-    ...(input.nseOnly ?? []).filter((e) => current(e) && e.ex_date <= weekAgo && !dated(e)).map((e) => row(e, null)),
+    ...(input.events ?? []).filter((e) => symbols.has(e.symbol) && listedNow(input, e) && e.nse_amount != null && !sameAmount(e.amount, e.nse_amount)).map((e) => row(e, Number(e.amount))),
+    ...missedByYahoo(input).filter((e) => symbols.has(e.symbol)).map((e) => row(e, null)),
   ].sort((a, b) => (a.exDate < b.exDate ? 1 : a.exDate > b.exDate ? -1 : 0));
 }
 

@@ -365,7 +365,7 @@ was. So `npm run verify:release` does two more things after the functions.
   shell pointed at a real project cannot build a database there.
 - **The scheduled jobs' address and secret.** `scripts/verify-cron-targets.sql`,
   the recovery runbook's check, runs against production with this project's
-  URL: all four jobs call this project and carry their authentication, and
+  URL: all five jobs call this project and carry their authentication, and
   the vault's scheduler secret is long enough and its Telegram secret is
   set (only their lengths are read). What each job runs and when
   is compared with the fresh build above.

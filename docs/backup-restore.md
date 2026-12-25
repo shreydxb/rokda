@@ -126,9 +126,9 @@ Several things live outside the `public` schema and are missed by the obvious
   not in the vault either — they are set on the platform, per function. Without
   them the functions deploy and run and every outbound call fails. Also
   re-provisioned, see §5.
-- **`cron.job`** (4: `daily-fd-accrual` 23:00, `daily-recurring-nudge-check`
-  05:00, `weekday-price-refresh` 23:00 Sun–Fri, `daily-dividend-refresh` 01:30).
-  All four are created by the
+- **`cron.job`** (5: `daily-fd-accrual` 23:00, `daily-recurring-nudge-check`
+  05:00, `weekday-price-refresh` 23:00 Sun–Fri, `evening-price-refresh` 14:00 Mon–Fri,
+  `daily-dividend-refresh` 01:30). All five are created by the
   migrations now — `daily-fd-accrual` was scheduled by hand and existed in no
   migration, so a rebuilt project simply never accrued fixed-deposit interest
   (QA #1). Their bodies read the vault secrets above, so they are inert until
@@ -426,7 +426,7 @@ direction: every step here used to be about database rows, and a working
 project is more than its rows. The drill proved restoration of the data it
 included. It did not establish working authentication, attachments, bot or
 scheduled services — and a fingerprint match plus a correct headline total
-cannot, because none of those four is a row in `public`.
+cannot, because none of those is a row in `public`.
 
 1. **Restore schema then data** into the new project, using the "Restoring
    into a real Supabase project" method in §4 — the plain `--disable-triggers`
@@ -452,7 +452,7 @@ cannot, because none of those four is a row in `public`.
    - `telegram_webhook_secret` — must match what Telegram sends. Re-run
      `setWebhook` with a new `secret_token` and store the same value in the
      vault; the two are one secret in two places. See `docs/environments.md`.
-   - `scheduler_secret` — what `weekday-price-refresh`,
+   - `scheduler_secret` — what `weekday-price-refresh`, `evening-price-refresh`,
      `daily-fd-accrual` and `daily-dividend-refresh` send, and what
      `price-refresh`, `fd-accrual` and `dividend-refresh` check. Make a new one in the new project's SQL Editor; the value is
      generated inside the database and nobody needs to see it:
@@ -491,7 +491,7 @@ cannot, because none of those four is a row in `public`.
    checkout applies `supabase/config.toml`, which is what keeps all four
    functions on `verify_jwt = false`; deploying any other way gives Telegram,
    and the nightly jobs, a gateway 401 on every call.
-7. **Retarget the scheduled jobs.** The migrations create all four, with the
+7. **Retarget the scheduled jobs.** The migrations create all five, with the
    URL of whichever project built them — so after a restore they call the OLD
    project using the NEW project's credentials, nightly, and cron reports a
    successful dispatch every time.

@@ -3,6 +3,8 @@
 // and how long it usually takes from ex-date to payment. Pure: the tab reads
 // the events, splits and the household's answers, and passes them in.
 
+import { tradesOfHolding } from './trades';
+
 const round6 = (n) => Math.round(n * 1e6) / 1e6;
 const toDate = (day) => new Date(`${day}T00:00:00Z`);
 const iso = (d) => d.toISOString().slice(0, 10);
@@ -88,12 +90,41 @@ export function todayFactor(symbol, exDate, splits, today) {
     .reduce((factor, s) => factor * Number(s.ratio), 1);
 }
 
+// The units an Indian holding held on an ex-date, as the database counts them
+// (private.units_on_ex_date): its opening entry at the start of its day, and
+// every trade made in India before the ex-date. Null with no opening entry by
+// then, since its units are unknown.
+const indianDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
+export function unitsOnExDate(trades, holdingId, exDate) {
+  const own = tradesOfHolding(trades, holdingId);
+  if (!own.some((t) => t.kind === 'opening' && t.trade_date <= exDate)) return null;
+  const day = (t) => (t.traded_at ? indianDay.format(new Date(t.traded_at)) : t.trade_date);
+  const last = own.find((t) => t.kind === 'opening' || day(t) < exDate);
+  return Number(last.units_after ?? last.units);
+}
+
+// Whether the two sources' amounts for one dividend are the same, within half
+// a percent, as the database compares them.
+export function sameAmount(amount, nse) {
+  return Math.abs(Number(amount) - Number(nse)) <= 0.005 * Number(nse);
+}
+
+// The part of a dividend NSE calls special, per share: 0 when it calls none of
+// it that. Null when NSE doesn't say, or its amount isn't the one on record
+// (SHR-484). It is that share of the amount on record, which can be a hair off
+// NSE's: a wholly special dividend must leave nothing ordinary.
+export function nseSpecial(event) {
+  if (event?.nse_special == null || !sameAmount(event.amount, event.nse_amount)) return null;
+  return round6((Number(event.nse_special) * Number(event.amount)) / Number(event.nse_amount));
+}
+
 // A share's payments up to today, oldest first: the events the source still
 // lists, each with its amount on today's basis and its one-off part. A
-// member's answer rules; without one, a payment more than twice the median
-// of the share's payments in the 24 months before it (at least three of
-// them, on today's basis) is a candidate, its excess over that median left
-// out until answered.
+// member's answer rules; without one, the part NSE calls special is the
+// one-off. If what is left is still more than twice the median of the share's
+// payments in the 24 months before it (at least three of them, on today's
+// basis), it is a candidate, its excess over that median left out until
+// answered.
 export function sharePayments(events, symbol, { splits = [], specialParts = [], today }) {
   const answers = new Map((specialParts ?? []).map((p) => [p.event_id, Number(p.special_per_share)]));
   const listed = (events ?? [])
@@ -104,17 +135,19 @@ export function sharePayments(events, symbol, { splits = [], specialParts = [], 
     const amount = Number(e.amount);
     const factor = todayFactor(symbol, e.ex_date, splits, today);
     const todayAmount = round6(amount / factor);
-    let special = 0;
+    let special;
     let oneOff = null;
     if (answers.has(e.id)) {
       special = answers.get(e.id);
       oneOff = 'answered';
     } else {
+      special = nseSpecial(e) ?? 0;
+      if (special > 0) oneOff = 'nse';
       const from = addMonths(e.ex_date, -24);
       const earlier = out.filter((p) => p.exDate >= from && p.exDate < e.ex_date).map((p) => p.todayAmount);
       if (earlier.length >= 3) {
         const usual = median(earlier);
-        if (todayAmount > 2 * usual) {
+        if ((amount - special) / factor > 2 * usual) {
           oneOff = 'candidate';
           special = round6(amount - usual * factor);
         }
@@ -123,7 +156,7 @@ export function sharePayments(events, symbol, { splits = [], specialParts = [], 
     const ordinary = round6(amount - special);
     out.push({
       eventId: e.id, exDate: e.ex_date, payDate: e.pay_date ?? null, amount, factor, todayAmount, special, ordinary,
-      ordinaryToday: round6(ordinary / factor), oneOff,
+      ordinaryToday: round6(ordinary / factor), oneOff, nseOrdinary: nseSpecial(e) === 0,
     });
   }
   return out;

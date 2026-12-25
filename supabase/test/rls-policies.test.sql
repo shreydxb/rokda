@@ -1773,6 +1773,33 @@ begin
   raise notice 'dividend review RLS ok: members keep, link and answer for their own household only';
 end $$;
 reset role;
+-- "Not ours" (SHR-483): for a member's own holding only, and not signed out.
+insert into dividend_events (id, symbol, ex_date, amount, source_amount, currency, source, nse_amount, first_seen_at, last_seen_at) values
+  ('fd000000-0000-0000-0000-000000000005', 'THEIRS', '2026-10-11', 0.5, 0.5, 'USD', 'nse', 0.5, now(), now());
+set role authenticated;
+set request.jwt.claim.sub = '0b000000-0000-0000-0000-00000000000b';
+do $$
+declare r jsonb;
+begin
+  r := skip_missed_dividend('fd200000-0000-0000-0000-000000000002', 'fd000000-0000-0000-0000-000000000005');
+  if (not (r ->> 'error' = 'holding_not_found')) is not false then raise exception 'missed dividends RLS FAILED: skipping on another household''s holding gave %', r; end if;
+  -- Ours gets past the household check, and is refused for having no history.
+  r := skip_missed_dividend('fd200000-0000-0000-0000-000000000001', 'fd000000-0000-0000-0000-000000000001');
+  if (not (r ->> 'error' = 'bad_input')) is not false then raise exception 'missed dividends RLS FAILED: our own holding gave %', r; end if;
+end $$;
+reset role;
+set role anon;
+do $$
+begin
+  begin
+    perform skip_missed_dividend('fd200000-0000-0000-0000-000000000001', 'fd000000-0000-0000-0000-000000000001');
+    raise exception 'missed dividends RLS FAILED: signed out, a skip ran';
+  exception when insufficient_privilege then null;
+  end;
+  raise notice 'missed dividends RLS ok: a member answers for their own household''s holdings only';
+end $$;
+reset role;
+delete from dividend_events where id = 'fd000000-0000-0000-0000-000000000005';
 set role authenticated;
 set request.jwt.claim.sub = '0b000000-0000-0000-0000-00000000000b';
 do $$

@@ -545,8 +545,13 @@ Net worth, which holds the accounts.
   **Income**:
   "Needs you", a boxed card only while something waits (the flagged
   dividends, opening their holding to review; the one-off questions, "Yes,
-  part was a one-off" / "No, all ordinary"; splits the trades don't show,
-  opening the holding's trades; dividends to add by hand); then one strip:
+  part was a one-off" / "No, all ordinary", saying so when NSE lists the
+  payment as ordinary; what NSE calls special counts as a one-off without
+  being asked, and the holding's dividends say "per NSE"; splits the trades don't show,
+  opening the holding's trades; dividends to add by hand; and one NSE lists
+  that Yahoo hasn't a week after its ex-date, for a holding that held units
+  then: "Add it" opens the form with its date, units and amount in, "Not ours"
+  records it as skipped); then one strip:
   received over the last twelve months (or since the record starts, the
   presumed part as a chip that says, pressed, what presumed means, and
   behind its (i) what the figures leave out and
@@ -930,6 +935,7 @@ went: Overview's Plan strip and To do say what it said.
 |---|---|---|
 | `daily-recurring-nudge-check` | 05:00 daily | Runs the bot's nudges, briefs and the month-start check-in |
 | `weekday-price-refresh` | 23:00 Sun–Fri (3:00 Mon–Sat in Dubai) | Prices, and the rupee rate that re-values holdings, rupee accounts and rupee reminders (`price-refresh`) |
+| `evening-price-refresh` | 14:00 Mon–Fri (18:00 in Dubai) | The day's Indian close: the rupee rate, then only the holdings priced from Yahoo (`price-refresh`) |
 | `daily-fd-accrual` | 23:00 daily | Re-values fixed deposits and PPF accounts for the Dubai day (`fd-accrual`) |
 | `daily-dividend-refresh` | 01:30 daily | What each followed share pays (Yahoo for Indian shares, with what NSE adds; Alpha Vantage for US-listed ones), then what each holding earned (`dividend-refresh`) |
 
@@ -942,7 +948,7 @@ gives up after ten seconds. `dividend-refresh` stops asking its sources after
 had no time for are read first the next night. `price-refresh` stops after
 100 seconds, and the holdings it had no time for go first in the next run,
 before those it tried, whether they answered or failed.
-`price-refresh` runs for the job, or for a signed-in household member pressing
+`price-refresh` runs for its two jobs, or for a signed-in household member pressing
 Refresh prices on the Investments screen. The bot's webhook needs its own shared
 secret. Every secret is compared in constant time.
 
