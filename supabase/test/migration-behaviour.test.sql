@@ -3890,14 +3890,14 @@ declare
 begin
   update accounts set balance = 1000, balance_as_of = '2026-10-13 20:00:00.123456+04' where id = f;
   p := preview_trade(h, 'buy', '2026-10-13', 1, 100, p_funds_account_id => f, p_member_id => m);
-  if ((p ->> 'funds_delta')::numeric = -100) is not true then raise exception 'SHR-471 FAILED: a trade with no time gave %', p; end if;
+  if ((p ->> 'funds_delta')::numeric <> -100) is not false then raise exception 'SHR-471 FAILED: a trade with no time gave %', p; end if;
   r := record_trade(h, 'buy', '2026-10-13', 1, 100, 0, p_traded_at => (p -> 'confirmations' ->> f::text)::timestamptz - interval '1 second',
     p_funds_account_id => f, p_member_id => m, p_expected_confirmations => p -> 'confirmations');
-  if ((r ->> 'ok')::boolean and (select balance from accounts where id = f) = 1000) is not true then
+  if ((r ->> 'ok')::boolean is not true or (select balance from accounts where id = f) <> 1000) is not false then
     raise exception 'SHR-471 FAILED: a trade already in the balance gave %', r;
   end if;
   r := delete_trade((r ->> 'trade_id')::uuid, null, m);
-  if ((r ->> 'ok')::boolean and (select balance from accounts where id = f) = 1000) is not true then
+  if ((r ->> 'ok')::boolean is not true or (select balance from accounts where id = f) <> 1000) is not false then
     raise exception 'SHR-471 FAILED: deleting it gave %', r;
   end if;
   raise notice 'SHR-471 ok: a trade answered as already in the balance leaves the fund alone';
