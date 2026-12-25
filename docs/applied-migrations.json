@@ -905,5 +905,12 @@
   "fingerprint": "bca154bee7253aa44ac8814735a2a2dc",
   "framingFingerprint": "64f7216cf4a1bfc40365cc12676d3d8b",
   "fingerprintVersion": 2
+ },
+ {
+  "version": "20261225123927",
+  "name": "backup_login",
+  "fingerprint": "f93126eedc47814f76c068b8685e7523",
+  "framingFingerprint": "5cc27435b180f0105efc3e4c05980032",
+  "fingerprintVersion": 2
  }
 ]
