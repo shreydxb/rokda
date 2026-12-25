@@ -610,7 +610,7 @@ begin
     raise exception 'QA-#7 FAILED: daily-recurring-nudge-check sends no shared secret';
   end if;
 
-  raise notice 'QA-#7/#1 ok: all three scheduled jobs are created by migrations, well formed and authenticated';
+  raise notice 'QA-#7/#1 ok: the scheduled jobs are created by migrations, well formed and authenticated';
 end $$;
 
 -- The scheduler secret: one reader, for the jobs and the two functions, and

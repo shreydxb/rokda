@@ -111,6 +111,11 @@ describe('one-offs', () => {
     expect(last(paid(5, 0))).toMatchObject({ oneOff: 'candidate', special: 4, nseOrdinary: true });
     expect(last(paid(5, null))).toMatchObject({ oneOff: 'candidate', nseOrdinary: false });
     expect(last(paid(5, 4, 8))).toMatchObject({ oneOff: 'candidate', special: 4, nseOrdinary: false });
+    // Yahoo's amount a hair off NSE's: a wholly special one leaves nothing ordinary, and a part keeps its share.
+    for (const amount of [5.000001, 4.999999, 5.02, 4.98]) {
+      expect(last(paid(amount, 5, 5))).toMatchObject({ oneOff: 'nse', special: amount, ordinary: 0 });
+    }
+    expect(last(paid(1.503, 0.5, 1.5))).toMatchObject({ oneOff: 'nse', special: 0.501, ordinary: 1.002 });
     // A member's own answer wins.
     expect(last(paid(5, 4), [{ event_id: 'e-last', special_per_share: 0 }])).toMatchObject({ oneOff: 'answered', special: 0, ordinary: 5 });
   });

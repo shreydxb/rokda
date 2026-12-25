@@ -111,9 +111,11 @@ export function sameAmount(amount, nse) {
 
 // The part of a dividend NSE calls special, per share: 0 when it calls none of
 // it that. Null when NSE doesn't say, or its amount isn't the one on record
-// (SHR-484).
+// (SHR-484). It is that share of the amount on record, which can be a hair off
+// NSE's: a wholly special dividend must leave nothing ordinary.
 export function nseSpecial(event) {
-  return event?.nse_special != null && sameAmount(event.amount, event.nse_amount) ? Number(event.nse_special) : null;
+  if (event?.nse_special == null || !sameAmount(event.amount, event.nse_amount)) return null;
+  return round6((Number(event.nse_special) * Number(event.amount)) / Number(event.nse_amount));
 }
 
 // A share's payments up to today, oldest first: the events the source still

@@ -181,16 +181,17 @@ export type NseResult =
 // "Interim Dividend - Rs 11 Per Share/ Special Dividend - Rs 46 Per Share" is
 // 57. Null unless every dividend named has an amount read whole ("Rs 1,000"
 // must not read as 1, nor "Rs 1.50," as 1), and every amount is a dividend's.
-// The special part is what follows a "Special" before its own "Dividend", 46
-// here (SHR-484); null when the word is anywhere else, as whose it is is a
-// guess.
+// The special part is what follows "Special Dividend", 46 here (SHR-484); null
+// when the word is anywhere else, short, or joined to another kind ("Final &
+// Special Dividend"), as how much is special is then a guess.
+const SPECIAL = /(?<!\b(?:interim|final)\s*(?:&|and|[/,+])\s*)\bspecial\s+(?:(?:interim|final)\s+)?$/i;
 function nseAmount(purpose: string): { amount: number; special: number | null } | null {
-  const parts = [...purpose.matchAll(/([^]*?)Dividend\s*-?\s*R[se]\.?\s*(\d+(?:\.\d+)?)(?!\.?\d|,)/gi)].map((m) => ({ special: /special/i.test(m[1]), amount: Number(m[2]) }));
+  const parts = [...purpose.matchAll(/([^]*?)Dividend\s*-?\s*R[se]\.?\s*(\d+(?:\.\d+)?)(?!\.?\d|,)/gi)].map((m) => ({ special: SPECIAL.test(m[1]), amount: Number(m[2]) }));
   const total = (list: typeof parts) => Math.round(list.reduce((sum, p) => sum + p.amount, 0) * 1e6) / 1e6;
   const count = (word: RegExp) => purpose.match(word)?.length ?? 0;
   if (parts.length !== count(/dividend/gi) || parts.length !== count(/R[se]\.?\s*\d/gi) || !(total(parts) > 0)) return null;
   const specials = parts.filter((p) => p.special);
-  return { amount: total(parts), special: specials.length === count(/special/gi) ? total(specials) : null };
+  return { amount: total(parts), special: specials.length === count(/special|\bspl\b/gi) ? total(specials) : null };
 }
 
 // New shares per old one: "Bonus 1:2" is one more for every two held. NSE's

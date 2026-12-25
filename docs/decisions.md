@@ -6771,6 +6771,7 @@ The owner chose both rules on 25 Dec 2026.
 - **A large payment NSE calls ordinary is still asked about,** and the question
   says what NSE calls it: a company can pay an unusual amount for one year
   without naming it special.
-- **"Special" counts only before its own "Dividend".** Anywhere else in NSE's
-  wording, whose it is would be a guess, so it is not known, and the question
-  is asked as before.
+- **"Special" counts only as "Special Dividend"** (or "Special Interim
+  Dividend"). Anywhere else in NSE's wording, or joined to another kind
+  ("Final & Special Dividend"), how much is special would be a guess, so it is
+  not known, and the question is asked as before.

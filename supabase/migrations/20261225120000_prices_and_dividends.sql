@@ -286,4 +286,7 @@ $$;
 
 revoke execute on function schedule_all_jobs(text) from public, anon, authenticated;
 
+comment on function schedule_all_jobs is
+  'Creates or replaces all five scheduled jobs against a given project base URL (https://<ref>.supabase.co). The one call recovery makes to retarget everything after restoring into a replacement project -- see docs/backup-restore.md §5 and scripts/verify-cron-targets.sql.';
+
 select schedule_all_jobs('https://erggbzbbutsvhleqcddq.supabase.co');

@@ -49,14 +49,14 @@ alone; one-off parts of US dividends, whose source gives one amount.
   filled in. It saves as any added one does.
 - **Not ours** records it as skipped, on NSE's own event. "Restore" brings it
   back.
-- **Yahoo lists it later:** the skipped row is on the same event, so nothing
-  else is made. An added one is linked on the same date, or asked about as a
+- **Yahoo lists it later:** on the same date, nothing is made beside the
+  skipped row. On another date it is earned there, and can be skipped too. An added one is linked on the same date, or asked about as a
   possible duplicate within 10 days, by the rules there already are.
 
 **NSE's special dividend**
 
-- NSE's reader keeps how much of each dividend follows the word "Special".
-  Where the word is anywhere else, it is not known.
+- NSE's reader keeps how much of each dividend follows "Special Dividend". Where
+  the word is anywhere else, or joined to another kind, it is not known.
 - That part is left out of what is expected next year, whatever its size, when
   NSE's amount is the one on record (within half a percent). The holding's
   dividends say "a one-off, per NSE", and a member can change it there.

@@ -196,6 +196,13 @@ Deno.test("NSE: a dividend's amount is every amount in its wording", () => {
     // Not where it says whose it is: not known, never 0 (SHR-484).
     ["Interim Dividend - Rs 5 Per Share (Special)", 5, null],
     ["Special & Final Dividend - Rs 5 Per Share Special", 5, null],
+    ["Interim Dividend - Rs 5 Per Share (Special) / Final Dividend - Rs 2 Per Share", 7, null],
+    ["Dividend - Rs 5 Per Share Special/ Dividend - Rs 2 Per Share", 7, null],
+    ["Special And Final Dividend - Rs 10 Per Share", 10, null],
+    ["Final & Special Dividend - Rs 12 Per Share", 12, null],
+    ["Interim/Special Dividend - Rs 12 Per Share", 12, null],
+    ["Spl Dividend - Rs 5 Per Share", 5, null],
+    ["Spl. Dividend - Rs 5 Per Share", 5, null],
   ];
   for (const [purpose, amount, special] of amounts) {
     const { dividends, unread } = readNse(nseEntry("DIVIDEND", purpose));
