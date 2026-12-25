@@ -108,7 +108,7 @@ export default function Backups({ household, members = [], data, loading }) {
           title="Latest"
           info={
             <InfoButton about="Latest">
-              Exports and restore drills are done by hand, following the runbook. An export is due every {EXPORT_DUE_DAYS} days. What is recorded here is what someone said they did, not a check the app ran.
+              A backup is taken every night, outside Supabase, and restored into an empty database to prove it works. One is listed here each week, and any that failed. Late means none has been listed for more than {EXPORT_DUE_DAYS} days, so the nightly job has stopped. One you take by hand can be recorded too.
             </InfoButton>
           }
           right={

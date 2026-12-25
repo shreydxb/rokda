@@ -2,14 +2,17 @@
 // backup (docs/decisions.md, "A backup is recorded, and an old one says so";
 // SHR-238).
 //
-// Exports and restore drills are done by hand (docs/backup-restore.md) and
-// recorded in backup_records. These helpers read that record: the latest of
+// A job outside Supabase takes an export every night, restores it into an
+// empty database to prove it, and records one a week in backup_records, and
+// any that failed (docs/decisions.md, "The backup runs every night, from
+// outside Supabase"). One can also be taken and recorded by hand. These helpers read that record: the latest of
 // each kind, whether the newest export failed, and whether the last one that
 // passed is too old to count on.
 import { daysBetweenDays, parseDay } from './day';
 
-// A monthly export, with a few days' slack before it is called overdue.
-export const EXPORT_DUE_DAYS = 35;
+// The nightly job records a good export every seven days, with a few days'
+// slack before it is called overdue: past this, the job has stopped.
+export const EXPORT_DUE_DAYS = 10;
 
 const newestFirst = (a, b) =>
   a.done_on !== b.done_on ? (a.done_on < b.done_on ? 1 : -1) : String(a.created_at ?? '') < String(b.created_at ?? '') ? 1 : -1;
