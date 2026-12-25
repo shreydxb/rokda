@@ -268,7 +268,9 @@ function NeedsYou({ input, data, openHolding }) {
     const { data: result, error } = await supabase.rpc('set_special_part', { p_event_id: item.eventId, p_special_per_share: special });
     setBusy(null);
     if (error || !result?.ok) {
-      setRefusal({ eventId: item.eventId, message: error ? `Couldn't save that: ${error.message}. Nothing was changed.` : dividendRefusalMessage(result?.error) });
+      setRefusal({ eventId: item.eventId, message: error ? `Couldn't tell whether that was saved (${error.message}). Refresh the page to see.` : dividendRefusalMessage(result?.error) });
+      // No answer: it may have been saved, so the page reads its data again.
+      if (error) await data.reload();
       return;
     }
     await data.reload();

@@ -2,7 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabaseClient';
 import { formatMoney } from '../../lib/money';
 import { householdToday } from '../../lib/day';
-import { TRADE_KIND_LABELS, formatUnits, movedTradedAt, refusalMessage, tradeArgs, tradeRow, warningLines } from '../../lib/trades';
+import { shortDate } from '../../lib/dividends';
+import { TRADE_KIND_LABELS, answeredTradedAt, askedConfirmation, formatUnits, movedTradedAt, refusalMessage, tradeArgs, tradeRow, warningLines } from '../../lib/trades';
 
 const KINDS = ['buy', 'sell', 'split'];
 const money2 = (n) => formatMoney(n, { decimals: 2 });
@@ -46,6 +47,11 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
   const [form, setForm] = useState(() => initialForm(holding, trade, funds));
   const [errors, setErrors] = useState({});
   const [checked, setChecked] = useState(null);
+  // The confirmation the member is asked about, when the fund was confirmed on
+  // the trade's day, and whether that balance already holds the trade: saving
+  // waits for the answer, as a dividend's does (SHR-471).
+  const [asked, setAsked] = useState(null);
+  const [answer, setAnswer] = useState(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   // A new trade is named once, when the form opens, and keeps the name through
@@ -89,11 +95,15 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
     setForm((f) => ({ ...f, [key]: value }));
     setErrors((e) => ({ ...e, [key]: undefined }));
     setChecked(null);
+    setAsked(null);
+    setAnswer(null);
     // The trade is saved already: the form says so whatever is typed.
     if (!alreadySaved) setMessage('');
   }
 
-  async function handleCheck() {
+  // `given` is the member's answer about the balance, once asked; `note` says
+  // why it is asked again.
+  async function handleCheck(given = null, note = '') {
     if (busy || noFund || alreadySaved) return;
     const { errors: found, args } = tradeArgs(form, holding);
     setErrors(found);
@@ -102,12 +112,13 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
     if (!args) return;
     // eslint-disable-next-line no-unused-vars -- the preview takes no tax-to-confirm flag; the save does
     const { p_tax_to_confirm, ...previewArgs } = args;
+    const placedAt = given === null ? tradedAt : answeredTradedAt(given, asked, args.p_trade_date, tradedAt);
     setBusy(true);
     const mine = (checkSeqRef.current += 1);
     const { data, error } = await supabase.rpc('preview_trade', {
       p_holding_id: holding.id,
       ...previewArgs,
-      p_traded_at: tradedAt,
+      p_traded_at: placedAt,
       p_replace_trade_id: trade?.id ?? null,
       ...(newTradeId ? { p_new_trade_id: newTradeId } : {}),
     });
@@ -122,12 +133,28 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
       setMessage(refusalMessage(data, refusalContext));
       return;
     }
-    setChecked({ args, effect: data });
+    if (given === null) {
+      const confirmation = askedConfirmation(data, args, trade);
+      setAsked(confirmation);
+      setAnswer(null);
+      if (confirmation && note) setMessage(note);
+    } else if ((data.confirmations?.[data.funds_account_id] ?? null) !== asked) {
+      // Confirmed again since the question: ask it afresh, about the
+      // confirmation as it now is.
+      await handleCheck(null, 'The fund\'s balance was confirmed again since you were asked. Answer again for that confirmation.');
+      return;
+    }
+    setChecked({ args, effect: data, tradedAt: placedAt });
+  }
+
+  function choose(included) {
+    setAnswer(included);
+    handleCheck(included);
   }
 
   async function handleSave() {
-    if (!checked || busy) return;
-    const { args, effect } = checked;
+    if (!checked || busy || (asked !== null && answer === null)) return;
+    const { args, effect, tradedAt: placedAt } = checked;
     // Stays busy after a save that worked, until the screen has reloaded and
     // closed the form: pressed again meanwhile, it would be refused as stale
     // with a message that reads as if nothing was saved.
@@ -144,7 +171,7 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
           p_price: args.p_price,
           p_fees: args.p_fees,
           p_tax_withheld: args.p_tax_withheld,
-          p_traded_at: tradedAt,
+          p_traded_at: placedAt,
           p_funds_account_id: args.p_funds_account_id,
           p_tax_to_confirm: args.p_tax_to_confirm,
           p_note: trade.note ?? null,
@@ -159,7 +186,7 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
           p_price: args.p_price,
           p_fees: args.p_fees,
           p_tax_withheld: args.p_tax_withheld,
-          p_traded_at: null,
+          p_traded_at: placedAt,
           p_funds_account_id: args.p_funds_account_id,
           p_expected_version: effect.trades_version,
           p_expected_confirmations: effect.confirmations ?? {},
@@ -171,6 +198,8 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
       // only its answer been lost. Checking again finds out.
       setBusy(false);
       setChecked(null);
+      setAsked(null);
+      setAnswer(null);
       setUnsure(true);
       onUnsure?.();
       setMessage(trade
@@ -185,6 +214,8 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
       // version it now has. Reloading here would reopen the editor and lose
       // the form.
       setChecked(null);
+      setAsked(null);
+      setAnswer(null);
       // Sent again after a lost answer, and the first went through: the
       // trade kept is the first save's, which may not be the figures on
       // screen, so the form says so and Back reloads.
@@ -198,14 +229,14 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
   // This form sits inside the holding editor's own form. Enter in one of its
   // fields must check the trade, never submit (save) the holding around it.
   function onKeyDown(e) {
-    if (e.key === 'Enter' && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) {
+    if (e.key === 'Enter' && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') && e.target.type !== 'radio') {
       e.preventDefault();
       handleCheck();
     }
   }
 
   const fundName = (fundId) => (accounts ?? []).find((a) => a.id === fundId)?.name ?? 'The fund';
-  const lines = checked ? previewLines(checked, { holding, currency, fundName, accounts }) : [];
+  const lines = checked ? previewLines(checked, { holding, currency, fundName, accounts, unanswered: asked !== null && answer === null }) : [];
   const field = (key) => `${uid}-${key}`;
 
   return (
@@ -314,15 +345,29 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
         )}
       </div>
 
+      {asked !== null && (
+        <fieldset className="hd-question">
+          <legend className="te-fieldlabel">Was it already in the fund&rsquo;s confirmed balance?</legend>
+          <label className="hd-choice">
+            <input type="radio" name={field('included')} checked={answer === true} disabled={busy} onChange={() => choose(true)} />
+            {`Already in the balance confirmed on ${shortDate(form.trade_date)}`}
+          </label>
+          <label className="hd-choice">
+            <input type="radio" name={field('included')} checked={answer === false} disabled={busy} onChange={() => choose(false)} />
+            Arrived after it
+          </label>
+        </fieldset>
+      )}
+
       <div className="ht-form-actions">
         {/* Not "Cancel": the holding editor around this form has its own. */}
         <button type="button" className="om-btn" onClick={alreadySaved || unsure ? onSaved : onCancel} disabled={busy}>
           Back to trades
         </button>
-        <button type="button" className="om-btn" onClick={handleCheck} disabled={busy || noFund || alreadySaved}>
+        <button type="button" className="om-btn" onClick={() => handleCheck()} disabled={busy || noFund || alreadySaved}>
           Check
         </button>
-        <button type="button" className="om-btn ov-btn-primary" onClick={handleSave} disabled={busy || !checked}>
+        <button type="button" className="om-btn ov-btn-primary" onClick={handleSave} disabled={busy || !checked || (asked !== null && answer === null)}>
           Save trade
         </button>
       </div>
@@ -333,7 +378,9 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
 // What the database said the trade would do, as lines: the holding before and
 // after, a sale's profit, the fund's movement, a rupee sale's tax still to
 // come, then the preview's warnings.
-function previewLines({ args, effect }, { holding, currency, fundName, accounts }) {
+function previewLines({ args, effect: checkedEffect }, { holding, currency, fundName, accounts, unanswered }) {
+  // Whether the fund moves waits for the answer, so nothing is said of it yet.
+  const effect = unanswered ? { ...checkedEffect, funds_delta: 0, warnings: (checkedEffect.warnings ?? []).filter((w) => !w.startsWith('fund_')) } : checkedEffect;
   const lines = [];
   const avgBefore = Number(effect.avg_before);
   const avgAfter = Number(effect.holding_avg_after);

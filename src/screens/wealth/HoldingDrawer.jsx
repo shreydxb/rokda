@@ -123,10 +123,7 @@ export default function HoldingDrawer({ household, members = [], data }) {
         await data.reload();
       }}
       onStale={data.reload}
-      onTradesChanged={async () => {
-        await data.reload();
-        setGeneration((g) => g + 1);
-      }}
+      onTradesChanged={() => setGeneration((g) => g + 1)}
     />
   );
 }

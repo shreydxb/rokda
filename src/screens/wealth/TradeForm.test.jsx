@@ -482,3 +482,111 @@ describe('TradeForm: fixing a trade', () => {
     expect(screen.getByText('This would sell more ABC than was held on 29 Oct. Nothing was saved.')).toBeTruthy();
   });
 });
+
+// A trade in the app has no time, so one dated the day its fund was confirmed
+// moved the fund even when that balance held it already. The form asks, as a
+// dividend's does (SHR-471).
+describe('TradeForm: a trade dated the day its fund was confirmed', () => {
+  const CONFIRMED = `${TODAY} 08:00:00.5+00`;
+  const effectAt = (confirmed, extra = {}) => ({ ...SALE_EFFECT, confirmations: { 'f-usd': confirmed }, ...extra });
+  const saveButton = () => screen.getByRole('button', { name: 'Save trade' });
+  const included = () => screen.queryByLabelText(/^Already in the balance confirmed on/);
+  const pick = (el) => act(async () => fireEvent.click(el));
+  const previews = () => calls.filter((c) => c.name === 'preview_trade').map((c) => c.args.p_traded_at);
+
+  it('asks before it can be saved, and "already in" saves it just before the confirmation', async () => {
+    answers.preview_trade = (args) => effectAt(CONFIRMED, args.p_traded_at ? { funds_delta: 0, warnings: ['fund_confirmed_after'] } : {});
+    answers.record_trade = { ok: true };
+    const { onSaved } = open();
+    fillSale();
+    await check();
+    expect(included()).toBeTruthy();
+    expect(saveButton().disabled).toBe(true);
+    // Whether the fund moves waits for the answer.
+    expect(screen.queryByText('Dollar broker funds +USD 899.00')).toBeNull();
+    await pick(included());
+    expect(screen.getByText('Dollar broker funds is not moved: its balance was confirmed after this trade.')).toBeTruthy();
+    await save();
+    expect(previews()).toEqual([null, `${TODAY}T07:59:59.500Z`]);
+    expect(calls.at(-1)).toMatchObject({ name: 'record_trade', args: { p_traded_at: `${TODAY}T07:59:59.500Z`, p_expected_confirmations: { 'f-usd': CONFIRMED } } });
+    expect(onSaved).toHaveBeenCalled();
+  });
+
+  it('"arrived after it" moves the fund, as a trade with no time does', async () => {
+    answers.preview_trade = effectAt(CONFIRMED);
+    answers.record_trade = { ok: true };
+    open();
+    fillSale();
+    await check();
+    await pick(screen.getByLabelText('Arrived after it'));
+    expect(screen.getByText('Dollar broker funds +USD 899.00')).toBeTruthy();
+    await save();
+    expect(calls.at(-1)).toMatchObject({ name: 'record_trade', args: { p_traded_at: null } });
+  });
+
+  it('asks nothing when the fund was confirmed another day or never, or for a split', async () => {
+    open();
+    fillSale();
+    for (const confirmed of ['2026-10-01 00:00:00+00', null]) {
+      answers.preview_trade = effectAt(confirmed);
+      await check();
+      expect(included()).toBeNull();
+      expect(saveButton().disabled).toBe(false);
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Split' }));
+    answers.preview_trade = effectAt(CONFIRMED, { funds_account_id: null, funds_delta: 0, confirmations: {} });
+    await check();
+    expect(included()).toBeNull();
+  });
+
+  // A timed trade moved to the confirmation's day may be placed before it.
+  it('says nothing of the fund until the question is answered', async () => {
+    answers.preview_trade = effectAt(CONFIRMED, { funds_delta: 0, warnings: ['fund_confirmed_after', 'price_off_market'] });
+    open();
+    fillSale();
+    await check();
+    expect(included()).toBeTruthy();
+    expect(screen.queryByText(/is not moved/)).toBeNull();
+    expect(screen.getByText(/^Check the price/)).toBeTruthy();
+  });
+
+  it('forgets the question when a figure changes', async () => {
+    answers.preview_trade = effectAt(CONFIRMED);
+    open();
+    fillSale();
+    await check();
+    type('Units traded', '7');
+    expect(included()).toBeNull();
+  });
+
+  it('asks again when the fund was confirmed again since the question', async () => {
+    const AGAIN = `${TODAY} 09:00:00+00`;
+    answers.preview_trade = (_args, n) => effectAt(n === 1 ? CONFIRMED : AGAIN);
+    open();
+    fillSale();
+    await check();
+    await pick(included());
+    expect(screen.getByRole('alert').textContent).toMatch(/confirmed again since you were asked/);
+    expect(included().checked).toBe(false);
+    expect(saveButton().disabled).toBe(true);
+    await pick(included());
+    expect(previews().at(-1)).toBe(`${TODAY}T08:59:59.000Z`);
+    expect(saveButton().disabled).toBe(false);
+  });
+
+  it('asks about a fix only when its date or its fund changes', async () => {
+    const BUY = { id: 't-buy', holding_id: 'h-abc', kind: 'buy', trade_date: '2026-10-28', traded_at: null, created_at: '2026-10-28T10:00:00Z', units: 5, price: 130, fees: 0, tax_withheld: 0, tax_to_confirm: false, funds_account_id: 'f-usd', note: null, realised: null };
+    answers.preview_trade = (args) => effectAt('2026-10-28 08:00:00+00', { funds_account_id: args.p_funds_account_id, confirmations: { 'f-usd': '2026-10-28 08:00:00+00', 'f-other': '2026-10-28 08:00:00+00' } });
+    renderScreen(<TradeForm holding={ABC} trade={BUY} trades={[BUY]} accounts={ACCOUNTS} onCancel={vi.fn()} onSaved={vi.fn()} />);
+    type('Units traded', '6');
+    await check();
+    expect(included()).toBeNull();
+    type('Fund', 'f-other');
+    await check();
+    expect(included()).toBeTruthy();
+    answers.fix_trade = { ok: true };
+    await pick(included());
+    await save();
+    expect(calls.at(-1)).toMatchObject({ name: 'fix_trade', args: { p_traded_at: '2026-10-28T07:59:59.000Z' } });
+  });
+});

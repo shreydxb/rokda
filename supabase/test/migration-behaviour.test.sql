@@ -3878,6 +3878,31 @@ begin
   raise notice 'SHR-451 ok: a balance confirmed late in the day holds that day''s earlier trades, not its later ones';
 end $$;
 
+-- SHR-471: the app's answer to "already in the balance?" is a time one second
+-- before the confirmation the check returned. The trade then leaves the fund
+-- alone, and deleting it gives nothing back; with no time it moves the fund.
+do $$
+declare
+  h constant uuid := 'b4180000-0000-0000-0000-000000000001';
+  m constant uuid := '22222222-2222-2222-2222-222222222222';
+  f constant uuid := 'b4180000-0000-0000-0000-0000000000f1';
+  p jsonb; r jsonb;
+begin
+  update accounts set balance = 1000, balance_as_of = '2026-10-13 20:00:00.123456+04' where id = f;
+  p := preview_trade(h, 'buy', '2026-10-13', 1, 100, p_funds_account_id => f, p_member_id => m);
+  if ((p ->> 'funds_delta')::numeric <> -100) is not false then raise exception 'SHR-471 FAILED: a trade with no time gave %', p; end if;
+  r := record_trade(h, 'buy', '2026-10-13', 1, 100, 0, p_traded_at => (p -> 'confirmations' ->> f::text)::timestamptz - interval '1 second',
+    p_funds_account_id => f, p_member_id => m, p_expected_confirmations => p -> 'confirmations');
+  if ((r ->> 'ok')::boolean is not true or (select balance from accounts where id = f) <> 1000) is not false then
+    raise exception 'SHR-471 FAILED: a trade already in the balance gave %', r;
+  end if;
+  r := delete_trade((r ->> 'trade_id')::uuid, null, m);
+  if ((r ->> 'ok')::boolean is not true or (select balance from accounts where id = f) <> 1000) is not false then
+    raise exception 'SHR-471 FAILED: deleting it gave %', r;
+  end if;
+  raise notice 'SHR-471 ok: a trade answered as already in the balance leaves the fund alone';
+end $$;
+
 -- B2-40 to B2-42: the fresh start for one member. A second member with a
 -- dollar fund, two rupee funds and three holdings (one without an average);
 -- the first member's holding must be left alone.
@@ -4763,6 +4788,22 @@ begin
     raise exception 'D1-11 FAILED: an ex-date before the opening gave units';
   end if;
   raise notice 'D1-11 ok: units on an ex-date count the market days before it';
+end $$;
+
+-- D1-11b: an Indian buy the app saved as already in a balance confirmed that
+-- day has 22:00 in Dubai at the latest, still its own day in India, so it
+-- earns the next day's dividend. A second before a day's last second would not
+-- (SHR-471).
+do $$
+declare h uuid := 'd1b30000-0000-0000-0000-00000000011b';
+begin
+  perform pg_temp.d1_holding(h, 'D11B', 'india_equity', 'INR', 'd1a00000-0000-0000-0000-000000000002', '2026-10-01', 100);
+  perform pg_temp.d1_trade(h, 'buy', '2026-10-13', 10, '2026-10-13 22:00+04');
+  perform pg_temp.d1_trade(h, 'buy', '2026-10-13', 7, '2026-10-13 23:59:58+04');
+  if (private.units_on_ex_date(h, '2026-10-14') <> 110) is not false then
+    raise exception 'D1-11b FAILED: units on 14 Oct are %, expected 110', private.units_on_ex_date(h, '2026-10-14');
+  end if;
+  raise notice 'D1-11b ok: 22:00 in Dubai is the same day in India';
 end $$;
 
 -- D1-12: each holding earns each listed event after its opening, at its own

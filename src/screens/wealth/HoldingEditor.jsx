@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useCloseGuard } from '../../lib/useCloseGuard';
 import { useBackGuard } from '../../lib/useBackGuard';
 import DiscardPrompt from '../DiscardPrompt';
@@ -80,14 +80,35 @@ export default function HoldingEditor({
   // So has a dividend being recorded, fixed or added (SHR-366).
   const [dividendFormOpen, setDividendFormOpen] = useState(false);
   const subFormOpen = tradeFormOpen || dividendFormOpen;
-  // A trade's or a dividend's save got no answer, so it may have gone
-  // through: closing the drawer reloads, as the form's own Back does, and an
-  // answer lost once it has closed reloads then (SHR-476).
-  const [mayHaveSaved, setMayHaveSaved] = useState(false);
+  // A trade's or a dividend's save, delete or answer got no answer back, so it
+  // may have gone through: closing the drawer reloads, as the form's own Back
+  // does, and an answer lost once it has closed reloads then (SHR-476,
+  // SHR-485). The browser's Back takes the editor away without asking when
+  // nothing is typed, so leaving is noticed when it goes, whichever way.
+  const mayHaveSaved = useRef(false);
   const left = useRef(false);
+  const staleRef = useRef(onStale);
+  useEffect(() => {
+    staleRef.current = onStale;
+  }, [onStale]);
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      if (!left.current && mayHaveSaved.current) staleRef.current?.();
+      left.current = true;
+    };
+  }, []);
   const unclearSave = () => {
-    setMayHaveSaved(true);
-    if (left.current) onStale?.();
+    mayHaveSaved.current = true;
+    if (left.current) staleRef.current?.();
+  };
+  // Saved: the data is read again, and this editor opened afresh on it. Left
+  // meanwhile, another may be open with something typed in it, so only the
+  // data is read (SHR-486).
+  const changed = async () => {
+    mayHaveSaved.current = false;
+    await staleRef.current?.();
+    if (!left.current) onTradesChanged?.();
   };
   // A trade or a dividend being typed is as much unsaved work as an edited
   // field.
@@ -97,7 +118,14 @@ export default function HoldingEditor({
   const { release } = useBackGuard({ dirty: dirty || subFormOpen, onBack: () => requestClose() });
   const leaveNow = () => {
     left.current = true;
-    return release(mayHaveSaved ? onSaved : onClose);
+    return release(mayHaveSaved.current ? onSaved : onClose);
+  };
+  // The holding itself was saved or deleted: the drawer closes, unless it was
+  // left meanwhile, when closing would take away the one open by then (SHR-486).
+  const finished = () => {
+    if (left.current) return staleRef.current?.();
+    left.current = true;
+    return release(onSaved);
   };
   const { confirmingClose, requestClose, keepEditing, escapeKey } = useCloseGuard({ dirty: dirty || subFormOpen, onClose: leaveNow, listen: false });
   // Another tab keeps what was typed (every tab stays drawn), but a Delete
@@ -238,7 +266,7 @@ export default function HoldingEditor({
     }
 
     setSaving(false);
-    await release(onSaved);
+    await finished();
   }
 
   async function handleDelete() {
@@ -253,7 +281,7 @@ export default function HoldingEditor({
       setError(delError.message);
       return;
     }
-    await release(onSaved);
+    await finished();
   }
 
   const discard = (
@@ -388,7 +416,7 @@ export default function HoldingEditor({
                   failed={tradesFailed}
                   accounts={accounts}
                   disabledReason={disabledFor(dividendFormOpen ? 'Finish the dividend first.' : null)}
-                  onChanged={onTradesChanged}
+                  onChanged={changed}
                   onFormOpen={setTradeFormOpen}
                   onUnsure={unclearSave}
                 />
@@ -409,7 +437,7 @@ export default function HoldingEditor({
                   failed={dividendsFailed}
                   accounts={accounts}
                   disabledReason={disabledFor(tradeFormOpen ? 'Finish the trade first.' : null)}
-                  onChanged={onTradesChanged}
+                  onChanged={changed}
                   onFormOpen={setDividendFormOpen}
                   onUnsure={unclearSave}
                 />

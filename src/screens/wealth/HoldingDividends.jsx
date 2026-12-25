@@ -48,7 +48,8 @@ export default function HoldingDividends({ holding, dividends, specialParts, acc
     const { data, error } = await supabase.rpc(name, args);
     setBusyId(null);
     if (error || !data?.ok) {
-      setRefusal({ id: row.id, message: error ? `Couldn't save that: ${error.message}. Nothing was changed.` : dividendRefusalMessage(data?.error) });
+      if (error) onUnsure?.();
+      setRefusal({ id: row.id, message: error ? `Couldn't tell whether that was saved (${error.message}). Refresh the page to see.` : dividendRefusalMessage(data?.error) });
       return;
     }
     if (onChanged) await onChanged();
@@ -64,7 +65,8 @@ export default function HoldingDividends({ holding, dividends, specialParts, acc
     const { data, error } = await supabase.rpc('set_special_part', { p_event_id: row.event_id, p_special_per_share: value });
     setBusyId(null);
     if (error || !data?.ok) {
-      setOneOff({ ...oneOff, error: error ? `Couldn't save that: ${error.message}. Nothing was changed.` : dividendRefusalMessage(data?.error) });
+      if (error) onUnsure?.();
+      setOneOff({ ...oneOff, error: error ? `Couldn't tell whether that was saved (${error.message}). Refresh the page to see.` : dividendRefusalMessage(data?.error) });
       return;
     }
     setOneOff(null);

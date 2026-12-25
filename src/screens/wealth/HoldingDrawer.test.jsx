@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { screen, fireEvent, within } from '@testing-library/react';
 import { act, useState } from 'react';
-import { MemoryRouter, useLocation, useNavigationType } from 'react-router';
+import { MemoryRouter, useLocation, useNavigate, useNavigationType } from 'react-router';
 import { renderScreen } from '../../test/renderScreen';
 import { historySettled } from '../../test/historySettled';
 import { ScopeProvider } from '../../lib/ScopeContext';
@@ -16,6 +16,8 @@ let rpcAnswers = {};
 // Whether a filtered update finds its row: off, the row changed after the
 // drawer opened it, and the save is refused.
 let updateFinds = false;
+// A filtered update or a delete still on its way, when a test holds it back.
+let slowWrite = null;
 vi.mock('../../lib/supabaseClient', () => ({
   supabase: {
     rpc: async (name) => {
@@ -30,8 +32,8 @@ vi.mock('../../lib/supabaseClient', () => ({
         const chain = {
           in: () => chain,
           eq: () => chain,
-          select: () => Promise.resolve({ data: updateFinds ? [{ id: 'row' }] : [], error: null }),
-          then: (resolve) => resolve({ error: null }),
+          select: () => slowWrite ?? Promise.resolve({ data: updateFinds ? [{ id: 'row' }] : [], error: null }),
+          then: (resolve) => (slowWrite ? slowWrite.then(resolve) : resolve({ error: null })),
         };
         return chain;
       };
@@ -46,6 +48,7 @@ afterEach(() => {
   writes.length = 0;
   rpcAnswers = {};
   updateFinds = false;
+  slowWrite = null;
 });
 
 const MEMBERS = [{ id: 'm1', display_name: 'Alex' }];
@@ -65,6 +68,14 @@ function Where() {
       <output data-testid="where">{location.pathname + location.search}</output>
       <output data-testid="type">{type}</output>
     </>
+  );
+}
+function GoTo({ label, to }) {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => navigate(to)}>
+      {label}
+    </button>
   );
 }
 const where = () => screen.getByTestId('where').textContent;
@@ -381,6 +392,48 @@ describe('the holding drawer closed after a save with no answer', () => {
     expect(data.reload).toHaveBeenCalledTimes(1);
   });
 
+  const FLAGGED = { id: 'd-1', holding_id: 'h7', currency: 'USD', ex_date: '2026-10-25', status: 'earned', units: 9, per_share: 1, tax_pct: 0, expected_gross: 9, expected_tax: 0, expected_fees: 0, expected_net: 9, review_reason: 'possible_duplicate', review_event_id: 'e-2', event_id: 'e-1', version: 3, paid_into_account_id: 'f-usd' };
+  async function unclearDelete() {
+    rpcAnswers = { preview_delete_trade: { ok: true, trade_id: 't-sell', trades_version: 4, units_before: 9, holding_units_after: 10, funds_account_id: 'f-usd', funds_delta: -150 }, delete_trade: new Error('Failed to fetch') };
+    await press('Delete Sell 1 at USD 150.00');
+    await press('Delete trade');
+    expect(screen.getByText(/Couldn't tell whether this trade was deleted/)).toBeTruthy();
+  }
+
+  it('reloads after a trade\'s delete got no answer (SHR-485)', async () => {
+    const data = openOn('trades');
+    await unclearDelete();
+    expect(data.reload).not.toHaveBeenCalled();
+    await pressClose();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(data.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads after a flagged dividend\'s answer got none back (SHR-485)', async () => {
+    const data = dataFor([ABC], { accounts: [FUND], holdingDividends: [FLAGGED] });
+    open('/wealth?tab=investments&holding=h7&view=dividends', data);
+    rpcAnswers.keep_dividend = new Error('Failed to fetch');
+    await press('Keep as it is');
+    await pressClose();
+    expect(data.reload).toHaveBeenCalledTimes(1);
+  });
+
+  // Nothing is typed, so Back leaves without asking and without the editor's
+  // own way out.
+  it('reloads when the browser\'s Back leaves after an unclear delete (SHR-485)', async () => {
+    const data = dataFor([ABC], { accounts: [FUND] });
+    renderScreen(
+      <MemoryRouter initialEntries={['/wealth?tab=investments', '/wealth?tab=investments&holding=h7&view=trades']} initialIndex={1}>
+        <GoTo label="Browser back" to={-1} />
+        <HoldingDrawer household={{ id: 'hh' }} members={MEMBERS} data={data} />
+      </MemoryRouter>,
+    );
+    await unclearDelete();
+    await press('Browser back');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(data.reload).toHaveBeenCalledTimes(1);
+  });
+
   it('does not reload when a trade never sent is discarded', async () => {
     const data = openOn('trades');
     await typeTrade();
@@ -388,6 +441,94 @@ describe('the holding drawer closed after a save with no answer', () => {
     await press('Discard');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(data.reload).not.toHaveBeenCalled();
+  });
+});
+
+// A slow save that succeeds once its drawer was closed used to redraw
+// whichever holding was open by then, and what was typed in it went (SHR-486).
+describe('a save that finishes after its drawer was closed', () => {
+  const press = (name) =>
+    act(async () => {
+      fireEvent.click(screen.getByRole('button', { name }));
+      await historySettled();
+    });
+  const FUND = { id: 'f-usd', name: 'Dollar broker funds', type: 'broker_funds', currency: 'USD', archived_at: null };
+  async function sendTrade(data) {
+    rpcAnswers.preview_trade = { ok: true, trades_version: 4, units_before: 9, holding_units_after: 10, avg_before: 110, holding_avg_after: 110, funds_account_id: 'f-usd', funds_delta: -100 };
+    let answer;
+    rpcAnswers.record_trade = new Promise((resolve) => (answer = resolve));
+    renderScreen(
+      <MemoryRouter initialEntries={['/wealth?tab=investments&holding=h7&view=trades']}>
+        <GoTo label="Open AAPL" to="/wealth?tab=investments&holding=h2" />
+        <HoldingDrawer household={{ id: 'hh' }} members={MEMBERS} data={data} />
+      </MemoryRouter>,
+    );
+    await press('Record a trade');
+    fireEvent.change(screen.getByLabelText('Units traded'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText('Price (USD)'), { target: { value: '100' } });
+    await press('Check');
+    await press('Save trade');
+    return () => act(async () => answer({ ok: true, trade_id: 't-new', trades_version: 4 }));
+  }
+  async function closeAndOpenAnother() {
+    await act(async () => {
+      fireEvent.click(within(document.querySelector('.ds-drawer-foot')).getByRole('button', { name: 'Close' }));
+      await historySettled();
+    });
+    await press('Discard');
+    await press('Open AAPL');
+    fireEvent.change(nameField(), { target: { value: 'AAPL renamed' } });
+  }
+
+  it('reads the data again and leaves the open drawer\'s draft alone', async () => {
+    const data = dataFor([AAPL, ABC], { accounts: [FUND] });
+    const finish = await sendTrade(data);
+    await closeAndOpenAnother();
+    expect(data.reload).not.toHaveBeenCalled();
+    await finish();
+    expect(data.reload).toHaveBeenCalledTimes(1);
+    expect(nameField().value).toBe('AAPL renamed');
+  });
+
+  it.each([
+    ['save', 'Save changes'],
+    ['delete', 'Confirm delete?'],
+  ])('leaves it open too after a late %s of the holding itself', async (kind, button) => {
+    let answer;
+    slowWrite = new Promise((resolve) => (answer = resolve));
+    const data = dataFor([AAPL, GOLD]);
+    renderScreen(
+      <MemoryRouter initialEntries={['/wealth?tab=investments&holding=h5']}>
+        <Where />
+        <GoTo label="Open AAPL" to="/wealth?tab=investments&holding=h2" />
+        <HoldingDrawer household={{ id: 'hh' }} members={MEMBERS} data={data} />
+      </MemoryRouter>,
+    );
+    fireEvent.change(nameField(), { target: { value: 'Gold renamed' } });
+    if (kind === 'delete') await press('Delete');
+    await press(button);
+    await press('Cancel');
+    await press('Discard');
+    await press('Open AAPL');
+    fireEvent.change(nameField(), { target: { value: 'AAPL renamed' } });
+    await act(async () => {
+      answer({ data: [{ id: 'row' }], error: null });
+      await historySettled();
+    });
+    expect(where()).toBe('/wealth?tab=investments&holding=h2');
+    expect(nameField().value).toBe('AAPL renamed');
+    expect(data.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves it alone too when the drawer was closed while the data was being read', async () => {
+    let read;
+    const data = dataFor([AAPL, ABC], { accounts: [FUND], reload: vi.fn(() => new Promise((resolve) => (read = resolve))) });
+    const finish = await sendTrade(data);
+    await finish();
+    expect(data.reload).toHaveBeenCalledTimes(1);
+    await closeAndOpenAnother();
+    await act(async () => read());
+    expect(nameField().value).toBe('AAPL renamed');
   });
 });
 

@@ -42,9 +42,10 @@ Consequences, all implemented:
   statement's cash is (SHR-451). The moment decides which trades and dividends
   a fund's balance already holds ("Never counted twice", in "A broker's cash is
   an account"). It was the day's start in UTC, 04:00 in Dubai, so a trade timed
-  later in a day already confirmed moved the fund again. A trade with no time,
-  as the app records one, still counts at the end of its day, so it moves a
-  balance confirmed on that day; a dividend credited that day is asked about.
+  later in a day already confirmed moved the fund again. A trade with no
+  time counts at the end of its day, so it moves a balance confirmed on that
+  day; the app asks about one first, as about a dividend credited that day
+  ("Trades in the app").
   The bot's answer about a balance gives its Dubai day too. Balances confirmed
   before this keep their stamp. A PPF passbook's date stays at noon.
 - Unconfirmed accounts render as "Balance not set" / "Set balance" rather than
@@ -3110,6 +3111,23 @@ the bot uses.
   as it was opened: the screen's own refreshes (every few minutes, and after
   a refused save) leave it and whatever is typed in it alone, and only a
   trade made in it opens it afresh on the new figures.
+- **A trade dated the day its fund was confirmed is asked about** (SHR-471).
+  The form has no time, so only the member knows whether the balance they
+  confirmed already held the trade; always moving the fund took its money
+  twice. "Already in" saves the trade with a time one second before the
+  confirmation (22:00 in Dubai at the latest), so the database's own rule
+  leaves the fund alone, now and if it is deleted later; "Arrived after it" saves none, as before. A fix asks
+  only when its date or fund changes. The time also places the trade before
+  that day's trades that have none or a later one: a sale of shares bought the same day can
+  then be refused, or show another profit, in the check. A mark of its own in
+  the database would avoid that, for a migration; the case was judged too rare.
+  The time also gives the trade's day at its exchange, which decides the
+  dividends it earns ("Dividends are their own records"). Later than 22:30 in
+  Dubai is the next day in India, hence the 22:00. A dollar trade already in a
+  balance confirmed before New York's day begins (08:00 or 09:00 in Dubai)
+  counts for the day before there: it can only have been made then.
+  The bot doesn't ask yet: a trade told to it with no time still moves the
+  fund. A move between a bank and a broker (SHR-492) follows the same rule.
 - **The opening entry is fixed, not deleted.** Its units and average can be
   corrected; its date is where the history starts and stays. Undoing a
   holding's fresh start is not offered in the app.
@@ -6169,7 +6187,14 @@ save could still differ from the check (SHR-418).
   A fix can't cause that refusal itself, so there it says only that the
   dividend has changed. Closing the whole holding drawer after such a save
   reloads too, and a check that also gets no answer says the save may still
-  have gone through (SHR-476).
+  have gone through (SHR-476). So do a trade's delete, a flagged dividend's
+  answers and a one-off part, however the drawer is left (SHR-485). On
+  Dividends and Tax years the page reads its data again at once, since what is
+  typed there survives it; a new refund record says to look before saving it
+  again, because the database can't tell a second one from the first.
+- **A save belongs to the drawer it was made in.** One that finishes after
+  that drawer was closed only has the data read again: opening the editor
+  afresh then took what was being typed in the next one (SHR-486).
 - **A trade is saved against the fund confirmations it was checked
   against,** like a dividend: the new fund's, and on a fix the fund it
   leaves, or on a delete the trade's own fund. A balance confirmed in

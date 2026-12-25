@@ -254,7 +254,9 @@ function YearDetail({ year, data, onFormOpen }) {
     setRemoving(null);
     focusNextRef.current = 'add';
     if (error || !result?.ok) {
-      setRefusal({ id: event.id, message: error ? `Couldn't remove that: ${error.message}. Nothing was changed.` : taxRefusalMessage(result?.error) });
+      setRefusal({ id: event.id, message: error ? `Couldn't tell whether that was removed (${error.message}). Refresh the page to see.` : taxRefusalMessage(result?.error) });
+      // No answer: it may have been saved, so the page reads its data again.
+      if (error) await data.reload();
       return;
     }
     await data.reload();
@@ -295,7 +297,7 @@ function YearDetail({ year, data, onFormOpen }) {
 
       <h4 className="te-fieldlabel tx-subtitle">Return</h4>
       {editing === 'return' ? (
-        <TaxReturnForm memberId={year.memberId} year={year.year} taxReturn={taxReturn} onSaved={saved} onCancel={close} />
+        <TaxReturnForm memberId={year.memberId} year={year.year} taxReturn={taxReturn} onSaved={saved} onUnsure={data.reload} onCancel={close} />
       ) : (
         <div className="tx-lines">
           {returnLines(taxReturn, fmt).map((line) => (
@@ -319,7 +321,7 @@ function YearDetail({ year, data, onFormOpen }) {
               {events.map((ev) => (
                 <li key={ev.id} className="ht-row hd-row">
                   {editing === ev.id ? (
-                    <TaxEventForm memberId={year.memberId} year={year.year} taxReturn={taxReturn} event={ev} onSaved={saved} onCancel={close} />
+                    <TaxEventForm memberId={year.memberId} year={year.year} taxReturn={taxReturn} event={ev} onSaved={saved} onUnsure={data.reload} onCancel={close} />
                   ) : (
                     <>
                       <div className="mn-row-main">{eventLine(ev, taxReturn, fmt)}</div>
@@ -371,7 +373,7 @@ function YearDetail({ year, data, onFormOpen }) {
             </ul>
           )}
           {editing === 'add' ? (
-            <TaxEventForm memberId={year.memberId} year={year.year} taxReturn={taxReturn} event={null} onSaved={saved} onCancel={close} />
+            <TaxEventForm memberId={year.memberId} year={year.year} taxReturn={taxReturn} event={null} onSaved={saved} onUnsure={data.reload} onCancel={close} />
           ) : (
             <div className="ht-actions hd-actions">
               <button type="button" className="om-btn" ref={(el) => (buttonsRef.current.add = el)} onClick={() => open('add', 'add')}>
@@ -414,7 +416,9 @@ function DividendYearRow({ dividend, onSaved, onFormOpen }) {
     });
     setBusy(false);
     if (error || !data?.ok) {
-      setMessage(error ? `Couldn't save that: ${error.message}. Nothing was changed.` : taxRefusalMessage(data?.error));
+      setMessage(error ? `Couldn't tell whether that was saved (${error.message}). Refresh the page to see.` : taxRefusalMessage(data?.error));
+      // No answer: it may have been saved, so the page reads its data again.
+      if (error) await onSaved();
       return;
     }
     close();
