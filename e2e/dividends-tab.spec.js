@@ -195,3 +195,52 @@ test('at 1,100 px, a coming-up row’s ⋯ menu stays inside its card', async ({
   expect(menu.x, 'the menu hangs off the card’s left').toBeGreaterThanOrEqual(card.x);
   expect(menu.x + menu.width, 'the menu hangs off the card’s right').toBeLessThanOrEqual(card.x + card.width);
 });
+
+// SHR-483: a dividend only NSE lists. "Add it" opens the holding on the form
+// with its figures in; leaving the form, and then the drawer, goes back to
+// the page, with the Back guard's entry (lib/useBackGuard.js) in between.
+test('a dividend Yahoo missed is added from Needs you, or is not ours', async ({ page }, testInfo) => {
+  const skipped = [];
+  const saves = [];
+  const missed = event(12, 'XYZ.NS', day(-50), 3, { currency: 'INR', source: 'nse', nse_amount: 3, nse_special: 0 });
+  const opening = { ...TRADES[0], id: 'abcabcab-1111-4000-8000-000000000002', holding_id: H_XYZ, units: 100, units_after: 100 };
+  await stubSupabase(page, {
+    tables: {
+      holdings: [...data.holdings, ABC, XYZ], accounts: [...data.accounts, ...ACCOUNTS], holding_dividends: [], holding_trades: [opening],
+      dividend_events: [missed], dividend_splits: [], dividend_special_parts: [],
+    },
+    rpc: { dividend_feed_status: FEED_STATUS, preview_dividend: PREVIEW, save_dividend: { ...PREVIEW, version: 1 }, skip_missed_dividend: { ok: true } },
+    onRest: (request) => {
+      if (request.url().includes('/rpc/skip_missed_dividend')) skipped.push(request.postDataJSON());
+      if (request.url().includes('/rpc/save_dividend')) saves.push(request.postDataJSON());
+    },
+  });
+  await page.goto('/wealth?tab=dividends', { waitUntil: 'domcontentloaded' });
+  const needs = page.locator('.dv').getByRole('region', { name: 'Needs you' });
+  await expect(needs.getByText(/^XYZ: NSE lists INR 3\.00 a share on .*, but Yahoo doesn't\. Did you get it\?$/)).toBeVisible();
+  await needs.screenshot({ path: testInfo.outputPath(`dividends-missed-${testInfo.project.name}.png`) });
+  await needs.getByRole('button', { name: 'Not ours' }).click();
+  await expect.poll(() => skipped).toEqual([{ p_holding_id: H_XYZ, p_event_id: missed.id }]);
+
+  const drawer = page.getByRole('dialog', { name: 'XYZ' });
+  const add = async () => {
+    await needs.getByRole('button', { name: 'Add it' }).click();
+    await expect(drawer.getByLabel('Ex-date', { exact: true })).toHaveValue(day(-50));
+    await expect(drawer.getByLabel('Units held on the ex-date')).toHaveValue('100');
+    await expect(drawer.getByLabel('Amount per share (INR)')).toHaveValue('3');
+  };
+  await add();
+  await drawer.screenshot({ path: testInfo.outputPath(`dividends-missed-add-${testInfo.project.name}.png`) });
+  await drawer.getByRole('button', { name: 'Back to dividends' }).click();
+  await expect(drawer.getByLabel('Ex-date', { exact: true })).toHaveCount(0);
+  await drawer.getByRole('button', { name: 'Close' }).last().click();
+  await expect(drawer).toHaveCount(0);
+  await expect(page).toHaveURL(/\/wealth\?tab=dividends$/);
+
+  // Left once, it opens again; checked, it saves with those figures.
+  await add();
+  await drawer.getByRole('button', { name: 'Check' }).click();
+  await drawer.getByRole('button', { name: 'Save dividend' }).click();
+  await expect.poll(() => saves.length).toBe(1);
+  expect(saves[0].p_change).toMatchObject({ action: 'add', holding_id: H_XYZ, ex_date: day(-50), units: 100, per_share: 3 });
+});

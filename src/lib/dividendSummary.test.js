@@ -479,6 +479,43 @@ describe('building the input', () => {
     expect(needsYou(indian({ ...facts, trades: [split(2)] })).map((x) => x.text)).toEqual(["XYZ split 10 for 1 on 16 Jun, but its trades don't show it."]);
   });
 
+  // SHR-483: a dividend Yahoo missed is money left out, so it is asked about.
+  it('asks about a dividend only NSE lists, a week after its ex-date, on a holding that held units then', () => {
+    const ask = (over = {}, holdingDividends = []) => {
+      const built = indian({ dividendEvents: [onlyNse('2026-08-13', 10)], ...over });
+      return needsYou({ ...built, dividends: holdingDividends });
+    };
+    expect(ask()).toEqual([{ kind: 'missed', holdingId: 'h-in', eventId: 'e-2026-08-13', text: "XYZ: NSE lists INR 10.00 a share on 13 Aug, but Yahoo doesn't. Did you get it?" }]);
+    // Six days on, Yahoo may list it yet; over two years ago, or dropped by NSE, it isn't asked.
+    expect(ask({ dividendEvents: [onlyNse('2026-10-28', 10)] })).toEqual([]);
+    expect(ask({ dividendEvents: [onlyNse('2026-08-13', 10, { missed_checks: 2 })] })).toEqual([]);
+    // Yahoo has the same amount within a week.
+    expect(ask({ dividendEvents: [onlyNse('2026-08-13', 10), listing('2026-08-14', 10)] })).toEqual([]);
+    // Before the opening entry, or all sold before the ex-date.
+    expect(ask({ dividendEvents: [onlyNse('2024-12-20', 10)] })).toEqual([]);
+    expect(ask({ trades: [{ holding_id: 'h-in', kind: 'sell', trade_date: '2026-08-12', units: 100, units_after: 0 }] })).toEqual([]);
+    expect(ask({ trades: [{ holding_id: 'h-in', kind: 'sell', trade_date: '2026-08-13', units: 100, units_after: 0 }] })).toHaveLength(1);
+    // Recorded already: on that date, skipped as not ours, a day out, or by its credit date alone.
+    const had = (extra) => ask({}, [row('d9', IN, { status: 'received', per_share: 10, ...extra })]);
+    expect(had({ ex_date: '2026-08-13', per_share: 9 })).toEqual([]);
+    expect(had({ event_id: 'e-2026-08-13', status: 'skipped' })).toEqual([]);
+    expect(had({ ex_date: '2026-08-14' })).toEqual([]);
+    expect(had({ credited_on: '2026-09-05' })).toEqual([]);
+    // Another dividend near it says nothing of this one.
+    expect(had({ ex_date: '2026-08-14', per_share: 4 })).toHaveLength(1);
+    expect(had({ credited_on: '2026-12-20' })).toHaveLength(1);
+  });
+
+  // SHR-484: what NSE lists as ordinary is asked about still, and says so.
+  it("says when NSE lists an unusually large payment as ordinary", () => {
+    const usual = ['2025-02-01', '2025-08-01', '2026-02-01'].map((d) => listing(d, 5, { nse_amount: 5, nse_special: 0 }));
+    const ask = (extra) => needsYou(indian({ dividendEvents: [...usual, listing('2026-08-01', 20, { nse_amount: 20, ...extra })] })).map((x) => x.text);
+    const question = 'XYZ paid INR 20.00 a share on 1 Aug, more than twice its usual. Was part of it a one-off?';
+    expect(ask({ nse_special: 0 })).toEqual([`${question} NSE lists it as ordinary.`]);
+    expect(ask({ nse_special: null })).toEqual([question]);
+    expect(ask({ nse_special: 15 })).toEqual([]);
+  });
+
   it("lists where Yahoo and NSE differ over the last two years, newest first", () => {
     const at = (day, yahoo, nse, extra) => ({ symbol: 'XYZ.NS', exDate: day, currency: 'INR', yahoo, nse, ...extra });
     const built = indian({

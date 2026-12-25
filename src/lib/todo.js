@@ -77,7 +77,7 @@ function fromStatements(rows) {
   });
 }
 
-const QUESTION_STATUS = { one_off: 'One-off question', flagged: 'Needs a look', split_not_traded: 'Split not in trades', add_by_hand: 'Add by hand' };
+const QUESTION_STATUS = { one_off: 'One-off question', flagged: 'Needs a look', split_not_traded: 'Split not in trades', add_by_hand: 'Add by hand', missed: 'Not on Yahoo' };
 
 function fromDividends(questions, holdings) {
   const names = new Map(holdings.map((h) => [h.id, h.name]));

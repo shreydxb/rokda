@@ -218,6 +218,29 @@ describe('Dividends: needs you', () => {
     expect(d.reload).toHaveBeenCalledTimes(1);
   });
 
+  // SHR-483: a dividend only NSE lists.
+  it('asks about one Yahoo missed: Add it opens the form on it, Not ours skips it', async () => {
+    const d = open(data({
+      dividendEvents: [event('e-nse', 'XYZ.NS', ago(50), 3, { currency: 'INR', source: 'nse', nse_amount: 3 })],
+      holdingDividends: [], holdingTrades: [{ holding_id: 'h-in', kind: 'opening', trade_date: ago(430), units: 100 }],
+    }));
+    const needs = section('Needs you');
+    expect(within(needs).getByText(`XYZ: NSE lists INR 3.00 a share on ${shortDate(ago(50))}, but Yahoo doesn't. Did you get it?`)).toBeTruthy();
+    answers.skip_missed_dividend = { ok: false, error: 'already_recorded' };
+    const notOurs = () => act(async () => {
+      fireEvent.click(within(needs).getByRole('button', { name: 'Not ours' }));
+    });
+    await notOurs();
+    expect(calls).toEqual([{ name: 'skip_missed_dividend', args: { p_holding_id: 'h-in', p_event_id: 'e-nse' } }]);
+    expect(within(needs).getByRole('alert').textContent).toBe('This holding already has a dividend on that ex-date.');
+    expect(d.reload).not.toHaveBeenCalled();
+    answers.skip_missed_dividend = { ok: true };
+    await notOurs();
+    expect(d.reload).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(needs).getByRole('button', { name: 'Add it' }));
+    expect(where()).toBe('/wealth?tab=dividends&holding=h-in&view=dividends&add=e-nse');
+  });
+
   it("a split the trades don't show opens the holding's trades, with no Review that can't settle it", () => {
     open(data({ dividendSplits: [{ symbol: 'ABC', effective_date: ago(20), ratio: 2 }] }));
     const row = within(section('Needs you')).getByText(`ABC split 2 for 1 on ${shortDate(ago(20))}, but its trades don't show it.`).closest('li');

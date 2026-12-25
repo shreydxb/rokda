@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabaseClient';
 import { canRecord, dividendRefusalMessage, dividendRow, dividendsOfHolding, formatPerShare, reviewText } from '../../lib/dividends';
+import { nseSpecial } from '../../lib/dividendHistory';
 import DividendForm from './DividendForm';
 import './HoldingTrades.css';
 
@@ -9,16 +10,18 @@ import './HoldingTrades.css';
 // answered. Telegram asks about most of them; this is where the rest are
 // done. Every action waits while the holding itself has unsaved changes, or
 // a trade is being typed: a save reloads the holding (disabledReason).
-export default function HoldingDividends({ holding, dividends, specialParts, accounts, failed = false, disabledReason, onChanged, onFormOpen, onUnsure }) {
+export default function HoldingDividends({ holding, dividends, specialParts, events = [], adding = null, accounts, failed = false, disabledReason, onChanged, onFormOpen, onAddLeft, onUnsure }) {
   const list = dividendsOfHolding(dividends, holding.id);
   const uid = useId();
   const reasonId = `${uid}-reason`;
   const addRef = useRef(null);
   // The form open, if any: which change, to which dividend (none to add).
-  const [form, setFormState] = useState(null);
+  // Opened to add one that is known (`adding`), it starts on its figures.
+  const [form, setFormState] = useState(() => (adding ? { action: 'add', dividend: null, preset: adding } : null));
   const setForm = (value) => {
     setFormState(value);
     onFormOpen?.(value !== null);
+    if (value === null && form?.preset) onAddLeft?.();
   };
   // An answer being sent from a row, and what the database said if it refused.
   const [busyId, setBusyId] = useState(null);
@@ -89,7 +92,7 @@ export default function HoldingDividends({ holding, dividends, specialParts, acc
   if (form) {
     return (
       <section className="ht-section" aria-label="Dividends">
-        <DividendForm holding={holding} dividend={form.dividend} action={form.action} accounts={accounts} onCancel={() => setForm(null)} onSaved={saved} onUnsure={onUnsure} />
+        <DividendForm holding={holding} dividend={form.dividend} preset={form.preset} action={form.action} accounts={accounts} onCancel={() => setForm(null)} onSaved={saved} onUnsure={onUnsure} />
       </section>
     );
   }
@@ -117,6 +120,8 @@ export default function HoldingDividends({ holding, dividends, specialParts, acc
             const titleId = `${uid}-t-${d.id}`;
             const review = reviewText(d);
             const special = d.event_id ? (specialParts ?? []).find((p) => p.event_id === d.event_id) : null;
+            // Without a member's answer, the part NSE calls special (SHR-484).
+            const nse = special || !d.event_id ? null : nseSpecial(events.find((e) => e.id === d.event_id)) || null;
             const giving = oneOff?.id === d.id;
             return (
               <li key={d.id} className="ht-row hd-row">
@@ -127,6 +132,7 @@ export default function HoldingDividends({ holding, dividends, specialParts, acc
                 {special && (
                   <p className="ov-muted hd-note">{`${d.currency} ${formatPerShare(special.special_per_share)} per share was a one-off.`}</p>
                 )}
+                {nse && <p className="ov-muted hd-note">{`${d.currency} ${formatPerShare(nse)} per share was a one-off, per NSE.`}</p>}
                 {review && <p className="ov-warn hd-note">{review}</p>}
                 {refusal?.id === d.id && (
                   <p className="ov-warn hd-note" role="alert">
@@ -221,7 +227,7 @@ export default function HoldingDividends({ holding, dividends, specialParts, acc
                         className="ov-link te-rowaction"
                         aria-describedby={describedBy(titleId)}
                         disabled={disabled}
-                        onClick={() => setOneOff({ id: d.id, value: special ? String(Number(special.special_per_share)) : '', error: null })}
+                        onClick={() => setOneOff({ id: d.id, value: special ? String(Number(special.special_per_share)) : nse ? String(nse) : '', error: null })}
                       >
                         Part was a one-off…
                       </button>

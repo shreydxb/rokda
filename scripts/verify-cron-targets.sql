@@ -29,7 +29,7 @@ select set_config('rokda.expected_base_url', :'base_url', false);
 do $$
 declare
   v_base text := rtrim(current_setting('rokda.expected_base_url'), '/');
-  expected text[] := array['daily-dividend-refresh', 'daily-fd-accrual', 'daily-recurring-nudge-check', 'weekday-price-refresh'];
+  expected text[] := array['daily-dividend-refresh', 'daily-fd-accrual', 'daily-recurring-nudge-check', 'evening-price-refresh', 'weekday-price-refresh'];
   name text;
   cmd text;
   is_active boolean;
@@ -99,5 +99,5 @@ begin
       using hint = 'Retarget with: select schedule_all_jobs(''<https://project-ref.supabase.co>''); create the scheduler secret as docs/backup-restore.md §5 says.';
   end if;
 
-  raise notice 'verify-cron-targets: ok — all four jobs are active, authenticated, and aimed at %, and the scheduler and Telegram secrets are set', v_base;
+  raise notice 'verify-cron-targets: ok — all five jobs are active, authenticated, and aimed at %, and the scheduler and Telegram secrets are set', v_base;
 end $$;

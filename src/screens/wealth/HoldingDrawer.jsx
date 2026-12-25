@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { unitsOnExDate } from '../../lib/dividendHistory';
 import { neverLoaded } from '../../lib/loadState';
 import HoldingEditor from './HoldingEditor';
 
@@ -8,7 +9,8 @@ import HoldingEditor from './HoldingEditor';
 // another page (To do's Update price, the untagged chip). It opens on its
 // details, with its trades and dividends a tab away (`&view=trades` or
 // `dividends`); `?holding=new` adds one. Drawn over whichever Wealth tab is
-// open, so Dividends can open a holding on its dividends.
+// open, so Dividends can open a holding on its dividends, and with
+// `&add={event}` on the form to add one of its share's (SHR-483).
 
 const NONE = [];
 const VIEWS = ['trades', 'dividends'];
@@ -49,12 +51,18 @@ export default function HoldingDrawer({ household, members = [], data }) {
         const p = new URLSearchParams(prev);
         p.delete('holding');
         p.delete('view');
+        p.delete('add');
         return p;
       },
       { replace: true },
     );
   }, [unknown, setParams]);
   if (closedFor && closedFor !== id) setClosedFor(null);
+  // The dividend whose add form was left: another one saved here draws the
+  // editor afresh, which would open it again. Kept here, not in the address,
+  // whose entries the editor's Back guard moves (lib/useBackGuard.js).
+  const [leftAdd, setLeftAdd] = useState(null);
+  if (leftAdd && !id) setLeftAdd(null);
   if (!id || closedFor === id) return null;
   const gone = id !== 'new' && !current && opened?.id === id;
   const holding = id === 'new' ? null : (current ?? (gone ? opened : null));
@@ -88,6 +96,7 @@ export default function HoldingDrawer({ household, members = [], data }) {
         const p = new URLSearchParams(prev);
         p.delete('holding');
         p.delete('view');
+        p.delete('add');
         return p;
       },
       { replace: true },
@@ -98,6 +107,12 @@ export default function HoldingDrawer({ household, members = [], data }) {
   // (lib/loadState.js): the editor says so rather than showing none.
   const tradesFailed = neverLoaded(data, ['holdingTrades']).length > 0;
   const dividendsFailed = neverLoaded(data, ['holdingDividends', 'dividendSpecialParts']).length > 0;
+
+  // The dividend the address asks to add, until the form is left. One already
+  // on record is not offered again: a reload, or Back, after it was saved.
+  const asked = holding && (data.dividendEvents ?? NONE).find((e) => e.id === params.get('add') && e.symbol === holding.price_symbol);
+  const recorded = asked && (data.holdingDividends ?? NONE).some((d) => d.holding_id === id && (d.event_id === asked.id || d.ex_date === asked.ex_date));
+  const addDividend = asked && !recorded && !dividendsFailed && leftAdd !== asked.id ? { ex_date: asked.ex_date, per_share: asked.amount, units: unitsOnExDate(data.holdingTrades, id, asked.ex_date) } : null;
 
   return (
     <HoldingEditor
@@ -110,6 +125,9 @@ export default function HoldingDrawer({ household, members = [], data }) {
       tradesFailed={tradesFailed}
       dividends={data.holdingDividends ?? NONE}
       specialParts={data.dividendSpecialParts ?? NONE}
+      dividendEvents={data.dividendEvents ?? NONE}
+      addDividend={addDividend}
+      onAddLeft={() => setLeftAdd(params.get('add'))}
       dividendsFailed={dividendsFailed}
       accounts={data.accounts ?? NONE}
       tab={tab}

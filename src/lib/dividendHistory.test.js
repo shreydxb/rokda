@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { marketOf, sharePayments, shareFrequency, splitTradesFor, splitsWithTrades, todayFactor, usualGapDays } from './dividendHistory';
+import { marketOf, sharePayments, shareFrequency, splitTradesFor, splitsWithTrades, todayFactor, unitsOnExDate, usualGapDays } from './dividendHistory';
 
 // A listed event of a share, as dividend_events holds it.
 let n = 0;
@@ -94,6 +94,27 @@ describe('one-offs', () => {
     expect(last([{ event_id: events[3].id, special_per_share: 3 }])).toMatchObject({ oneOff: 'answered', special: 3, ordinary: 2 });
   });
 
+  // SHR-484: NSE lists an ordinary and a special dividend apart.
+  it('takes the part NSE calls special as the one-off, whatever its size, unless a member answered', () => {
+    const last = (extra, specialParts = []) => {
+      const events = [...quarterly().slice(0, -1), { ...quarterly().at(-1), id: 'e-last', ...extra }];
+      return sharePayments(events, 'ABC', { splits: [], specialParts, today: '2026-01-10' }).at(-1);
+    };
+    const paid = (amount, nse_special, nse_amount = amount) => ({ amount, nse_amount, nse_special });
+    expect(last(paid(5, 4))).toMatchObject({ oneOff: 'nse', special: 4, ordinary: 1 });
+    // Too small to be asked about, and with nothing to judge it by.
+    expect(last(paid(1.5, 0.5))).toMatchObject({ oneOff: 'nse', special: 0.5, ordinary: 1 });
+    expect(sharePayments([event('XYZ', '2026-01-02', 5, paid(5, 5))], 'XYZ', { today: '2026-01-10' })[0]).toMatchObject({ oneOff: 'nse', ordinary: 0 });
+    // What is left is still far above the usual: asked, with the whole excess.
+    expect(last(paid(9, 1))).toMatchObject({ oneOff: 'candidate', special: 8, nseOrdinary: false });
+    // Called ordinary: asked, and it says so. Not known, or another amount: as without NSE.
+    expect(last(paid(5, 0))).toMatchObject({ oneOff: 'candidate', special: 4, nseOrdinary: true });
+    expect(last(paid(5, null))).toMatchObject({ oneOff: 'candidate', nseOrdinary: false });
+    expect(last(paid(5, 4, 8))).toMatchObject({ oneOff: 'candidate', special: 4, nseOrdinary: false });
+    // A member's own answer wins.
+    expect(last(paid(5, 4), [{ event_id: 'e-last', special_per_share: 0 }])).toMatchObject({ oneOff: 'answered', special: 0, ordinary: 5 });
+  });
+
   it('is not a candidate with fewer than three earlier payments', () => {
     const events = quarterly().slice(1);
     const last = sharePayments(events, 'ABC', { splits: [], specialParts: [], today: '2026-01-10' }).at(-1);
@@ -122,6 +143,21 @@ describe('frequency', () => {
   it('a one-off counts only for its ordinary part, and a wholly special payment not at all', () => {
     const payments = monthsBack(4, 6).map((p, i) => (i === 3 ? { ...p, ordinary: 0, ordinaryToday: 0 } : p));
     expect(shareFrequency(payments, '2010-01-01', '2026-11-03').perYear).toBe(1.5);
+  });
+});
+
+describe('the units held on an ex-date', () => {
+  const trade = (kind, trade_date, units_after, extra = {}) => ({ id: `${kind}-${trade_date}`, holding_id: 'h', kind, trade_date, traded_at: null, created_at: null, units: 10, units_after, ...extra });
+  const opening = trade('opening', '2026-01-10', 10);
+  it('are what the trades before it left', () => {
+    const on = (day, ...trades) => unitsOnExDate([opening, ...trades, { ...opening, holding_id: 'other', units_after: 99 }], 'h', day);
+    expect(on('2026-01-09')).toBeNull();
+    expect(on('2026-01-10')).toBe(10);
+    expect(on('2026-03-01', trade('buy', '2026-02-01', 15), trade('sell', '2026-03-01', 0))).toBe(15);
+    expect(on('2026-03-02', trade('buy', '2026-02-01', 15), trade('sell', '2026-03-01', 0))).toBe(0);
+    // 22:00 UTC on 28 February is 1 March in India: a buyer on the ex-date.
+    expect(on('2026-03-01', trade('buy', '2026-02-28', 15, { traded_at: '2026-02-28T22:00:00Z' }))).toBe(10);
+    expect(unitsOnExDate([], 'h', '2026-03-01')).toBeNull();
   });
 });
 

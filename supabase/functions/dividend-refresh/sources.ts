@@ -175,18 +175,22 @@ export function nseRequestBody(sent: string, today: string): string {
 }
 
 export type NseResult =
-  | { ok: true; dividends: { ex_date: string; amount: number }[]; splits: SplitItem[]; unread: number }
+  | { ok: true; dividends: { ex_date: string; amount: number; special: number | null }[]; splits: SplitItem[]; unread: number }
   | { ok: false; error: string };
 
 // "Interim Dividend - Rs 11 Per Share/ Special Dividend - Rs 46 Per Share" is
 // 57. Null unless every dividend named has an amount read whole ("Rs 1,000"
 // must not read as 1, nor "Rs 1.50," as 1), and every amount is a dividend's.
-function nseAmount(purpose: string): number | null {
-  const amounts = [...purpose.matchAll(/Dividend\s*-?\s*R[se]\.?\s*(\d+(?:\.\d+)?)(?!\.?\d|,)/gi)].map((m) => Number(m[1]));
-  const named = purpose.match(/dividend/gi)?.length ?? 0;
-  const sum = Math.round(amounts.reduce((a, b) => a + b, 0) * 1e6) / 1e6;
-  const rupees = purpose.match(/R[se]\.?\s*\d/gi)?.length ?? 0;
-  return amounts.length === named && amounts.length === rupees && sum > 0 ? sum : null;
+// The special part is what follows a "Special" before its own "Dividend", 46
+// here (SHR-484); null when the word is anywhere else, as whose it is is a
+// guess.
+function nseAmount(purpose: string): { amount: number; special: number | null } | null {
+  const parts = [...purpose.matchAll(/([^]*?)Dividend\s*-?\s*R[se]\.?\s*(\d+(?:\.\d+)?)(?!\.?\d|,)/gi)].map((m) => ({ special: /special/i.test(m[1]), amount: Number(m[2]) }));
+  const total = (list: typeof parts) => Math.round(list.reduce((sum, p) => sum + p.amount, 0) * 1e6) / 1e6;
+  const count = (word: RegExp) => purpose.match(word)?.length ?? 0;
+  if (parts.length !== count(/dividend/gi) || parts.length !== count(/R[se]\.?\s*\d/gi) || !(total(parts) > 0)) return null;
+  const specials = parts.filter((p) => p.special);
+  return { amount: total(parts), special: specials.length === count(/special/gi) ? total(specials) : null };
 }
 
 // New shares per old one: "Bonus 1:2" is one more for every two held. NSE's
@@ -221,17 +225,18 @@ export function parseNseActions(body: unknown, sent: string): NseResult {
   if (answer?.symbol !== sent) return { ok: false, error: "the answer is for another share" };
   if (!Array.isArray(answer.actions)) return { ok: false, error: "no list in the response" };
 
-  const entries: { dividend: boolean; day: string | null; value: number | null }[] = [];
+  const entries: { dividend: boolean; day: string | null; value: number | null; special: number | null }[] = [];
   for (const action of answer.actions) {
     const dividend = action?.actionType === "DIVIDEND";
     if (!dividend && action?.actionType !== "SPLIT" && action?.actionType !== "BONUS") continue;
     const purpose = String(action.purpose ?? "");
-    entries.push({ dividend, day: isoDate(action.exDate), value: dividend ? nseAmount(purpose) : nseRatio(purpose, action.adjustmentFactor) });
+    const paid = dividend ? nseAmount(purpose) : null;
+    entries.push({ dividend, day: isoDate(action.exDate), value: dividend ? paid?.amount ?? null : nseRatio(purpose, action.adjustmentFactor), special: paid?.special ?? null });
   }
   const read = entries.filter((e) => e.day && !entries.some((x) => x.value === null && x.day === e.day && x.dividend === e.dividend));
   return {
     ok: true,
-    dividends: read.filter((e) => e.dividend).map((e) => ({ ex_date: e.day!, amount: e.value! })),
+    dividends: read.filter((e) => e.dividend).map((e) => ({ ex_date: e.day!, amount: e.value!, special: e.special })),
     splits: read.filter((e) => !e.dividend).map((e) => ({ effective_date: e.day!, ratio: e.value! })),
     unread: entries.length - read.length,
   };
@@ -249,7 +254,7 @@ function byLastSuccess(key: "dividends_last_success_at" | "splits_last_success_a
 }
 
 // Yahoo has no published limit and the price feed already calls it for each
-// Indian share every weekday night: every held share is checked every night,
+// Indian share after every market day: every held share is checked every night,
 // a sold one weekly.
 export function planYahooSymbols(symbols: FollowedSymbol[], now: Date): string[] {
   return symbols

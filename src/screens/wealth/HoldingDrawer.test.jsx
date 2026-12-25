@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { screen, fireEvent, within } from '@testing-library/react';
+import { cleanup, screen, fireEvent, within } from '@testing-library/react';
 import { act, useState } from 'react';
 import { MemoryRouter, useLocation, useNavigate, useNavigationType } from 'react-router';
 import { renderScreen } from '../../test/renderScreen';
@@ -124,6 +124,28 @@ describe('the holding drawer', () => {
     expect(screen.getByTestId('type').textContent).toBe('REPLACE');
     await pickTab('Details');
     expect(where()).toBe('/wealth?tab=investments&holding=h7');
+  });
+
+  // SHR-483: "Add it" on the Dividends tab.
+  it('opens on the form for the dividend the address asks to add, unless it is on record', () => {
+    const event = { id: 'e-nse', symbol: 'ABC.NS', ex_date: '2026-10-28', amount: 3 };
+    const indian = { ...ABC, asset_class: 'india_equity', currency: 'INR', price_symbol: 'ABC.NS' };
+    const at = (extra) => open('/wealth?tab=dividends&holding=h7&view=dividends&add=e-nse', dataFor([indian], { dividendEvents: [event], ...extra }));
+    at();
+    expect(screen.getByLabelText('Ex-date').value).toBe('2026-10-28');
+    expect(screen.getByLabelText('Units held on the ex-date').value).toBe('10');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to dividends' }));
+    expect(screen.queryByLabelText('Ex-date')).toBeNull();
+    cleanup();
+    for (const extra of [
+      { holdingDividends: [{ id: 'd', holding_id: 'h7', event_id: null, ex_date: '2026-10-28', status: 'earned', currency: 'INR', units: 10, per_share: 3, expected_net: 30 }] },
+      { dividendEvents: [{ ...event, symbol: 'OTHER.NS' }] },
+    ]) {
+      at(extra);
+      expect(screen.queryByLabelText('Ex-date')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Add a dividend' })).toBeTruthy();
+      cleanup();
+    }
   });
 
   // One editor behind the three tabs: a look at the trades doesn't cost what

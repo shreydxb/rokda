@@ -1,5 +1,5 @@
 // SHR-257: FDs accrue interest every calendar day, not just market days, so
-// this runs daily (unlike price-refresh's weekday-only schedule). The
+// this runs daily (unlike price-refresh, which follows the markets). The
 // accrual formula itself lives entirely in the `compute_account_derived_fields`
 // trigger on `accounts` -- this function's only job is to touch every active
 // FD row so that trigger re-evaluates against *today's* date. Nothing here

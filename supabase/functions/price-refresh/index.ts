@@ -4,8 +4,10 @@
 // records the failure, so staleness is visible rather than silently masked.
 //
 // Runs at 3am Gulf time from Monday to Saturday (schedule_all_jobs), after
-// the US close at midnight or 1am and the NSE close at 2pm the day before,
-// and on demand from the Wealth screen's "Refresh" button.
+// the US close at midnight or 1am and the NSE close at 2pm the day before;
+// at 6pm from Monday to Friday for Yahoo's holdings alone (`only`), so the
+// day's Indian close shows that evening (SHR-482); and on demand from the
+// Wealth screen's "Refresh" button.
 import "jsr:@supabase/functions-js@2.117.2/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2.117.2";
 import { householdToday } from "../_shared/applib/day.js";
@@ -284,7 +286,7 @@ async function fetchYahoo(symbol: string): Promise<PriceResult> {
   }
 }
 
-async function refreshHoldings(deadline: number) {
+async function refreshHoldings(deadline: number, only: "yahoo" | null) {
   // A holding its trades sold to zero is closed: it keeps its history and
   // needs no price. One without trades (version 0, or negative once a fresh
   // start was undone) is priced whatever its units, so a zero typed by hand
@@ -293,13 +295,14 @@ async function refreshHoldings(deadline: number) {
   // The holdings tried longest ago come first, so the ones a run had no time
   // for head the next run (SHR-430), ahead of those it tried and failed
   // (SHR-475).
-  const { data, error } = await supabase
+  let read = supabase
     .from("holdings")
     .select("id, currency, price_symbol, price_provider, price_fetch_fail_count")
     .not("price_symbol", "is", null)
     .not("price_provider", "is", null)
-    .or("quantity.is.null,quantity.gt.0,trades_version.lte.0")
-    .order("price_attempted_at", { ascending: true, nullsFirst: true });
+    .or("quantity.is.null,quantity.gt.0,trades_version.lte.0");
+  if (only) read = read.eq("price_provider", only);
+  const { data, error } = await read.order("price_attempted_at", { ascending: true, nullsFirst: true });
   if (error) return { ok: false, error: error.message, updated: 0, failed: 0, notSaved: [], notReached: [], historyCaptured: 0 };
   const holdings = (data ?? []) as Holding[];
 
@@ -429,7 +432,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
 }
 
-// Two callers may refresh: the weekday job, which sends the vault's scheduler
+// Two callers may refresh: the scheduled jobs, which send the vault's scheduler
 // secret, and a signed-in member of a household pressing Refresh. verify_jwt
 // is off (the job sends no JWT), so anyone who can reach the URL gets here:
 // the publishable key's anonymous role, any login, or no credentials at all,
@@ -467,11 +470,16 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return jsonResponse({ error: "method not allowed" }, 405);
   if (!(await callerMayRefresh(req))) return jsonResponse({ error: "forbidden" }, 403);
 
+  // The evening job asks for Yahoo's holdings alone; every other caller sends
+  // nothing to read and gets them all.
+  const body = await req.json().catch(() => null);
+  const only = body?.only === "yahoo" ? "yahoo" : null;
+
   // Sequential, not parallel: holdings priced in INR are valued in the
   // database from the household's rate, which refreshFx stores first (or the
   // last good one stays).
   const fx = await refreshFx();
   const fxHistory = await backfillFxHistory();
-  const holdings = await refreshHoldings(deadline);
+  const holdings = await refreshHoldings(deadline, only);
   return jsonResponse({ fx, fxHistory, holdings });
 });

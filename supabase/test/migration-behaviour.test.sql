@@ -569,6 +569,14 @@ begin
     raise exception 'scheduler secret FAILED: weekday-price-refresh still sends the legacy service-role key';
   end if;
 
+  -- SHR-482: Indian shares again at 6pm in Dubai, four hours after their
+  -- market closes, and nothing else: Twelve Data's allowance is the US run's.
+  select command, schedule into cmd, sched from cron.job where jobname = 'evening-price-refresh';
+  if (not (sched = '0 14 * * 1,2,3,4,5' and position('/functions/v1/price-refresh' in cmd) > 0 and position('{"only":"yahoo"}' in cmd) > 0
+    and position('X-Rokda-Scheduler-Secret' in cmd) > 0 and position('get_scheduler_secret()' in cmd) > 0)) is not false then
+    raise exception 'SHR-482 FAILED: evening-price-refresh is % on %', cmd, sched;
+  end if;
+
   -- QA #1: this one existed only in production. It was scheduled by hand and
   -- was in no migration, so a rebuilt project never accrued fixed-deposit
   -- interest -- silently, because the app keeps working and the numbers just
@@ -6406,6 +6414,100 @@ begin
   end if;
   raise notice 'D4-16 ok: a split whose day Yahoo changes is one split';
 end $$;
+
+-- D4-17: the part NSE calls special is kept beside its amount, two entries of
+-- a day added up; unknown when any of them doesn't say (SHR-484).
+do $$
+declare t date := household_today(); r jsonb; got jsonb; bad jsonb;
+begin
+  r := pg_temp.d4_nse('D417.NS', jsonb_build_array(
+    pg_temp.d4_div(t - 20, 24) || '{"special": 0}', pg_temp.d4_div(t - 20, 6) || '{"special": 6}',
+    pg_temp.d4_div(t - 50, 5) || '{"special": 0}', pg_temp.d4_div(t - 80, 4) || '{"special": null}', pg_temp.d4_div(t - 80, 1) || '{"special": 1}',
+    pg_temp.d4_div(t - 90, 3)));
+  select jsonb_agg(jsonb_build_array(nse_amount, nse_special) order by ex_date desc) into got from dividend_events where symbol = 'D417.NS';
+  if (not (got = '[[30, 6], [5, 0], [5, null], [3, null]]'::jsonb)) is not false then raise exception 'D4-17 FAILED: % gave %', r, got; end if;
+  -- Yahoo listing it leaves NSE's word; NSE saying otherwise replaces it.
+  perform pg_temp.d4_yahoo('D417.NS', 'dividends', jsonb_build_array(pg_temp.d4_div(t - 20, 30)));
+  if (not ((select nse_special from dividend_events where symbol = 'D417.NS' and ex_date = t - 20) = 6)) is not false then raise exception 'D4-17 FAILED: Yahoo''s check lost it'; end if;
+  perform pg_temp.d4_nse('D417.NS', jsonb_build_array(pg_temp.d4_div(t - 20, 30) || '{"special": 0}'));
+  if (not ((select nse_special from dividend_events where symbol = 'D417.NS' and ex_date = t - 20) = 0)) is not false then raise exception 'D4-17 FAILED: NSE''s correction was not taken'; end if;
+  foreach bad in array array['{"special": -1}'::jsonb, '{"special": 31}', '{"special": "x"}'] loop
+    r := pg_temp.d4_nse('D417.NS', jsonb_build_array(pg_temp.d4_div(t - 20, 30) || bad));
+    if (not ((r ->> 'failed')::boolean)) is not false then raise exception 'D4-17 FAILED: % was taken: %', bad, r; end if;
+  end loop;
+  raise notice 'D4-17 ok: the part NSE calls special is kept';
+end $$;
+
+-- D4-18: "Not ours" about a dividend only NSE lists is one skipped dividend,
+-- which stays the only one when Yahoo lists it after all (SHR-483).
+do $$
+declare t date := household_today(); h uuid := 'd4b00000-0000-0000-0000-000000000018'; e uuid; other uuid; early uuid; r jsonb; d holding_dividends%rowtype;
+  m constant uuid := '22222222-2222-2222-2222-0000000000b7';
+begin
+  perform pg_temp.d4_holding(h, 'D418.NS');
+  perform pg_temp.d4_nse('D418.NS', jsonb_build_array(pg_temp.d4_div(t - 20, 3), pg_temp.d4_div(t - 200, 2), pg_temp.d4_div(t + 5, 2)));
+  perform pg_temp.d4_nse('D418X.NS', jsonb_build_array(pg_temp.d4_div(t - 20, 3)));
+  select id into e from dividend_events where symbol = 'D418.NS' and ex_date = t - 20;
+  select id into early from dividend_events where symbol = 'D418.NS' and ex_date = t - 200;
+  select id into other from dividend_events where symbol = 'D418X.NS';
+  -- Another share's, one from before the holding's history, one still to come.
+  if (not (skip_missed_dividend(h, other, m) ->> 'error' = 'bad_input' and skip_missed_dividend(h, early, m) ->> 'error' = 'bad_input'
+    and skip_missed_dividend(h, (select id from dividend_events where symbol = 'D418.NS' and ex_date = t + 5), m) ->> 'error' = 'bad_input'
+    and skip_missed_dividend(gen_random_uuid(), e, m) ->> 'error' = 'holding_not_found')) is not false then
+    raise exception 'D4-18 FAILED: one that is not this holding''s was skipped';
+  end if;
+  r := skip_missed_dividend(h, e, m);
+  select * into d from holding_dividends where holding_id = h;
+  if (not ((r ->> 'ok')::boolean and d.status = 'skipped' and d.event_id = e and d.ex_date = t - 20 and d.units = 100 and d.per_share = 3
+    and d.expected_gross = 300 and d.expected_tax = 62.4 and d.expected_net = 237.6 and d.credited_on is null and d.updated_by = m)) is not false then
+    raise exception 'D4-18 FAILED: % left %', r, row_to_json(d);
+  end if;
+  -- Answered twice (two members, or a lost answer): still one.
+  if (not (skip_missed_dividend(h, e, m) ->> 'error' = 'already_recorded')) is not false then raise exception 'D4-18 FAILED: skipped twice'; end if;
+  perform pg_temp.d4_yahoo('D418.NS', 'dividends', jsonb_build_array(pg_temp.d4_div(t - 20, 3)));
+  perform earn_dividends();
+  if (not ((select count(*) = 1 and bool_and(status = 'skipped' and review_reason is null) from holding_dividends where holding_id = h))) is not false then
+    raise exception 'D4-18 FAILED: once Yahoo listed it there are %', (select jsonb_agg(row_to_json(x)) from holding_dividends x where holding_id = h);
+  end if;
+  -- A change of mind: Restore brings it back with its figures.
+  r := pg_temp.d2_save(d.id, '{"action": "restore"}');
+  if (not ((select status = 'earned' and expected_net = 237.6 from holding_dividends where id = d.id))) is not false then raise exception 'D4-18 FAILED: restoring gave %', r; end if;
+  raise notice 'D4-18 ok: a dividend that is not ours is skipped once, and can be restored';
+end $$;
+
+-- D4-19: one a member added from NSE's listing is the dividend Yahoo lists
+-- later, on the same day or a day apart: never two (SHR-483).
+do $$
+declare t date := household_today(); h uuid; r jsonb; i int; s text; m constant uuid := '22222222-2222-2222-2222-0000000000b7';
+begin
+  foreach i in array array[0, 1] loop
+    h := ('d4b00000-0000-0000-0000-00000000019' || i)::uuid; s := 'D419' || i || '.NS';
+    perform pg_temp.d4_holding(h, s);
+    perform pg_temp.d4_nse(s, jsonb_build_array(pg_temp.d4_div(t - 20, 3)));
+    r := jsonb_build_object('action', 'add', 'holding_id', h, 'ex_date', t - 20, 'units', 100, 'per_share', 3);
+    r := save_dividend(null, r, 0, preview_dividend(null, r, m) -> 'confirmations', m);
+    if (not ((r ->> 'ok')::boolean)) is not false then raise exception 'D4-19 FAILED: the add gave %', r; end if;
+    perform pg_temp.d4_yahoo(s, 'dividends', jsonb_build_array(pg_temp.d4_div(t - 20 + i, 3)));
+    perform earn_dividends();
+    if (not ((select count(*) = 1 and bool_and(case i when 0 then event_id is not null and review_reason is null else review_reason = 'possible_duplicate' end)
+      from holding_dividends where holding_id = h))) is not false then
+      raise exception 'D4-19 FAILED: % days apart there are %', i, (select jsonb_agg(row_to_json(x)) from holding_dividends x where holding_id = h);
+    end if;
+  end loop;
+  raise notice 'D4-19 ok: one added from NSE''s listing stays one';
+end $$;
+
+-- SHR-386: a household has one answer an event, and the table a primary key.
+do $$
+begin
+  if (not ((select array_agg(a.attname::text order by a.attname) from pg_index i join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any (i.indkey)
+    where i.indrelid = 'public.dividend_special_parts'::regclass and i.indisprimary) = array['event_id', 'household_id']
+    and (select count(*) from pg_index where indrelid = 'public.dividend_special_parts'::regclass and indisunique) = 1)) is not false then
+    raise exception 'SHR-386 FAILED: dividend_special_parts has no primary key of its own, or a second unique index';
+  end if;
+  raise notice 'SHR-386 ok: dividend_special_parts has its primary key';
+end $$;
+
 
 -- ---------------------------------------------------------------------------
 -- Dividend tax years (SHR-366), part 1. Member 2222…00b7 of household 1111…

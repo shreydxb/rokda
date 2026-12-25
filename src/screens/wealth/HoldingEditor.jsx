@@ -33,6 +33,10 @@ export default function HoldingEditor({
   tradesFailed = false,
   dividends = NO_TRADES,
   specialParts = NO_TRADES,
+  dividendEvents = NO_TRADES,
+  // A dividend to open the add form on, and what to call when it is left.
+  addDividend = null,
+  onAddLeft,
   dividendsFailed = false,
   accounts = NO_TRADES,
   onClose,
@@ -78,7 +82,7 @@ export default function HoldingEditor({
   // A trade being recorded or fixed has its own way back and its own save.
   const [tradeFormOpen, setTradeFormOpen] = useState(false);
   // So has a dividend being recorded, fixed or added (SHR-366).
-  const [dividendFormOpen, setDividendFormOpen] = useState(false);
+  const [dividendFormOpen, setDividendFormOpen] = useState(!!addDividend);
   const subFormOpen = tradeFormOpen || dividendFormOpen;
   // A trade's or a dividend's save, delete or answer got no answer back, so it
   // may have gone through: closing the drawer reloads, as the form's own Back
@@ -434,6 +438,9 @@ export default function HoldingEditor({
                   holding={holding}
                   dividends={dividends}
                   specialParts={specialParts}
+                  events={dividendEvents}
+                  adding={addDividend}
+                  onAddLeft={onAddLeft}
                   failed={dividendsFailed}
                   accounts={accounts}
                   disabledReason={disabledFor(tradeFormOpen ? 'Finish the trade first.' : null)}
