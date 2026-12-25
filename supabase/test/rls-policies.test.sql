@@ -2119,4 +2119,44 @@ begin
   raise notice 'signed-out functions ok: anon can execute nothing in public or private';
 end $$;
 
+-- The nightly backup's login reads every record, past row-level security, and
+-- can add a line to backup_records. It can change and remove nothing.
+insert into households (id, name) values ('b0000000-0000-0000-0000-000000000001', 'Backed up');
+set role rokda_backup;
+do $$
+declare n int; denied int := 0; tbl text; tried int := 0; act text;
+begin
+  select count(*) into n from households where id = 'b0000000-0000-0000-0000-000000000001';
+  if (n <> 1) is not false then raise exception 'backup login FAILED: it cannot read past row-level security'; end if;
+  perform 1 from auth.users limit 1;
+  insert into backup_records (household_id, kind, result, done_on, note) values ('b0000000-0000-0000-0000-000000000001', 'export', 'passed', '2026-12-26', 'nightly');
+  for tbl in select c.relname from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' loop
+    foreach act in array array['delete from public.%I', 'truncate public.%I cascade'] loop
+      tried := tried + 1;
+      begin
+        execute format(act, tbl);
+      exception when insufficient_privilege then denied := denied + 1;
+      end;
+    end loop;
+  end loop;
+  if (tried <= 100 or denied <> tried) is not false then raise exception 'backup login FAILED: % of % deletes were refused', denied, tried; end if;
+  begin
+    update households set name = 'Changed' where id = 'b0000000-0000-0000-0000-000000000001';
+    raise exception 'backup login FAILED: it changed a household';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into transactions (household_id) values ('b0000000-0000-0000-0000-000000000001');
+    raise exception 'backup login FAILED: it added a transaction';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update backup_records set result = 'failed';
+    raise exception 'backup login FAILED: it changed a backup record';
+  exception when insufficient_privilege then null;
+  end;
+  raise notice 'backup login ok: it reads everything, records a backup, and all % deletes were refused', tried;
+end $$;
+reset role;
+
 rollback;

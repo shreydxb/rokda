@@ -70,16 +70,16 @@ describe('Settings -> Backups', () => {
 
   it('shows the last export and drill, how long ago, and OK', () => {
     renderBackups([
-      { id: 'r1', kind: 'export', result: 'passed', done_on: '2026-10-01', recorded_by: 'm1', note: 'Kept offline', created_at: '2026-10-01T10:00:00Z' },
+      { id: 'r1', kind: 'export', result: 'passed', done_on: '2026-10-08', recorded_by: 'm1', note: 'Kept offline', created_at: '2026-10-08T10:00:00Z' },
       { id: 'r2', kind: 'restore_drill', result: 'passed', done_on: '2026-09-19', recorded_by: null, created_at: '2026-09-19T10:00:00Z' },
     ]);
-    expect(line('Export').textContent).toBe('ExportPassed 1 Oct · 14 days agoOK');
+    expect(line('Export').textContent).toBe('ExportPassed 8 Oct · 7 days agoOK');
     expect(line('Restore drill').textContent).toBe('Restore drillPassed 19 Sep · 26 days agoOK');
   });
 
-  it(`says Late once the last export is more than 35 days old`, () => {
-    renderBackups([{ id: 'r1', kind: 'export', result: 'passed', done_on: '2026-09-01', created_at: '2026-09-01T10:00:00Z' }]);
-    expect(line('Export').textContent).toBe('ExportPassed 1 Sep · 44 days agoLate');
+  it('says Late once the last export is more than 10 days old', () => {
+    renderBackups([{ id: 'r1', kind: 'export', result: 'passed', done_on: '2026-10-04', created_at: '2026-10-04T10:00:00Z' }]);
+    expect(line('Export').textContent).toBe('ExportPassed 4 Oct · 11 days agoLate');
   });
 
   it('says plainly when the newest export or drill failed', () => {

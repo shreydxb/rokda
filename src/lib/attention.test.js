@@ -49,7 +49,7 @@ describe('a backup that is late or failed', () => {
   });
 
   it('says nothing while the last export is recent', () => {
-    expect(backupItems([rec('passed', '2026-10-01')])).toEqual([]);
+    expect(backupItems([rec('passed', '2026-10-08')])).toEqual([]);
   });
 
   it('says how old the last one is once it is late', () => {

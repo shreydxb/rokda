@@ -10,15 +10,15 @@ describe('backupStatus', () => {
   });
 
   it('counts days from the last export that passed', () => {
-    const status = backupStatus([rec('export', 'passed', '2026-10-01'), rec('restore_drill', 'passed', '2026-09-19')], NOW);
-    expect(status.daysSinceExport).toBe(14);
+    const status = backupStatus([rec('export', 'passed', '2026-10-08'), rec('restore_drill', 'passed', '2026-09-19')], NOW);
+    expect(status.daysSinceExport).toBe(7);
     expect(status.exportDue).toBe(false);
     expect(status.lastPassedDrill.done_on).toBe('2026-09-19');
   });
 
   it(`is due once the last passing export is more than ${EXPORT_DUE_DAYS} days old`, () => {
-    expect(backupStatus([rec('export', 'passed', '2026-09-10')], NOW).exportDue).toBe(false);
-    expect(backupStatus([rec('export', 'passed', '2026-09-09')], NOW).exportDue).toBe(true);
+    expect(backupStatus([rec('export', 'passed', '2026-10-05')], NOW).exportDue).toBe(false);
+    expect(backupStatus([rec('export', 'passed', '2026-10-04')], NOW).exportDue).toBe(true);
   });
 
   it('says when the newest export failed, and still knows the last one that passed', () => {

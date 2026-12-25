@@ -764,8 +764,10 @@ went: Overview's Plan strip and To do say what it said.
   one (`backup_records`; not while the household hasn't loaded, and a
   failed save says so, or that it can't tell when no answer came, and can be
   pressed again without listing the same details twice), and the history as
-  a table. Needs attention says when an export is more than 35 days old or
-  the last one failed.
+  a table. A job outside Supabase takes an encrypted export every night,
+  restores it into an empty database to prove it, and lists one here each
+  week and any that failed. Needs attention says when none has been listed
+  for more than 10 days or the last one failed.
 
 ## Telegram bot (`supabase/functions/telegram-webhook`)
 
