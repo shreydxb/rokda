@@ -3,7 +3,7 @@
 **Spec:** `docs/superpowers/specs/2026-12-25-prices-and-dividends-design.md`.
 Built in one session, test-first, in this order.
 
-1. **Database** (`20261225120000_prices_and_dividends.sql`): `dividend_events.nse_special`,
+1. **Database** (`20261225081410_prices_and_dividends.sql`): `dividend_events.nse_special`,
    kept by `record_nse_actions`; `skip_missed_dividend(p_holding_id, p_event_id, p_member_id)`;
    the primary key of `dividend_special_parts`; `evening-price-refresh` in
    `schedule_all_jobs`. Tests D4-17 to D4-19, SHR-386 and SHR-482 in
