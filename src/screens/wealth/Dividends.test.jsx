@@ -16,6 +16,8 @@ vi.mock('../../lib/supabaseClient', () => ({
     rpc: async (name, args) => {
       calls.push({ name, args });
       const answer = answers[name];
+      // An Error stands for a call whose answer never came back.
+      if (answer instanceof Error) return { data: null, error: { message: answer.message } };
       return { data: (typeof answer === 'function' ? answer(args) : answer) ?? null, error: null };
     },
   },
@@ -203,6 +205,17 @@ describe('Dividends: needs you', () => {
       fireEvent.click(within(section('Needs you')).getByRole('button', { name: 'No, all ordinary' }));
     });
     expect(calls).toEqual([{ name: 'set_special_part', args: { p_event_id: 'e4', p_special_per_share: 0 } }]);
+  });
+
+  // No answer is not "nothing changed" (SHR-485).
+  it("can't tell whether an answer was saved when none came back, and reads the data again", async () => {
+    const d = open();
+    answers.set_special_part = new Error('Failed to fetch');
+    await act(async () => {
+      fireEvent.click(within(section('Needs you')).getByRole('button', { name: 'No, all ordinary' }));
+    });
+    expect(within(section('Needs you')).getByRole('alert').textContent).toBe("Couldn't tell whether that was saved (Failed to fetch). Refresh the page to see.");
+    expect(d.reload).toHaveBeenCalledTimes(1);
   });
 
   it("a split the trades don't show opens the holding's trades, with no Review that can't settle it", () => {

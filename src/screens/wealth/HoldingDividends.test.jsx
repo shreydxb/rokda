@@ -11,6 +11,8 @@ vi.mock('../../lib/supabaseClient', () => ({
     rpc: async (name, args) => {
       calls.push({ name, args });
       const answer = answers[name];
+      // An Error stands for a call whose answer never came back.
+      if (answer instanceof Error) return { data: null, error: { message: answer.message } };
       return { data: (typeof answer === 'function' ? answer(args) : answer) ?? null, error: null };
     },
   },
@@ -41,11 +43,11 @@ beforeEach(() => {
   cleanup();
 });
 
-function open({ dividends = ROWS, specialParts = [], failed = false, disabledReason = null, onChanged = vi.fn().mockResolvedValue(undefined), onFormOpen = vi.fn() } = {}) {
+function open({ dividends = ROWS, specialParts = [], failed = false, disabledReason = null, onChanged = vi.fn().mockResolvedValue(undefined), onFormOpen = vi.fn(), onUnsure = vi.fn() } = {}) {
   renderScreen(
-    <HoldingDividends holding={ABC} dividends={dividends} specialParts={specialParts} accounts={ACCOUNTS} failed={failed} disabledReason={disabledReason} onChanged={onChanged} onFormOpen={onFormOpen} />,
+    <HoldingDividends holding={ABC} dividends={dividends} specialParts={specialParts} accounts={ACCOUNTS} failed={failed} disabledReason={disabledReason} onChanged={onChanged} onFormOpen={onFormOpen} onUnsure={onUnsure} />,
   );
-  return { onChanged, onFormOpen };
+  return { onChanged, onFormOpen, onUnsure };
 }
 const rows = () => screen.getAllByRole('listitem');
 const button = (item, name) => within(item).queryByRole('button', { name });
@@ -95,6 +97,34 @@ describe('HoldingDividends: the rows and what each can do', () => {
     });
     expect(within(rows()[0]).getByRole('alert').textContent).toBe('This dividend changed since you opened it. Check it again.');
     expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  // No answer is not "nothing changed" (SHR-485).
+  it.each([
+    ['Keep as it is', 'keep_dividend'],
+    ["It's this one", 'link_dividend'],
+  ])('"%s" with no answer back can\'t tell whether it was saved', async (name, rpc) => {
+    answers[rpc] = new Error('Failed to fetch');
+    const { onChanged, onUnsure } = open();
+    await act(async () => {
+      fireEvent.click(button(rows()[0], name));
+    });
+    expect(within(rows()[0]).getByRole('alert').textContent).toBe("Couldn't tell whether that was saved (Failed to fetch). Refresh the page to see.");
+    expect(onUnsure).toHaveBeenCalledTimes(1);
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  it('a one-off part with no answer back can\'t tell whether it was saved', async () => {
+    answers.set_special_part = new Error('Failed to fetch');
+    const { onUnsure } = open();
+    const earned = rows()[1];
+    fireEvent.click(button(earned, 'Part was a one-off…'));
+    fireEvent.change(within(earned).getByLabelText('One-off part per share (USD)'), { target: { value: '0.1' } });
+    await act(async () => {
+      fireEvent.click(button(earned, 'Save one-off part'));
+    });
+    expect(within(earned).getByRole('alert').textContent).toBe("Couldn't tell whether that was saved (Failed to fetch). Refresh the page to see.");
+    expect(onUnsure).toHaveBeenCalledTimes(1);
   });
 
   it("records the one-off part of a feed's dividend per share", async () => {

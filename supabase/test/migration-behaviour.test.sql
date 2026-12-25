@@ -3878,6 +3878,31 @@ begin
   raise notice 'SHR-451 ok: a balance confirmed late in the day holds that day''s earlier trades, not its later ones';
 end $$;
 
+-- SHR-471: the app's answer to "already in the balance?" is a time one second
+-- before the confirmation the check returned. The trade then leaves the fund
+-- alone, and deleting it gives nothing back; with no time it moves the fund.
+do $$
+declare
+  h constant uuid := 'b4180000-0000-0000-0000-000000000001';
+  m constant uuid := '22222222-2222-2222-2222-222222222222';
+  f constant uuid := 'b4180000-0000-0000-0000-0000000000f1';
+  p jsonb; r jsonb;
+begin
+  update accounts set balance = 1000, balance_as_of = '2026-10-13 20:00:00.123456+04' where id = f;
+  p := preview_trade(h, 'buy', '2026-10-13', 1, 100, p_funds_account_id => f, p_member_id => m);
+  if ((p ->> 'funds_delta')::numeric = -100) is not true then raise exception 'SHR-471 FAILED: a trade with no time gave %', p; end if;
+  r := record_trade(h, 'buy', '2026-10-13', 1, 100, 0, p_traded_at => (p -> 'confirmations' ->> f::text)::timestamptz - interval '1 second',
+    p_funds_account_id => f, p_member_id => m, p_expected_confirmations => p -> 'confirmations');
+  if ((r ->> 'ok')::boolean and (select balance from accounts where id = f) = 1000) is not true then
+    raise exception 'SHR-471 FAILED: a trade already in the balance gave %', r;
+  end if;
+  r := delete_trade((r ->> 'trade_id')::uuid, null, m);
+  if ((r ->> 'ok')::boolean and (select balance from accounts where id = f) = 1000) is not true then
+    raise exception 'SHR-471 FAILED: deleting it gave %', r;
+  end if;
+  raise notice 'SHR-471 ok: a trade answered as already in the balance leaves the fund alone';
+end $$;
+
 -- B2-40 to B2-42: the fresh start for one member. A second member with a
 -- dollar fund, two rupee funds and three holdings (one without an average);
 -- the first member's holding must be left alone.

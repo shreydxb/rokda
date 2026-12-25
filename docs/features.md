@@ -435,8 +435,8 @@ Net worth, which holds the accounts.
   that question). A balance confirmed as of today counts from that moment, and
   one as of an earlier day from the end of that day in Dubai: a broker fund
   isn't moved again by a trade or dividend timed before it. A trade with no
-  time, as the app records one, counts at the end of its day, so one dated
-  that day still moves the fund. A cleared day is asked for before saving.
+  time counts at the end of its day; recorded in the app and dated that day,
+  it is asked about first. A cleared day is asked for before saving.
   Ticking "Confirm this balance" counts as a change, and the
   browser's Back asks before it takes changes away, as Cancel and Escape do.
   An address naming an account the household doesn't have opens nothing and
@@ -510,7 +510,10 @@ Net worth, which holds the accounts.
   refused if the holding changed or its fund's balance was confirmed since
   the check, and a trade saved again after its answer was lost is found,
   not booked twice. After a save with no answer, going back or closing the
-  drawer reloads the trades. A fix that moves a timed trade to another day keeps its
+  drawer reloads the trades, as it does after a delete with no answer. A
+  buy or sale dated the day its fund's balance was confirmed asks whether that
+  balance already holds it ("Already in the balance confirmed on …" or
+  "Arrived after it"), and a fix asks when its date or fund changes. A fix that moves a timed trade to another day keeps its
   time of day on the new day.
   A US-listed or Indian share has a withholding rate on dividends (30% and
   20.8% by default) and a fee per share in its editor, and a broker fund
@@ -528,7 +531,10 @@ Net worth, which holds the accounts.
   says it can't tell whether it was saved, and going back, or closing the
   drawer, reloads the dividends. "Add a dividend"
   adds one the feed missed. A flagged one can be kept as it is or linked to
-  the feed's dividend, and a feed dividend's one-off part given.
+  the feed's dividend, and a feed dividend's one-off part given; with no
+  answer back, these too say they can't tell, and closing the drawer reloads.
+  A save that finishes after its drawer was closed reloads the data and leaves
+  whatever is open by then alone.
 - **Dividends**: dividends as passive income, in the display currency and in the scope
   chosen, with **Income** and **Tax years** as two views in the header
   beside the Feed chip (when the feed last checked, amber naming a share

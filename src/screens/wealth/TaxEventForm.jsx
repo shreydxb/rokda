@@ -29,7 +29,7 @@ const longDate = (day) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB
 // What happened to a filed return (dividend tax years): a processing, a
 // refund credited, an amount set against a demand, or a failed refund, tied
 // to the return it concerns. Adds one, or with an event replaces it whole.
-export default function TaxEventForm({ memberId, year, taxReturn, event, onSaved, onCancel }) {
+export default function TaxEventForm({ memberId, year, taxReturn, event, onSaved, onUnsure, onCancel }) {
   const uid = useId();
   const firstRef = useRef(null);
   const latest = Number(taxReturn.revision);
@@ -80,7 +80,11 @@ export default function TaxEventForm({ memberId, year, taxReturn, event, onSaved
     });
     if (error || !data?.ok) {
       setBusy(false);
-      setMessage(error ? `Couldn't save that: ${error.message}. Nothing was changed.` : taxRefusalMessage(data?.error));
+      // A new record saved again would be a second one, so a look at the list
+      // comes first.
+      setMessage(error ? `Couldn't tell whether that was saved (${error.message}). ${opened.id ? 'Refresh the page to see.' : 'Refresh the page to see before saving it again, or it could be recorded twice.'}` : taxRefusalMessage(data?.error));
+      // No answer: it may have been saved, so the page reads its data again.
+      if (error) onUnsure?.();
       return;
     }
     await onSaved();

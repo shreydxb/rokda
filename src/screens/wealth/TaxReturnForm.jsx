@@ -57,7 +57,7 @@ function buildChange(form, initial) {
 // whether and when it was filed, and its dividend figures. Saved through
 // save_tax_return at the version it was opened on; a refusal keeps what was
 // typed.
-export default function TaxReturnForm({ memberId, year, taxReturn, onSaved, onCancel }) {
+export default function TaxReturnForm({ memberId, year, taxReturn, onSaved, onUnsure, onCancel }) {
   const uid = useId();
   const firstRef = useRef(null);
   // What the form was opened on, kept while the screen's data refreshes
@@ -91,7 +91,9 @@ export default function TaxReturnForm({ memberId, year, taxReturn, onSaved, onCa
     });
     if (error || !data?.ok) {
       setBusy(false);
-      setMessage(error ? `Couldn't save that: ${error.message}. Nothing was changed.` : taxRefusalMessage(data?.error));
+      setMessage(error ? `Couldn't tell whether that was saved (${error.message}). Refresh the page to see.` : taxRefusalMessage(data?.error));
+      // No answer: it may have been saved, so the page reads its data again.
+      if (error) onUnsure?.();
       return;
     }
     await onSaved();

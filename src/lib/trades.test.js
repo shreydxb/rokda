@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatUnits, hasBuysOrSales, movedTradedAt, refusalMessage, salesProfit, tradeArgs, tradeRow, tradesOfHolding, warningLines, TRADE_KIND_LABELS } from './trades';
+import { answeredTradedAt, askedConfirmation, formatUnits, hasBuysOrSales, movedTradedAt, refusalMessage, salesProfit, tradeArgs, tradeRow, tradesOfHolding, warningLines, TRADE_KIND_LABELS } from './trades';
 import { householdToday } from './day';
 
 const ME = 'm-me';
@@ -225,5 +225,27 @@ describe('tradeArgs', () => {
     expect(tradeArgs(form({ trade_date: '' }), ABC).errors.trade_date).toBe('Enter the date.');
     const tomorrow = new Date(Date.now() + 2 * 86400000);
     expect(tradeArgs(form({ trade_date: householdToday(tomorrow) }), ABC).errors.trade_date).toBe('A trade can\'t be in the future.');
+  });
+});
+
+// SHR-471: the database's own text for a moment, and the household's day.
+describe('a trade dated the day its fund was confirmed', () => {
+  const effect = (at) => ({ funds_account_id: 'f', confirmations: { f: at } });
+  const buy = (day) => ({ p_kind: 'buy', p_trade_date: day });
+
+  it('takes the confirmation\'s day in Dubai', () => {
+    const lateInUtc = '2026-12-24 20:30:00+00';
+    expect(askedConfirmation(effect(lateInUtc), buy('2026-12-25'))).toBe(lateInUtc);
+    expect(askedConfirmation(effect(lateInUtc), buy('2026-12-24'))).toBeNull();
+    // A balance confirmed for an earlier day: its last second in Dubai.
+    expect(askedConfirmation(effect('2026-12-24 19:59:59+00'), buy('2026-12-24'))).toBeTruthy();
+  });
+
+  it('keeps a time that already says what was answered, and replaces one that does not', () => {
+    const at = '2026-12-25 08:00:00+00';
+    expect(answeredTradedAt(true, at, '2026-12-25T06:00:00Z')).toBe('2026-12-25T06:00:00Z');
+    expect(answeredTradedAt(true, at, '2026-12-25T09:00:00Z')).toBe('2026-12-25T07:59:59.000Z');
+    expect(answeredTradedAt(false, at, '2026-12-25T09:00:00Z')).toBe('2026-12-25T09:00:00Z');
+    expect(answeredTradedAt(false, at, '2026-12-25T06:00:00Z')).toBeNull();
   });
 });

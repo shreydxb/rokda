@@ -10,6 +10,8 @@ vi.mock('../../lib/supabaseClient', () => ({
     rpc: async (name, args) => {
       calls.push({ name, args });
       const answer = answers[name];
+      // An Error stands for a call whose answer never came back.
+      if (answer instanceof Error) return { data: null, error: { message: answer.message } };
       return { data: (typeof answer === 'function' ? answer(args) : answer) ?? null, error: null };
     },
   },
@@ -136,5 +138,17 @@ describe('the event form while the data refreshes', () => {
     await save();
     expect(calls[0].args.p_event_id).toBe('e-1');
     expect(calls[0].args.p_expected_version).toBe(1);
+  });
+
+  it('warns that a new record saved again could be a second one, when no answer came', async () => {
+    answers.save_tax_return_event = new Error('Failed to fetch');
+    const { onSaved } = open();
+    type('What happened', 'refund_credited');
+    type('Date', '2026-09-20');
+    type('Amount', '100');
+    await save();
+    expect(screen.getByRole('alert').textContent).toBe("Couldn't tell whether that was saved (Failed to fetch). Refresh the page to see before saving it again, or it could be recorded twice.");
+    expect(screen.getByLabelText('Amount').value).toBe('100');
+    expect(onSaved).not.toHaveBeenCalled();
   });
 });

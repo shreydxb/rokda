@@ -170,6 +170,31 @@ export function movedTradedAt(tradedAt, fromDate, toDate) {
   return new Date(Date.parse(tradedAt) + days * 86400000).toISOString();
 }
 
+// The confirmation a trade's check has to ask about, as the database gave it,
+// or null: its fund's balance was confirmed on the trade's own day, so only
+// the member knows whether that balance already holds the trade (SHR-471). A
+// fix that leaves the date and the fund alone was placed before and is not
+// asked again.
+export function askedConfirmation(effect, args, trade = null) {
+  if (args.p_kind !== 'buy' && args.p_kind !== 'sell') return null;
+  if (trade && trade.trade_date === args.p_trade_date && trade.funds_account_id === effect.funds_account_id) return null;
+  const confirmed = effect.confirmations?.[effect.funds_account_id];
+  return confirmed && householdToday(confirmedMoment(confirmed)) === args.p_trade_date ? confirmed : null;
+}
+
+// The database's own text for a moment, "2026-12-25 09:12:33.5+00", written
+// the way every browser reads it.
+const confirmedMoment = (text) => new Date(text.replace(' ', 'T').replace(/([+-]\d\d)$/, '$1:00'));
+
+// The time that places a trade as the member answered: just before the
+// confirmation when the balance already holds it; none, the end of its day,
+// when it came after. A time it has already that says the same is kept.
+export function answeredTradedAt(included, confirmed, tradedAt = null) {
+  const moment = confirmedMoment(confirmed).getTime();
+  if (tradedAt && (Date.parse(tradedAt) <= moment) === included) return tradedAt;
+  return included ? new Date(moment - 1000).toISOString() : null;
+}
+
 // What the preview warns about, one line each, in the order the bot gives them.
 // A fund nobody has confirmed a balance for yet (both funds start at 0 on
 // go-live) would otherwise warn on every buy that it is going below zero;

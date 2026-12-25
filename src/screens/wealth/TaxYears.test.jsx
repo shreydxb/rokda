@@ -13,6 +13,8 @@ vi.mock('../../lib/supabaseClient', () => ({
     rpc: async (name, args) => {
       calls.push({ name, args });
       const answer = answers[name];
+      // An Error stands for a call whose answer never came back.
+      if (answer instanceof Error) return { data: null, error: { message: answer.message } };
       return { data: (typeof answer === 'function' ? answer(args) : answer) ?? null, error: null };
     },
   },
@@ -152,6 +154,47 @@ describe('Tax years', () => {
     await act(async () => fireEvent.click(within(credit).getByRole('button', { name: 'Remove' })));
     expect(calls).toEqual([{ name: 'remove_tax_return_event', args: { p_member_id: 'm1', p_event_id: 'e2', p_expected_version: 2 } }]);
     expect(d.reload).toHaveBeenCalled();
+  });
+
+  // No answer is not "nothing changed" (SHR-485).
+  it("can't tell whether a tax year was set when no answer came, and reads the data again", async () => {
+    answers.set_dividend_tax_year = new Error('Failed to fetch');
+    const d = open();
+    const drawer = openYear(FY25);
+    fireEvent.click(within(drawer).getByText('Dividends (1)'));
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Set tax year' }));
+    await act(async () => fireEvent.click(within(drawer).getByRole('button', { name: 'Save tax year' })));
+    expect(within(drawer).getByRole('alert').textContent).toBe("Couldn't tell whether that was saved (Failed to fetch). Refresh the page to see.");
+    expect(d.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("can't tell whether a refund record was removed when no answer came, and reads the data again", async () => {
+    answers.remove_tax_return_event = new Error('Failed to fetch');
+    const d = open();
+    const drawer = openYear(FY25);
+    const credit = within(drawer).getByText(`${shortDate('2026-10-05')} · Refund credited INR 5,000.00`).closest('li');
+    fireEvent.click(within(credit).getByRole('button', { name: 'Remove' }));
+    await act(async () => fireEvent.click(within(credit).getByRole('button', { name: 'Remove' })));
+    expect(within(credit).getByRole('alert').textContent).toBe("Couldn't tell whether that was removed (Failed to fetch). Refresh the page to see.");
+    expect(d.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the data again when a return or a refund record is saved with no answer', async () => {
+    answers.save_tax_return = new Error('Failed to fetch');
+    answers.save_tax_return_event = new Error('Failed to fetch');
+    const d = open();
+    const drawer = openYear(FY25);
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Edit' }));
+    fireEvent.change(within(drawer).getByLabelText('Note'), { target: { value: 'checked' } });
+    await act(async () => fireEvent.click(within(drawer).getByRole('button', { name: 'Save return' })));
+    expect(within(drawer).getByRole('alert').textContent).toBe("Couldn't tell whether that was saved (Failed to fetch). Refresh the page to see.");
+    expect(within(drawer).getByLabelText('Note').value).toBe('checked');
+    expect(d.reload).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(within(drawer).getAllByRole('button', { name: 'Fix' })[0]);
+    await act(async () => fireEvent.click(within(drawer).getByRole('button', { name: 'Save' })));
+    expect(within(drawer).getByRole('alert').textContent).toBe("Couldn't tell whether that was saved (Failed to fetch). Refresh the page to see.");
+    expect(d.reload).toHaveBeenCalledTimes(2);
   });
 
   it("no estimate without this year's basis", () => {
