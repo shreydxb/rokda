@@ -243,9 +243,16 @@ describe('a trade dated the day its fund was confirmed', () => {
 
   it('keeps a time that already says what was answered, and replaces one that does not', () => {
     const at = '2026-12-25 08:00:00+00';
-    expect(answeredTradedAt(true, at, '2026-12-25T06:00:00Z')).toBe('2026-12-25T06:00:00Z');
-    expect(answeredTradedAt(true, at, '2026-12-25T09:00:00Z')).toBe('2026-12-25T07:59:59.000Z');
-    expect(answeredTradedAt(false, at, '2026-12-25T09:00:00Z')).toBe('2026-12-25T09:00:00Z');
-    expect(answeredTradedAt(false, at, '2026-12-25T06:00:00Z')).toBeNull();
+    expect(answeredTradedAt(true, at, '2026-12-25', '2026-12-25T06:00:00Z')).toBe('2026-12-25T06:00:00Z');
+    expect(answeredTradedAt(true, at, '2026-12-25', '2026-12-25T09:00:00Z')).toBe('2026-12-25T07:59:59.000Z');
+    expect(answeredTradedAt(false, at, '2026-12-25', '2026-12-25T09:00:00Z')).toBe('2026-12-25T09:00:00Z');
+    expect(answeredTradedAt(false, at, '2026-12-25', '2026-12-25T06:00:00Z')).toBeNull();
+  });
+
+  // 23:59:58 in Dubai is the next day in India, which would cost an Indian
+  // share the dividend of a next-day ex-date.
+  it('never gives a time on the next day in India', () => {
+    expect(answeredTradedAt(true, '2026-12-25 19:59:59+00', '2026-12-25')).toBe('2026-12-25T18:00:00.000Z');
+    expect(answeredTradedAt(true, '2026-12-24 20:00:00+00', '2026-12-25')).toBe('2026-12-24T19:59:59.000Z');
   });
 });

@@ -502,6 +502,8 @@ describe('TradeForm: a trade dated the day its fund was confirmed', () => {
     await check();
     expect(included()).toBeTruthy();
     expect(saveButton().disabled).toBe(true);
+    // Whether the fund moves waits for the answer.
+    expect(screen.queryByText('Dollar broker funds +USD 899.00')).toBeNull();
     await pick(included());
     expect(screen.getByText('Dollar broker funds is not moved: its balance was confirmed after this trade.')).toBeTruthy();
     await save();
@@ -517,6 +519,7 @@ describe('TradeForm: a trade dated the day its fund was confirmed', () => {
     fillSale();
     await check();
     await pick(screen.getByLabelText('Arrived after it'));
+    expect(screen.getByText('Dollar broker funds +USD 899.00')).toBeTruthy();
     await save();
     expect(calls.at(-1)).toMatchObject({ name: 'record_trade', args: { p_traded_at: null } });
   });

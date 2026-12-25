@@ -4790,6 +4790,22 @@ begin
   raise notice 'D1-11 ok: units on an ex-date count the market days before it';
 end $$;
 
+-- D1-11b: an Indian buy the app saved as already in a balance confirmed that
+-- day has 22:00 in Dubai at the latest, still its own day in India, so it
+-- earns the next day's dividend. A second before a day's last second would not
+-- (SHR-471).
+do $$
+declare h uuid := 'd1b30000-0000-0000-0000-00000000011b';
+begin
+  perform pg_temp.d1_holding(h, 'D11B', 'india_equity', 'INR', 'd1a00000-0000-0000-0000-000000000002', '2026-10-01', 100);
+  perform pg_temp.d1_trade(h, 'buy', '2026-10-13', 10, '2026-10-13 22:00+04');
+  perform pg_temp.d1_trade(h, 'buy', '2026-10-13', 7, '2026-10-13 23:59:58+04');
+  if (private.units_on_ex_date(h, '2026-10-14') <> 110) is not false then
+    raise exception 'D1-11b FAILED: units on 14 Oct are %, expected 110', private.units_on_ex_date(h, '2026-10-14');
+  end if;
+  raise notice 'D1-11b ok: 22:00 in Dubai is the same day in India';
+end $$;
+
 -- D1-12: each holding earns each listed event after its opening, at its own
 -- units and withholding, into its fund; nothing for what cannot pay.
 do $$

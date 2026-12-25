@@ -112,7 +112,7 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
     if (!args) return;
     // eslint-disable-next-line no-unused-vars -- the preview takes no tax-to-confirm flag; the save does
     const { p_tax_to_confirm, ...previewArgs } = args;
-    const placedAt = given === null ? tradedAt : answeredTradedAt(given, asked, tradedAt);
+    const placedAt = given === null ? tradedAt : answeredTradedAt(given, asked, args.p_trade_date, tradedAt);
     setBusy(true);
     const mine = (checkSeqRef.current += 1);
     const { data, error } = await supabase.rpc('preview_trade', {
@@ -236,7 +236,7 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
   }
 
   const fundName = (fundId) => (accounts ?? []).find((a) => a.id === fundId)?.name ?? 'The fund';
-  const lines = checked ? previewLines(checked, { holding, currency, fundName, accounts }) : [];
+  const lines = checked ? previewLines(checked, { holding, currency, fundName, accounts, unanswered: asked !== null && answer === null }) : [];
   const field = (key) => `${uid}-${key}`;
 
   return (
@@ -378,7 +378,9 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
 // What the database said the trade would do, as lines: the holding before and
 // after, a sale's profit, the fund's movement, a rupee sale's tax still to
 // come, then the preview's warnings.
-function previewLines({ args, effect }, { holding, currency, fundName, accounts }) {
+function previewLines({ args, effect: checkedEffect }, { holding, currency, fundName, accounts, unanswered }) {
+  // Whether the fund moves waits for the answer, so nothing is said of it yet.
+  const effect = unanswered ? { ...checkedEffect, funds_delta: 0, warnings: (checkedEffect.warnings ?? []).filter((w) => w !== 'fund_below_zero') } : checkedEffect;
   const lines = [];
   const avgBefore = Number(effect.avg_before);
   const avgAfter = Number(effect.holding_avg_after);

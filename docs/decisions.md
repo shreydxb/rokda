@@ -3115,12 +3115,17 @@ the bot uses.
   The form has no time, so only the member knows whether the balance they
   confirmed already held the trade; always moving the fund took its money
   twice. "Already in" saves the trade with a time one second before the
-  confirmation, so the database's own rule leaves the fund alone, now and if
-  it is deleted later; "Arrived after it" saves none, as before. A fix asks
+  confirmation (22:00 in Dubai at the latest), so the database's own rule
+  leaves the fund alone, now and if it is deleted later; "Arrived after it" saves none, as before. A fix asks
   only when its date or fund changes. The time also places the trade before
   that day's trades that have none: a sale of shares bought the same day can
   then be refused, or show another profit, in the check. A mark of its own in
   the database would avoid that, for a migration; the case was judged too rare.
+  The time also gives the trade's day at its exchange, which decides the
+  dividends it earns ("Dividends are their own records"). Later than 22:30 in
+  Dubai is the next day in India, hence the 22:00. A dollar trade already in a
+  balance confirmed before New York's day begins (08:00 or 09:00 in Dubai)
+  counts for the day before there: it can only have been made then.
   The bot doesn't ask yet: a trade told to it with no time still moves the
   fund. A move between a bank and a broker (SHR-492) follows the same rule.
 - **The opening entry is fixed, not deleted.** Its units and average can be

@@ -16,6 +16,8 @@ let rpcAnswers = {};
 // Whether a filtered update finds its row: off, the row changed after the
 // drawer opened it, and the save is refused.
 let updateFinds = false;
+// A filtered update or a delete still on its way, when a test holds it back.
+let slowWrite = null;
 vi.mock('../../lib/supabaseClient', () => ({
   supabase: {
     rpc: async (name) => {
@@ -30,8 +32,8 @@ vi.mock('../../lib/supabaseClient', () => ({
         const chain = {
           in: () => chain,
           eq: () => chain,
-          select: () => Promise.resolve({ data: updateFinds ? [{ id: 'row' }] : [], error: null }),
-          then: (resolve) => resolve({ error: null }),
+          select: () => slowWrite ?? Promise.resolve({ data: updateFinds ? [{ id: 'row' }] : [], error: null }),
+          then: (resolve) => (slowWrite ? slowWrite.then(resolve) : resolve({ error: null })),
         };
         return chain;
       };
@@ -46,6 +48,7 @@ afterEach(() => {
   writes.length = 0;
   rpcAnswers = {};
   updateFinds = false;
+  slowWrite = null;
 });
 
 const MEMBERS = [{ id: 'm1', display_name: 'Alex' }];
@@ -485,6 +488,36 @@ describe('a save that finishes after its drawer was closed', () => {
     await finish();
     expect(data.reload).toHaveBeenCalledTimes(1);
     expect(nameField().value).toBe('AAPL renamed');
+  });
+
+  it.each([
+    ['save', 'Save changes'],
+    ['delete', 'Confirm delete?'],
+  ])('leaves it open too after a late %s of the holding itself', async (kind, button) => {
+    let answer;
+    slowWrite = new Promise((resolve) => (answer = resolve));
+    const data = dataFor([AAPL, GOLD]);
+    renderScreen(
+      <MemoryRouter initialEntries={['/wealth?tab=investments&holding=h5']}>
+        <Where />
+        <GoTo label="Open AAPL" to="/wealth?tab=investments&holding=h2" />
+        <HoldingDrawer household={{ id: 'hh' }} members={MEMBERS} data={data} />
+      </MemoryRouter>,
+    );
+    fireEvent.change(nameField(), { target: { value: 'Gold renamed' } });
+    if (kind === 'delete') await press('Delete');
+    await press(button);
+    await press('Cancel');
+    await press('Discard');
+    await press('Open AAPL');
+    fireEvent.change(nameField(), { target: { value: 'AAPL renamed' } });
+    await act(async () => {
+      answer({ data: [{ id: 'row' }], error: null });
+      await historySettled();
+    });
+    expect(where()).toBe('/wealth?tab=investments&holding=h2');
+    expect(nameField().value).toBe('AAPL renamed');
+    expect(data.reload).toHaveBeenCalledTimes(1);
   });
 
   it('leaves it alone too when the drawer was closed while the data was being read', async () => {

@@ -120,6 +120,13 @@ export default function HoldingEditor({
     left.current = true;
     return release(mayHaveSaved.current ? onSaved : onClose);
   };
+  // The holding itself was saved or deleted: the drawer closes, unless it was
+  // left meanwhile, when closing would take away the one open by then (SHR-486).
+  const finished = () => {
+    if (left.current) return staleRef.current?.();
+    left.current = true;
+    return release(onSaved);
+  };
   const { confirmingClose, requestClose, keepEditing, escapeKey } = useCloseGuard({ dirty: dirty || subFormOpen, onClose: leaveNow, listen: false });
   // Another tab keeps what was typed (every tab stays drawn), but a Delete
   // armed on Details is disarmed: coming back, one press shouldn't delete
@@ -259,7 +266,7 @@ export default function HoldingEditor({
     }
 
     setSaving(false);
-    await release(onSaved);
+    await finished();
   }
 
   async function handleDelete() {
@@ -274,7 +281,7 @@ export default function HoldingEditor({
       setError(delError.message);
       return;
     }
-    await release(onSaved);
+    await finished();
   }
 
   const discard = (

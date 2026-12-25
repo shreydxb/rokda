@@ -188,11 +188,13 @@ const confirmedMoment = (text) => new Date(text.replace(' ', 'T').replace(/([+-]
 
 // The time that places a trade as the member answered: just before the
 // confirmation when the balance already holds it; none, the end of its day,
-// when it came after. A time it has already that says the same is kept.
-export function answeredTradedAt(included, confirmed, tradedAt = null) {
+// when it came after. A time it has already that says the same is kept. Never
+// later than 22:00 in Dubai: from 22:30 it is the next day in India, and a
+// trade's day there decides which dividends it earns (units_on_ex_date).
+export function answeredTradedAt(included, confirmed, tradeDate, tradedAt = null) {
   const moment = confirmedMoment(confirmed).getTime();
   if (tradedAt && (Date.parse(tradedAt) <= moment) === included) return tradedAt;
-  return included ? new Date(moment - 1000).toISOString() : null;
+  return included ? new Date(Math.min(moment - 1000, Date.parse(`${tradeDate}T22:00:00+04:00`))).toISOString() : null;
 }
 
 // What the preview warns about, one line each, in the order the bot gives them.
