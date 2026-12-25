@@ -380,7 +380,7 @@ export default function TradeForm({ holding, trade = null, trades = [], accounts
 // come, then the preview's warnings.
 function previewLines({ args, effect: checkedEffect }, { holding, currency, fundName, accounts, unanswered }) {
   // Whether the fund moves waits for the answer, so nothing is said of it yet.
-  const effect = unanswered ? { ...checkedEffect, funds_delta: 0, warnings: (checkedEffect.warnings ?? []).filter((w) => w !== 'fund_below_zero') } : checkedEffect;
+  const effect = unanswered ? { ...checkedEffect, funds_delta: 0, warnings: (checkedEffect.warnings ?? []).filter((w) => !w.startsWith('fund_')) } : checkedEffect;
   const lines = [];
   const avgBefore = Number(effect.avg_before);
   const avgAfter = Number(effect.holding_avg_after);

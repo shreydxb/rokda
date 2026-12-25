@@ -3118,7 +3118,7 @@ the bot uses.
   confirmation (22:00 in Dubai at the latest), so the database's own rule
   leaves the fund alone, now and if it is deleted later; "Arrived after it" saves none, as before. A fix asks
   only when its date or fund changes. The time also places the trade before
-  that day's trades that have none: a sale of shares bought the same day can
+  that day's trades that have none or a later one: a sale of shares bought the same day can
   then be refused, or show another profit, in the check. A mark of its own in
   the database would avoid that, for a migration; the case was judged too rare.
   The time also gives the trade's day at its exchange, which decides the

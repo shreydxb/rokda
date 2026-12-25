@@ -539,6 +539,17 @@ describe('TradeForm: a trade dated the day its fund was confirmed', () => {
     expect(included()).toBeNull();
   });
 
+  // A timed trade moved to the confirmation's day may be placed before it.
+  it('says nothing of the fund until the question is answered', async () => {
+    answers.preview_trade = effectAt(CONFIRMED, { funds_delta: 0, warnings: ['fund_confirmed_after', 'price_off_market'] });
+    open();
+    fillSale();
+    await check();
+    expect(included()).toBeTruthy();
+    expect(screen.queryByText(/is not moved/)).toBeNull();
+    expect(screen.getByText(/^Check the price/)).toBeTruthy();
+  });
+
   it('forgets the question when a figure changes', async () => {
     answers.preview_trade = effectAt(CONFIRMED);
     open();
