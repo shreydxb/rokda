@@ -2159,4 +2159,98 @@ begin
 end $$;
 reset role;
 
+-- Phones that forward bank messages. An owner adds one for anyone in the
+-- household, a member for themselves; nobody reads a key back, writes the
+-- table, or reaches another household's.
+reset role;
+insert into auth.users (id, email) values
+  ('ca000000-0000-0000-0000-000000000001', 'capture-owner@example.test'),
+  ('ca000000-0000-0000-0000-000000000002', 'capture-member@example.test'),
+  ('ca000000-0000-0000-0000-000000000003', 'capture-stranger@example.test');
+insert into households (id, name) values ('cb000000-0000-0000-0000-000000000001', 'Capture'), ('cb000000-0000-0000-0000-000000000002', 'Elsewhere');
+insert into household_members (id, household_id, user_id, display_name, role) values
+  ('cc000000-0000-0000-0000-000000000001', 'cb000000-0000-0000-0000-000000000001', 'ca000000-0000-0000-0000-000000000001', 'Owner', 'owner'),
+  ('cc000000-0000-0000-0000-000000000002', 'cb000000-0000-0000-0000-000000000001', 'ca000000-0000-0000-0000-000000000002', 'Member', 'member'),
+  ('cc000000-0000-0000-0000-000000000003', 'cb000000-0000-0000-0000-000000000002', 'ca000000-0000-0000-0000-000000000003', 'Stranger', 'owner');
+set role authenticated;
+set request.jwt.claim.aal = 'aal2';
+set request.jwt.claim.sub = 'ca000000-0000-0000-0000-000000000001';
+do $$
+declare v jsonb; n int;
+begin
+  v := add_capture_phone('cc000000-0000-0000-0000-000000000002', ' Pixel ');
+  if (v ->> 'key' !~ '^[0-9a-f]{64}$') is not false then raise exception 'capture phones FAILED: the key is %', length(v ->> 'key'); end if;
+  select count(*) into n from capture_phones where id = (v ->> 'id')::uuid and name = 'Pixel' and member_id = 'cc000000-0000-0000-0000-000000000002';
+  if (n <> 1) is not false then raise exception 'capture phones FAILED: an owner cannot see the phone they added'; end if;
+  begin
+    perform key_digest from capture_phones;
+    raise exception 'capture phones FAILED: a key''s digest can be read';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into capture_phones (household_id, member_id, name, key_digest) values ('cb000000-0000-0000-0000-000000000001', 'cc000000-0000-0000-0000-000000000001', 'Own', 'x');
+    raise exception 'capture phones FAILED: a phone was written directly';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    delete from capture_phones;
+    raise exception 'capture phones FAILED: phones were deleted directly';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform 1 from capture_receipts;
+    raise exception 'capture phones FAILED: the receipts can be read';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform record_captured_sms((v ->> 'id')::uuid, 'x', now(), 'kept', null);
+    raise exception 'capture phones FAILED: a member recorded a message';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform add_capture_phone('cc000000-0000-0000-0000-000000000003', 'Theirs');
+    raise exception 'capture phones FAILED: a phone was added to another household';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+set request.jwt.claim.sub = 'ca000000-0000-0000-0000-000000000003';
+do $$
+declare n int;
+begin
+  select count(*) into n from capture_phones where household_id = 'cb000000-0000-0000-0000-000000000001';
+  if (n <> 0) is not false then raise exception 'capture phones FAILED: another household sees % phones', n; end if;
+end $$;
+set request.jwt.claim.sub = 'ca000000-0000-0000-0000-000000000002';
+do $$
+declare v_phone uuid; v jsonb;
+begin
+  begin
+    perform add_capture_phone('cc000000-0000-0000-0000-000000000001', 'Not mine');
+    raise exception 'capture phones FAILED: a member added the owner''s phone';
+  exception when insufficient_privilege then null;
+  end;
+  select id into v_phone from capture_phones where name = 'Pixel';
+  perform remove_capture_phone(v_phone);
+  if (exists (select 1 from capture_phones)) is not false then raise exception 'capture phones FAILED: a member could not remove their own phone'; end if;
+  v := add_capture_phone('cc000000-0000-0000-0000-000000000002', 'Mine');
+end $$;
+set request.jwt.claim.sub = 'ca000000-0000-0000-0000-000000000003';
+do $$
+begin
+  perform remove_capture_phone((select id from capture_phones limit 1));
+  raise exception 'capture phones FAILED: removing no phone was accepted';
+exception when no_data_found then null;
+end $$;
+set request.jwt.claim.aal = 'aal1';
+set request.jwt.claim.sub = 'ca000000-0000-0000-0000-000000000001';
+do $$
+begin
+  perform add_capture_phone('cc000000-0000-0000-0000-000000000001', 'Password only');
+  raise exception 'capture phones FAILED: a password alone added a phone';
+exception when insufficient_privilege then
+  raise notice 'capture phones ok: added by an owner or for yourself, keys unreadable, nothing written directly';
+end $$;
+set request.jwt.claim.aal = 'aal2';
+reset role;
+
 rollback;

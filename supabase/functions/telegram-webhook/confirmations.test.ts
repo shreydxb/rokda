@@ -156,6 +156,25 @@ freshTest("a bare yes with an expense also waiting asks which one, and records n
   assertEquals(backend.approveCalls, 0, "answering the balance recorded the expense");
 });
 
+// A bank message a phone sent is not something said to the bot, so a "yes" in
+// the chat never means it (docs/decisions.md, "Bank messages arrive by
+// themselves").
+freshTest("a bare yes never means a bank message a phone captured", async () => {
+  seedCheckinHousehold();
+  backend.route = { tool: "update_account_balances", args: { balances: [{ account: "Bank", balance: 10000 }] } };
+  await handler(textUpdate(7241, "Bank 10,000"));
+  backend.tables.intake.push({
+    id: "99990000-0000-4000-8000-000000000002", household_id: HOUSEHOLD, member_id: MEMBER, status: "pending", source: "sms", raw_text: "Purchase of AED 20",
+    created_at: new Date().toISOString(), parsed_merchant: "Cafe", parsed_amount: 20, parsed_date: "2026-09-24", parsed_category_id: "c1",
+    parsed_account_id: MY_BANK.id, parsed_currency: "AED", parsed_kind: "expense", confidence: 0.95, date_guessed: false,
+    confirm_chat_id: null, confirm_message_id: null,
+  });
+
+  await handler(textUpdate(7242, "yes"));
+  assertEquals(balancesOf().get(MY_BANK.id), 10000, "the yes answered the only question asked");
+  assertEquals(backend.approveCalls, 0, "a captured bank message was recorded by a yes");
+});
+
 freshTest("a redelivered message read differently asks about, and saves, what was read the second time", async () => {
   backend.route = { tool: "log_goal_contribution", args: { goal_name: "House", amount: 500 } };
   backend.faults.failFirstSends = 1;

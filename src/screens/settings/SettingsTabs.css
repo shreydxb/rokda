@@ -390,6 +390,25 @@
   cursor: default;
 }
 
+/* Setting a phone up, step by step. */
+.st-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding-left: 20px;
+  font-size: 13.5px;
+}
+.st-steps li > .ds-muted,
+.st-steps li > .ds-warn-ink {
+  display: block;
+  margin-top: 4px;
+  font-size: 12.5px;
+}
+.st-steps .st-code {
+  margin: 6px 0;
+}
+
 /* The backups history. */
 .st-note-cell {
   font-size: 12.5px;

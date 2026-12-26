@@ -168,14 +168,15 @@ export default function Inbox({ household = null, members = [], accounts, catego
   // Newest first, so the latest arrival leads.
   const pending = [...intake.filter((i) => i.status === 'pending')].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   const selected = pending.find((i) => i.id === (selectedId ?? pinned)) ?? pending[0] ?? null;
-  const confident = pending.filter(isConfident);
   // Dated the day they were sent to the bot; each waits for its real date.
   const undated = pending.filter((i) => i.date_guessed);
-  // Undated entries that repeat a record already made (lib/alreadyRecorded.js):
+  // Undated entries and bank messages that repeat a record already made (lib/alreadyRecorded.js):
   // marked, left out of the batch date, and set aside together. Oldest first,
   // so where two entries could repeat one record, the one sent first is the
   // copy.
   const recordedById = alreadyRecordedAll([...pending].reverse(), transactions ?? [], intake);
+  // Approved unseen, so never one that repeats a record.
+  const confident = pending.filter((i) => isConfident(i) && !recordedById.has(i.id));
   // Until the records have loaded once, both checks for a payment already
   // recorded see none (SHR-432). One message at a time is still looked at;
   // nothing is approved or set aside in bulk.
@@ -320,7 +321,7 @@ export default function Inbox({ household = null, members = [], accounts, catego
                           {senderName(i, members) ?? INTAKE_SOURCE_LABELS[i.source] ?? 'Unknown sender'} · {ago(i.created_at)}
                         </span>
                         {recordedById.has(i.id) ? (
-                          <Chip tone="warn" title="The same amount on the same card, recorded in the two weeks before it was sent">
+                          <Chip tone="warn" title="The same amount on the same card, already in Activity">
                             Already recorded
                           </Chip>
                         ) : i.date_guessed ? (

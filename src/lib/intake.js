@@ -12,7 +12,7 @@ export const INTAKE_KINDS = [
 
 // Where an Inbox item came from, as said on screen. A manual row has no
 // member, so the queue used to fall back to the raw value "manual".
-export const INTAKE_SOURCE_LABELS = { telegram: 'Telegram', manual: 'Added by hand' };
+export const INTAKE_SOURCE_LABELS = { telegram: 'Telegram', manual: 'Added by hand', sms: 'Bank SMS' };
 
 export function signedAmount(amount, kind) {
   const magnitude = Math.abs(Number(amount) || 0);

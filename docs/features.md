@@ -276,7 +276,8 @@ plan holds.
   pickers list them as "Group › Category" (Shopping, with none, stands
   alone). A record already under a group keeps it.
 - **Inbox** (`/inbox`, its own page in the sidebar; `/money?tab=inbox`
-  opens it): transactions the bot was not sure of, to confirm or fix. The
+  opens it): transactions the bot was not sure of, and bank messages the
+  phones sent, to confirm or fix. The
   title says how many wait. The list is newest first, each message tagged
   text or photo, with who sent it, when, and a chip: Already recorded, No
   date or Read cleanly. Beside it, the message chosen and what was read
@@ -759,6 +760,15 @@ went: Overview's Plan strip and To do say what it said.
   who sent it (or "Bot to" whom), what it was when not plain text (Photo,
   File, Tapped, Reacted, Morning message, Edited) and the text, a long one
   folded to four lines with Show all.
+- **Bank SMS**: the phones that send their bank messages to the Inbox by
+  themselves: whose each is, when it last sent one, how many went to the Inbox
+  and how many were left out, and a chip (Waiting, Working, or Quiet after 7
+  days of nothing). + Phone opens a drawer: whose and which kind, then the
+  steps for an Android (an app and a settings file it imports) or an iPhone (a
+  Shortcuts automation, with each value to copy), and Connected once its first
+  message arrives. The phone's key is shown only then. An owner adds and
+  removes anyone's phone, a member their own; removing one stops it at once
+  and keeps what it sent.
 - **Backups**: when the data was last exported and last restored from an
   export, each with a chip (OK, Late, Failed or Missing), a form to record
   one (`backup_records`; not while the household hasn't loaded, and a
@@ -768,6 +778,18 @@ went: Overview's Plan strip and To do say what it said.
   restores it into an empty database to prove it, and lists one here each
   week and any that failed. Needs attention says when none has been listed
   for more than 10 days or the last one failed.
+
+## Bank messages (`supabase/functions/sms-capture`)
+
+Each phone sends its bank SMS here with a key of its own. Purchases,
+withdrawals, money in and refunds become Inbox entries, read without AI: the
+amount, currency, shop, day (the message's own, else the day the phone got it),
+the account whose name holds the card's last four digits, and the category
+from the household's rules, then its history. A message in a wording not known
+in full is kept with a low confidence, so it isn't approved in bulk. One-time
+codes, declined payments, statements, card bill payments and everything else
+are counted and not saved. The same words twice within ten minutes are taken
+once, whichever phone sent them, and a phone can send 200 a day.
 
 ## Telegram bot (`supabase/functions/telegram-webhook`)
 

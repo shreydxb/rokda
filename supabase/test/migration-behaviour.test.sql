@@ -8089,4 +8089,57 @@ begin
   raise notice 'SHR-448 ok: a bot trade, first buy or undo is stale when its fund was confirmed since the question';
 end $$;
 
+-- A bank message from a phone: one Inbox entry, once, whichever phone sent it.
+select set_config('rokda.balance_member', '', true), set_config('rokda.balance_source', '', true), set_config('request.jwt.claim.sub', '', true);
+insert into households (id, name) values ('cd000000-0000-0000-0000-000000000001', 'Capture'), ('cd000000-0000-0000-0000-000000000002', 'Elsewhere');
+insert into household_members (id, household_id, display_name, role) values ('ce000000-0000-0000-0000-000000000001', 'cd000000-0000-0000-0000-000000000001', 'A', 'member');
+insert into accounts (id, household_id, name, type, currency, balance) values
+  ('cf000000-0000-0000-0000-000000000001', 'cd000000-0000-0000-0000-000000000001', 'Card', 'credit_card', 'AED', 0),
+  ('cf000000-0000-0000-0000-000000000002', 'cd000000-0000-0000-0000-000000000002', 'Theirs', 'credit_card', 'AED', 0);
+insert into capture_phones (id, household_id, member_id, name, key_digest) values
+  ('c0000000-0000-0000-0000-000000000001', 'cd000000-0000-0000-0000-000000000001', 'ce000000-0000-0000-0000-000000000001', 'One', 'd1'),
+  ('c0000000-0000-0000-0000-000000000002', 'cd000000-0000-0000-0000-000000000001', 'ce000000-0000-0000-0000-000000000001', 'Two', 'd2');
+do $$
+declare
+  one constant uuid := 'c0000000-0000-0000-0000-000000000001';
+  two constant uuid := 'c0000000-0000-0000-0000-000000000002';
+  at constant timestamptz := now() - interval '1 hour';
+  entry constant jsonb := '{"raw_text": "Purchase", "kind": "expense", "amount": 12.5, "currency": "AED", "merchant": "Shop", "date": "2026-12-26", "confidence": 0.95, "account_id": "cf000000-0000-0000-0000-000000000001", "category_id": null}';
+  r intake; n int; got text;
+begin
+  got := record_captured_sms(one, 'a', at, 'kept', entry);
+  select * into r from intake where household_id = 'cd000000-0000-0000-0000-000000000001';
+  if (not (got = 'kept' and r.source = 'sms' and r.status = 'pending' and r.parsed_amount = 12.5 and r.parsed_date = '2026-12-26' and not r.date_guessed
+      and r.member_id = 'ce000000-0000-0000-0000-000000000001' and r.parsed_account_id = 'cf000000-0000-0000-0000-000000000001')) is not false then
+    raise exception 'sms capture FAILED: % saved as %', got, r;
+  end if;
+
+  got := concat_ws(',', record_captured_sms(one, 'a', at, 'kept', entry), record_captured_sms(two, 'a', at + interval '9 minutes', 'kept', entry), record_captured_sms(one, 'a', at + interval '11 minutes', 'kept', entry));
+  select count(*) into n from intake where household_id = 'cd000000-0000-0000-0000-000000000001';
+  if (got <> 'repeat,repeat,kept' or n <> 2) is not false then raise exception 'sms capture FAILED: sent again gave % and % entries', got, n; end if;
+
+  if ((select last_message_at is null or kept <> 0 from capture_phones where id = two)) is not false then raise exception 'sms capture FAILED: a phone that sent only a repeat reads as silent, or as having kept one'; end if;
+
+  got := record_captured_sms(one, 'b', at, 'code', null);
+  select count(*) into n from intake where household_id = 'cd000000-0000-0000-0000-000000000001';
+  if (got <> 'code' or n <> 2) is not false then raise exception 'sms capture FAILED: a code gave % and % entries', got, n; end if;
+  if ((select (kept, left_out) <> (2, 1) or last_message_at is null from capture_phones where id = one)) is not false then raise exception 'sms capture FAILED: the phone''s counts are wrong'; end if;
+
+  begin
+    perform record_captured_sms(one, 'c', at, 'kept', entry || '{"account_id": "cf000000-0000-0000-0000-000000000002"}');
+    raise exception 'sms capture FAILED: an entry took another household''s account';
+  exception when foreign_key_violation then null;
+  end;
+  if (exists (select 1 from capture_receipts where digest = 'c')) is not false then raise exception 'sms capture FAILED: a refused message left a receipt, so it would never be taken'; end if;
+
+  insert into capture_receipts (phone_id, household_id, digest, result, received_at) select two, 'cd000000-0000-0000-0000-000000000001', 'x' || g, 'other', at from generate_series(1, 200) g;
+  got := concat_ws(',', record_captured_sms(two, 'd', at, 'kept', entry), record_captured_sms('c0000000-0000-0000-0000-000000000009', 'd', at, 'kept', entry));
+  if (got <> 'too_many,no_phone') is not false then raise exception 'sms capture FAILED: a full day, then no phone, gave %', got; end if;
+
+  delete from capture_phones where id = one;
+  select count(*) into n from intake where household_id = 'cd000000-0000-0000-0000-000000000001';
+  if (n <> 2) is not false then raise exception 'sms capture FAILED: removing a phone took its entries, leaving %', n; end if;
+  raise notice 'sms capture ok: one entry a message, once, across phones; codes counted only; a full day stops';
+end $$;
+
 rollback;

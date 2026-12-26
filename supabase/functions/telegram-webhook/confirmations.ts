@@ -118,6 +118,8 @@ export async function confirmCandidates(
     .eq("household_id", householdId)
     .eq("member_id", memberId)
     .eq("status", "pending")
+    // A bank message a phone sent was never said in this chat.
+    .neq("source", "sms")
     .gt("created_at", new Date(Date.now() - PENDING_WINDOW_MS).toISOString())
     .order("created_at", { ascending: false })
     .limit(CONFIRM_CANDIDATE_CAP + 1);

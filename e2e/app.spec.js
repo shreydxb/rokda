@@ -155,6 +155,8 @@ const SUBVIEWS = [
   // and a member's link drawer opened through its address.
   { name: 'telegram', path: '/settings', tabs: ['Telegram'], expectText: 'Questions that need an answer' },
   { name: 'telegram-link', path: '/settings?tab=telegram&link=22222222-2222-4222-8222-333333333333', tabs: ['Make a new code'], expectText: 'Works once, for 15 minutes.', rpc: { generate_telegram_link_code: '0123456789abcdef0123456789abcdef' } },
+  { name: 'bank-sms', path: '/settings', tabs: ['Bank SMS'], expectText: '12 to the Inbox, 3 left out' },
+  { name: 'bank-sms-android', path: '/settings?tab=sms', tabs: ['+ Phone', 'Add this phone'], expectText: 'Download the settings file', rpc: { add_capture_phone: { id: 'c1c1c1c1-0000-4000-8000-000000000009', key: 'ab'.repeat(32) } } },
   { name: 'categories', path: '/settings', tabs: ['Categories & rules'], expectText: 'When the merchant' },
   { name: 'backups', path: '/settings', tabs: ['Backups'], expectText: 'Record a backup' },
   { name: 'starter-categories', path: '/settings', tabs: ['Categories & rules', 'Starter set'], expectText: 'Starter categories' },

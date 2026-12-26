@@ -313,7 +313,7 @@ these runs from rewriting the root `deno.lock`.
 ```sh
 npm install -g deno@2   # only where `deno` is missing
 deno check --no-lock --node-modules-dir=none telegram-webhook/index.ts
-deno test --no-lock --node-modules-dir=none --allow-env --allow-read --allow-net=api.telegram.org,openrouter.ai,supabase.test telegram-webhook/ _shared/requestAuth.test.ts _shared/scheduledCallers.test.ts _shared/quoteTime.test.ts _shared/redactSecrets.test.ts dividend-refresh/sources.test.ts
+deno test --no-lock --node-modules-dir=none --allow-env --allow-read --allow-net=api.telegram.org,openrouter.ai,supabase.test telegram-webhook/ _shared/requestAuth.test.ts _shared/scheduledCallers.test.ts _shared/quoteTime.test.ts _shared/redactSecrets.test.ts dividend-refresh/sources.test.ts sms-capture/index.test.ts
 ```
 
 Database changes need a local Postgres. Set it up once, as

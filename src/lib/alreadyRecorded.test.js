@@ -66,4 +66,22 @@ describe('alreadyRecordedAll', () => {
     expect(one(entry({ date_guessed: false }), [tx()])).toBeNull();
     expect(one(entry({ parsed_account_id: null }), [tx()])).toBeNull();
   });
+
+  // A bank message a phone sent, when the same payment was also typed or
+  // pasted to the bot. "Approve N read cleanly" would have counted it twice.
+  describe('a captured bank message', () => {
+    const sms = (over = {}) => entry({ source: 'sms', source_ref: null, date_guessed: false, ...over });
+    it('repeats a record made by hand or by the bot within a day of it', () => {
+      for (const occurred_at of ['2026-10-03', '2026-10-04', '2026-10-05']) expect(one(sms(), [tx({ occurred_at })])).not.toBeNull();
+      for (const occurred_at of ['2026-10-02', '2026-10-06']) expect(one(sms(), [tx({ occurred_at })])).toBeNull();
+    });
+    it('never repeats a record made from another captured message: the bank sent two', () => {
+      const other = { id: 'e0', source: 'sms', source_ref: null, status: 'approved', transaction_id: 't1' };
+      expect(one(sms(), [tx({ occurred_at: '2026-10-04' })], [other])).toBeNull();
+      expect(one(sms(), [tx({ occurred_at: '2026-10-04' })], [{ ...other, source: 'telegram', source_ref: '77' }])).not.toBeNull();
+    });
+  });
+  it('leaves an entry the bot dated from its message to the ordinary check', () => {
+    expect(one(entry({ source: 'telegram', date_guessed: false }), [tx({ occurred_at: '2026-10-04' })])).toBeNull();
+  });
 });
