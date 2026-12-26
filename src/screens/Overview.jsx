@@ -32,7 +32,8 @@ import OverviewEmpty from './overview/OverviewEmpty';
 import OverviewFlow from './overview/OverviewFlow';
 import OverviewPlan from './overview/OverviewPlan';
 import HomeNeeds from './home/HomeNeeds';
-import HomeNetWorth from './home/HomeNetWorth';
+import NetWorthHero from './wealth/NetWorthHero';
+import { dailyNetWorth, recordedDays } from '../lib/netWorthDays';
 import HomeMonth from './home/HomeMonth';
 import HomeSpending from './home/HomeSpending';
 import HomeCash from './home/HomeCash';
@@ -178,6 +179,8 @@ export default function Overview() {
     () => (neverLoaded({ errors, loaded }, ['accounts', 'recurring']).length > 0 ? null : cashAhead({ items: next30Items(recurring, [], null, now), accounts, cash: liquidTotalAed(accounts), now })),
     [errors, loaded, accounts, recurring, now]
   );
+  // The record is the household's, so one person's figure has no line.
+  const netWorthPoints = scope === 'both' ? dailyNetWorth(recordedDays(data.netWorthDays, data.netWorthSnapshots), nw, now) : [];
   const missingCash = unconfirmedAccounts(visibleAccounts(accounts, null)).filter(isCashAccount).length;
 
   const quality = useMemo(() => dataQuality(accounts, transactions, now), [accounts, transactions, now]);
@@ -290,7 +293,7 @@ export default function Overview() {
             unread={todoUnread}
             checking={planning.loading}
           />
-          <HomeNetWorth
+          <NetWorthHero
             scope={scope}
             me={me}
             members={members}
@@ -301,8 +304,8 @@ export default function Overview() {
             holdings={holdings}
             scopeMemberId={scopeMemberId}
             missing={unconfirmed.length}
-            days={data.netWorthDays ?? []}
-            now={now}
+            points={netWorthPoints}
+            link="/wealth"
             onBalances={() => setBalancesOpen(true)}
           />
           <HomeMonth p={p} money={money} now={now} expected={expected} budget={budget} outlook={outlook} carry={carry} onCarried={reload} household={scope === 'both'} unread={txUnread} />

@@ -33,7 +33,7 @@ const SOURCES = [
   },
   // Net worth each night, for Home's line (docs/decisions.md, "Net worth is
   // recorded every night").
-  { key: 'netWorthDays', query: (id) => supabase.from('net_worth_days').select('day, assets, liabilities').eq('household_id', id).order('day') },
+  { key: 'netWorthDays', query: (id) => supabase.from('net_worth_days').select('day, assets, liabilities, parts, created_at').eq('household_id', id).order('day') },
   // Which spending paid a loan: an instalment is filed under its debt's
   // category, and Net worth's why gives back the principal part of it.
   { key: 'debts', query: (id) => supabase.from('debts').select('*').eq('household_id', id).order('created_at').order('id') },

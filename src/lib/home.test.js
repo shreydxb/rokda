@@ -3,7 +3,7 @@ import { categoryLook } from './categoryLook';
 import { monthByDay } from './monthByDay';
 import { monthActualsByCategory, rollupActualsByGroup } from './budget';
 import { cashAhead } from './cashAhead';
-import { changeAcross, dailyNetWorth, lastDays } from './netWorthDays';
+import { byMonth, changeAcross, dailyNetWorth, lastDays, onDays, recordedDays } from './netWorthDays';
 import { madeOf } from './madeOf';
 import { homeStory } from './homeStory';
 import { netWorthSummary } from '../screens/overviewMath';
@@ -102,15 +102,48 @@ describe('cashAhead', () => {
 
 describe('net worth by day', () => {
   const rows = [{ day: '2027-02-09', assets: 1100, liabilities: 100 }, { day: '2027-01-01', assets: 900, liabilities: 100 }, { day: '2027-02-10', assets: 1, liabilities: 0 }];
-  const points = dailyNetWorth(rows, 1300, NOW);
+  const live = { netWorth: 1300, assets: 1400, liabilities: 100 };
+  const points = dailyNetWorth(recordedDays(rows), live, NOW);
   it('ends on today’s live figure, never on tonight’s record of it', () => {
     expect(points.map((p) => [p.key, p.value])).toEqual([['2027-01-01', 800], ['2027-02-09', 1000], ['2027-02-10', 1300]]);
   });
   it('says the change over the days shown, and since when', () => {
     expect(changeAcross(points)).toEqual({ absolute: 500, pct: 0.625, since: '1 Jan' });
     expect(changeAcross(lastDays(points, 30))).toMatchObject({ absolute: 300, since: '9 Feb' });
-    expect(changeAcross(lastDays(points, 0.5))).toBeNull();
+    // Nothing recorded in the days asked for: the last record before them.
+    expect(changeAcross(lastDays(points, 0.5))).toMatchObject({ since: '9 Feb' });
+    expect(changeAcross(points.slice(-1))).toBeNull();
   });
+  it('joins the months closed before the nights began, a night winning its own day', () => {
+    const records = recordedDays(
+      [{ day: '2026-12-31', assets: 50, liabilities: 0, parts: { accounts: { checking: 10, savings: 5, investment: 7, broker_funds: 3, credit_card: 2 }, holdings: { us_equity: 20, commodity: 5 } }, created_at: '2026-12-31T19:50:00Z' }],
+      // A closed month is stored under its first day.
+      [{ snapshot_date: '2026-11-01', assets: 40, liabilities: 0, parts: { cash: 40 } }, { snapshot_date: '2026-12-01', assets: 49, liabilities: 0, parts: null }],
+    );
+    expect(records.map((r) => [r.day, r.assets])).toEqual([['2026-11-30', 40], ['2026-12-31', 50]]);
+    // A night's parts in the groups a closed month keeps.
+    expect(records[1].parts).toEqual({ cash: 15, schemes: 7, investments: 28, cards: 2 });
+    expect(records[0].parts).toEqual({ cash: 40 });
+    // A day of another year says which.
+    expect(dailyNetWorth(records, live, NOW).map((p) => p.label)).toEqual(['30 Nov 2026', '31 Dec 2026', 'Today']);
+  });
+  it('gives the last record of each month, today first', () => {
+    const rows3 = ['2027-01-05', '2027-01-31', '2027-02-03'].map((day, i) => ({ day, assets: i, liabilities: 0 }));
+    expect(byMonth(dailyNetWorth(recordedDays(rows3), live, NOW)).map((p) => p.key)).toEqual(['2027-02-10', '2027-02-03', '2027-01-31']);
+  });
+  it('lays the points out a day apart, and finds the recorded day for one picked', () => {
+    const line = onDays(points);
+    expect(line.count).toBe(41);
+    expect(line.values.filter((v) => v !== null)).toEqual([800, 1000, 1300]);
+    expect(line.near(39)).toBe(39);
+    expect(line.near(10)).toBe(0);
+    expect(line.near(30)).toBe(39);
+    // The arrow keys go on to the next one recorded, not back to where they were.
+    expect(line.near(1, 0)).toBe(39);
+    expect(line.near(38, 39)).toBe(0);
+    expect(line.near(null)).toBeNull();
+    expect(line.ticks[0].label).toBe('1 Jan');
+    expect(line.ticks.at(-1)).toEqual({ i: 40, label: 'Today' });  });
 });
 
 describe('madeOf', () => {

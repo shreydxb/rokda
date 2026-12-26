@@ -1,17 +1,10 @@
-/* Wealth -> Net worth (the revamp, phase 5a; design/prototype css/wealth.css
-   and styles.css .hero-fig, .nw-mini, .util, .tbl tr.group / .total). */
+/* Wealth -> Net worth: what is under the panel (NetWorthHero.css). */
 
 .nw {
   margin-top: 20px;
   display: flex;
   flex-direction: column;
   gap: 16px;
-}
-.nw-top {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  gap: 16px;
-  align-items: stretch;
 }
 .nw-ledger {
   display: grid;
@@ -39,81 +32,10 @@
   color: var(--neg);
 }
 
-/* ---------- the hero ---------- */
-/* The card fills the row beside the chart, and the small figures sit at
-   its foot. */
-.nw-hero {
-  display: flex;
-  flex-direction: column;
-}
-.nw-hero > .ds-card-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.nw-hero-row {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-.nw-fig {
-  font-size: 34px;
-  line-height: 40px;
-  font-weight: 600;
-  letter-spacing: -0.025em;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.nw-code {
-  font-size: 15px;
-  font-weight: 500;
-  color: var(--ink3);
-  margin-right: 6px;
-  letter-spacing: 0;
-}
-.nw-change {
-  font-size: 13px;
-  color: var(--ink2);
-}
-.nw-mini {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin: auto 0 0;
-  padding-top: 14px;
-  border-top: 1px solid var(--rule-soft);
-}
-.nw-mini dt {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12.5px;
-  color: var(--ink3);
-}
-.nw-mini dd {
-  margin: 4px 0 0;
-  font-size: 16px;
-  line-height: 22px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
 .nw-unit {
   font-size: 12.5px;
   font-weight: 400;
   color: var(--ink3);
-}
-
-/* ---------- how it has grown ---------- */
-.nw-chart {
-  padding: 6px 18px 10px;
-}
-.nw-readout {
-  margin-top: 6px;
-  font-size: 12.5px;
-  color: var(--ink3);
-  min-height: 18px;
 }
 .nw-note {
   padding: 4px 18px 16px;
@@ -231,18 +153,13 @@
   }
 }
 
-@media (max-width: 720px) {
-  .nw-top {
-    grid-template-columns: 1fr;
-  }
-}
 
 /* ---------- the insights (docs/decisions.md, "Net worth says what changed") ---------- */
 .nw-insights {
   display: grid;
   grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
   gap: 16px;
-  align-items: start;
+  align-items: stretch;
 }
 .nw-changed td {
   height: 40px;
@@ -271,24 +188,9 @@
   font-size: 13px;
   color: var(--ink2);
 }
-.nw-reach {
-  margin: 12px 0 0;
-  padding-top: 12px;
-  border-top: 1px solid var(--rule-soft);
-  font-size: 13px;
-  color: var(--ink2);
-}
-.nw-reach-fig {
-  font-weight: 600;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
 @media (max-width: 720px) {
   .nw-insights {
     grid-template-columns: 1fr;
-  }
-  .nw-mini {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 .nw-changed-bar {
@@ -300,4 +202,52 @@
   gap: 2px;
   padding-top: 8px;
   padding-bottom: 8px;
+}
+
+/* ---------- month by month, under the panel ---------- */
+.nw-months {
+  margin: 14px -18px -10px -2px;
+}
+
+/* ---------- the currencies ---------- */
+.nw-ccy {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.nw-ccy li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px solid var(--rule-soft);
+}
+.nw-ccy li:first-child {
+  border-top: 0;
+}
+.nw-ccy i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.nw-ccy-name {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  font-weight: 500;
+}
+.nw-ccy-name .nw-sub {
+  font-weight: 400;
+}
+.nw-ccy-fig {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.nw-ccy-say {
+  margin: 10px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule-soft);
+  font-size: 13px;
+  color: var(--ink2);
 }

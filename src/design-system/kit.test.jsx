@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router';
 import { useCloseGuard } from '../lib/useCloseGuard';
-import { Card, KpiStrip, Chip, WarningRow, InfoButton, MonthStepper, Segmented, Switch, Fold, EmptyState, Banner, Drawer, ProgressBar, StackBar, BarList, Popover, Avatar } from './kit';
+import PartsBar from './PartsBar';
+import { Card, KpiStrip, Chip, WarningRow, InfoButton, MonthStepper, Segmented, Switch, Fold, EmptyState, Banner, Drawer, ProgressBar, BarList, Popover, Avatar } from './kit';
 
 // The shared kit (the revamp, phase 2; design/prototype/styles.css). Each
 // piece is used by every rebuilt screen, so what it says to a screen reader
@@ -443,35 +444,20 @@ describe('ProgressBar', () => {
   });
 });
 
-describe('StackBar', () => {
-  it('draws each part by its share and lists them in words', () => {
-    render(
-      <StackBar
-        label="Assets"
-        parts={[
-          { label: 'Cash', value: 75 },
-          { label: 'Shares', value: 25 },
-        ]}
-      />,
-    );
-    const parts = document.querySelectorAll('.ds-stack-part');
-    expect(parts[0].style.width).toBe('75%');
-    expect(parts[1].style.width).toBe('25%');
-    expect(screen.getByText('Cash 75%')).toBeTruthy();
-    expect(screen.getByText('Shares 25%')).toBeTruthy();
+describe('PartsBar', () => {
+  const parts = [{ id: 'c', label: 'Cash', value: 75, colour: 'k3' }, { id: 's', label: 'Shares', value: 25, colour: 'k1' }, { id: 'o', label: 'Owed', value: -20, colour: 'k0' }];
+  it('draws each part by its share, names it with its amount, and says it in words', () => {
+    render(<PartsBar label="Assets" parts={parts} format={(v) => `AED ${v}`} after="You owe 20" />);
+    // One worth nothing or less can't be a part of a bar.
+    expect(screen.getByRole('img', { name: 'Assets: Cash 75%, Shares 25%' }).children).toHaveLength(2);
+    expect(screen.getAllByRole('listitem').map((l) => l.textContent)).toEqual(['Cash AED 75', 'Shares AED 25', 'You owe 20']);
   });
-
-  it('leaves out parts worth nothing or less', () => {
-    render(
-      <StackBar
-        label="Assets"
-        parts={[
-          { label: 'Cash', value: 100 },
-          { label: 'Owed', value: -20 },
-        ]}
-      />,
-    );
-    expect(document.querySelectorAll('.ds-stack-part')).toHaveLength(1);
+  it('leaves the names to its caller when asked, and draws nothing of nothing', () => {
+    render(<PartsBar label="Assets" parts={parts} format={String} names={false} />);
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+    document.body.innerHTML = '';
+    render(<PartsBar label="Assets" parts={[]} format={String} />);
+    expect(screen.queryByRole('img')).toBeNull();
   });
 });
 
@@ -528,14 +514,6 @@ describe('BarList', () => {
     render(<BarList items={[{ id: 'r', label: 'Rent', value: 400, display: '400' }]} onSelect={pick} />);
     fireEvent.click(screen.getByRole('button', { name: /Rent/ }));
     expect(pick).toHaveBeenCalledWith(expect.objectContaining({ id: 'r' }));
-  });
-});
-
-describe('StackBar: many parts', () => {
-  it('folds a fifth part and beyond into Other', () => {
-    render(<StackBar label="Assets" parts={[50, 20, 10, 10, 6, 4].map((v, i) => ({ label: `P${i}`, value: v }))} />);
-    expect(document.querySelectorAll('.ds-stack-part')).toHaveLength(4);
-    expect(screen.getByText('Other 20%')).toBeTruthy();
   });
 });
 

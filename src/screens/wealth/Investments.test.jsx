@@ -165,6 +165,52 @@ describe('Investments: the holdings table', () => {
   });
 });
 
+// The map (docs/decisions.md, "The holdings are a map first").
+describe('Investments: the map', () => {
+  const MSFT = { ...AAPL, id: 'h7', name: 'MSFT', value_aed: 9700, invested_value_aed: 12000, day_change_pct: -3 };
+  const RISING = { ...AAPL, value_aed: 20400, invested_value_aed: 10000, day_change_pct: 2 };
+  const map = () => screen.getByRole('region', { name: 'Everything you hold' });
+  const tiles = () => within(map()).getAllByRole('button', { name: /, AED / }).map((b) => b.getAttribute('aria-label'));
+
+  it('has a tile for each holding with its worth and its move, today or since it was bought', () => {
+    render([RISING, MSFT]);
+    expect(tiles()).toEqual(['AAPL, AED 20,400, +2.00% today', 'MSFT, AED 9,700, −3.00% today']);
+    expect(map().textContent).toMatch(/▲ \+100 \(\+0\.33%\) today\. Helped most: AAPL \+400\. Held back by: MSFT −300\./);
+    fireEvent.click(within(map()).getByRole('button', { name: 'Since bought' }));
+    expect(tiles()[0]).toBe('AAPL, AED 20,400, +104.0% since bought');
+    expect(map().textContent).toMatch(/since you bought them\. Helped most: AAPL \+10,400\. Held back by: MSFT −2,300/);
+  });
+
+  it('opens on each one’s whole gain when no price has moved today, and opens a holding from its tile', () => {
+    render([{ ...RISING, day_change_pct: null }]);
+    expect(within(map()).getByRole('button', { name: 'Since bought' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(within(map()).getByRole('button', { name: /^AAPL, AED/ }));
+    expect(screen.getByTestId('where').textContent).toContain('holding=');
+  });
+
+  it('is of the group chosen', () => {
+    render([RISING, { ...MSFT, asset_class: 'india_equity' }]);
+    fireEvent.click(screen.getByRole('button', { name: 'India' }));
+    expect(tiles()).toHaveLength(1);
+  });
+});
+
+describe('Investments: the table', () => {
+  it('sorts by value, by profit and by today, most first and then least, with no figure last', () => {
+    render([{ ...AAPL, id: 'a', name: 'A', value_aed: 300, invested_value_aed: 200, day_change_pct: -1 }, { ...AAPL, id: 'b', name: 'B', value_aed: 200, invested_value_aed: 100, day_change_pct: 3 }, { ...AAPL, id: 'c', name: 'C', value_aed: 100, invested_value_aed: 200, day_change_pct: null }]);
+    const names = () => [...document.querySelectorAll('.inv-name')].map((b) => b.textContent);
+    const table = document.querySelector('.inv-table');
+    expect(names()).toEqual(['A', 'B', 'C']);
+    fireEvent.click(within(table).getByRole('button', { name: /^Profit/ }));
+    expect(names()).toEqual(['B', 'A', 'C']);
+    fireEvent.click(within(table).getByRole('button', { name: /^Today/ }));
+    expect(names()).toEqual(['B', 'A', 'C']);
+    fireEvent.click(within(table).getByRole('button', { name: /^Today/ }));
+    expect(names()).toEqual(['A', 'B', 'C']);
+    expect(within(table).getByRole('columnheader', { name: /^Today/ }).getAttribute('aria-sort')).toBe('ascending');
+  });
+});
+
 describe('Investments: Allocation', () => {
   it('stacks the holdings by asset class, with the largest concentration and its cap', () => {
     render([VWRA, AAPL], {}, { id: 'h', concentration_cap_pct: 25 });
@@ -211,20 +257,19 @@ describe('Investments: Value over time', () => {
     const history = [1500, 1200, 900, 600, 300, 120, 60, 30, 3, 1].map((n, i) => ({ holding_id: 'h1', as_of: dayAgo(n), value_aed: 9000 + i * 100 }));
     render([vwra], { holdingHistory: history });
     fireEvent.click(screen.getByRole('button', { name: '5Y' }));
-    const readout = () => document.querySelector('.inv-readout').textContent;
-    const today = readout();
-    // The change over the range first, then today's value (the prototype's
-    // readout).
-    expect(today).toMatch(/^(Change|No|Not).*Today/);
-    const chart = screen.getByRole('group', { name: /Value of the investments/ });
-    fireEvent.keyDown(chart, { key: 'ArrowLeft' });
-    fireEvent.keyDown(chart, { key: 'ArrowLeft' });
-    expect(readout()).not.toBe(today);
-    expect(readout()).toContain('9,800');
+    // The change over the range first, then today's value.
+    expect(document.querySelector('.inv-readout').textContent).toMatch(/^(Change|No|Not).*Today/);
+    const chart = () => screen.getByRole('group', { name: /Value of the investments/ });
+    const read = () => document.querySelector('.inv-chart [role="status"]').textContent;
+    expect(read()).toBe('');
+    // From day to day recorded, over the days between with nothing.
+    fireEvent.keyDown(chart(), { key: 'ArrowLeft' });
+    expect(read()).toContain('9,900');
+    fireEvent.keyDown(chart(), { key: 'ArrowLeft' });
+    expect(read()).toContain('9,800');
     fireEvent.click(screen.getByRole('button', { name: '1W' }));
-    expect(readout()).toContain('Today');
-    expect(readout()).not.toContain('9,800');
-    expect(document.querySelector('.ds-trend svg')).toBeTruthy();
+    expect(read()).toBe('');
+    expect(chart()).toBeTruthy();
   });
 
   it('says why there is no change for the range', () => {
@@ -381,8 +426,10 @@ describe('Investments: the findings left for later', () => {
   it('leaves a holding with no confirmed valuation out of Allocation, as the Value figure does', () => {
     render([VWRA, { ...AAPL, priced_at: null }]);
     expect(kpi('Value').textContent).toMatch(/10,000/);
-    expect(screen.getByRole('img', { name: /By asset class, AED 10,000 in all/ }) ?? null).toBeTruthy();
+    expect(screen.getByRole('img', { name: /By asset class, AED 10,000 in all/ })).toBeTruthy();
     expect(document.querySelector('.inv-alloc').textContent).not.toMatch(/US/);
+    // Nor is it on the map.
+    expect(screen.queryByRole('button', { name: /^AAPL, AED/ })).toBeNull();
   });
 
   it('gives a sold holding’s profit with its currency', () => {

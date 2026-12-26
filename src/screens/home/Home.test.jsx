@@ -3,7 +3,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { fireEvent, render, screen } from '@testing-library/react';
-import HomeNetWorth from './HomeNetWorth';
+import NetWorthHero from '../wealth/NetWorthHero';
+import { dailyNetWorth } from '../../lib/netWorthDays';
 import HomeCash from './HomeCash';
 
 vi.mock('../../lib/supabaseClient', () => ({ supabase: {} }));
@@ -12,29 +13,30 @@ const money = { code: 'AED', rateNote: null, fmt: n, fmtCompact: n, fmtBalance: 
 const NOW = new Date(2027, 0, 15, 12);
 const ME = { id: 'm1', display_name: 'Partner A' };
 const BANK = { id: 'a', type: 'checking', currency: 'AED', balance: 100000, balance_aed: 100000, is_shared: true, archived_at: null };
+const line = (nights) => dailyNetWorth(nights, { netWorth: 100000, assets: 100000, liabilities: 0 }, NOW);
 const night = (d, assets) => ({ day: `2027-01-${String(d).padStart(2, '0')}`, assets, liabilities: 0 });
 
-describe('HomeNetWorth', () => {
-  const base = { scope: 'both', me: ME, members: [ME], trustworthy: true, money, nw: { netWorth: 100000, liabilities: 0, unvalued: 0, unpricedHoldings: 0 }, accounts: [BANK], holdings: [], scopeMemberId: null, missing: 0, days: [night(12, 98000), night(13, 98500), night(14, 99000)], now: NOW, onBalances: () => {} };
-  const show = (over = {}) => render(<MemoryRouter><HomeNetWorth {...base} {...over} /></MemoryRouter>);
+describe('NetWorthHero', () => {
+  const base = { scope: 'both', me: ME, members: [ME], trustworthy: true, money, nw: { netWorth: 100000, liabilities: 0, unvalued: 0, unpricedHoldings: 0 }, accounts: [BANK], holdings: [], scopeMemberId: null, missing: 0, points: line([night(12, 98000), night(13, 98500), night(14, 99000)]), onBalances: () => {} };
+  const show = (over = {}) => render(<MemoryRouter><NetWorthHero {...base} {...over} /></MemoryRouter>);
 
   it('shows the figure, its change since the first night shown, its line and what it is made of', () => {
     show();
     expect(screen.getByRole('region', { name: 'Net worth' }).textContent).toMatch(/AED100,000/);
-    expect(document.querySelector('.hm-change').textContent).toBe('▲ +2,000 since 12 Jan, +2.0%');
+    expect(document.querySelector('.nh-change').textContent).toBe('▲ +2,000 since 12 Jan, +2.0%');
     const line = screen.getByRole('group', { name: 'Net worth over 3 days' });
     fireEvent.keyDown(line, { key: 'ArrowLeft' });
     expect(screen.getByRole('status').textContent).toBe('14 JanNet worthAED 99,000');
     expect(screen.getByRole('img', { name: 'What you own: Cash 100%' })).toBeTruthy();
   });
   it('says the line grows from here while there are no nights yet', () => {
-    show({ days: [] });
+    show({ points: line([]) });
     expect(screen.queryByRole('group', { name: /Net worth over/ })).toBeNull();
     expect(screen.getByText(/records this every night/)).toBeTruthy();
   });
   it('asks for the balances that are missing, and never calls a part the whole', () => {
     const onBalances = vi.fn();
-    show({ missing: 3, days: [], onBalances });
+    show({ missing: 3, points: line([]), onBalances });
     expect(screen.getByText('Net worth, so far')).toBeTruthy();
     expect(screen.getByText('3 balances are missing')).toBeTruthy();
     expect(screen.queryByText(/records this every night/)).toBeNull();
@@ -50,10 +52,10 @@ describe('HomeNetWorth', () => {
     expect(screen.queryByText(/100,000/)).toBeNull();
   });
   it('names whose it is under one person, without the household’s line or change', () => {
-    show({ scope: 'me', scopeMemberId: 'm1' });
+    show({ scope: 'me', scopeMemberId: 'm1', points: [] });
     expect(screen.getByRole('region', { name: 'Net worth · Partner A' })).toBeTruthy();
     expect(screen.queryByRole('group', { name: /Net worth over/ })).toBeNull();
-    expect(document.querySelector('.hm-change')).toBeNull();
+    expect(document.querySelector('.nh-change')).toBeNull();
   });
 });
 

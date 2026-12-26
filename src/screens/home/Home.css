@@ -21,6 +21,10 @@
 .hm .fresh-kicker {
   font-size: 13.5px;
 }
+.hm-label {
+  font-size: 13px;
+  color: var(--ink2);
+}
 .hm-grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -40,10 +44,6 @@
 .hm .ov-plan,
 .hm .hm-plan {
   grid-column: span 5;
-}
-.hm-label {
-  font-size: 13px;
-  color: var(--ink2);
 }
 /* ---------- what needs you ---------- */
 .hm-clear {
@@ -121,101 +121,6 @@
 }
 .hm-needs-foot:empty {
   display: none;
-}
-/* ---------- net worth ---------- */
-.hm-hero {
-  padding: 24px 26px 22px;
-  background: linear-gradient(160deg, color-mix(in oklab, var(--accent) 11%, var(--surface)), var(--surface) 58%);
-}
-.hm-hero-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 14px 24px;
-}
-.hm-hero-tools {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px 14px;
-}
-.hm-figure {
-  margin-top: 4px;
-  font-size: clamp(38px, 5vw, 58px);
-  line-height: 1.05;
-  font-weight: 600;
-  letter-spacing: -0.035em;
-  font-variant-numeric: proportional-nums;
-}
-.hm-change {
-  margin-top: 8px;
-  color: var(--ink2);
-}
-.hm-missing {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px 20px;
-  margin-top: 16px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: var(--warn-soft);
-}
-.hm-made {
-  margin-top: 20px;
-}
-.hm-made-bar {
-  display: flex;
-  gap: 2px;
-  height: 28px;
-}
-.hm-made-bar span {
-  flex: 1 1 0;
-  min-width: 4px;
-  padding: 0 8px;
-  border-radius: 5px;
-  color: #fff;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 28px;
-  overflow: hidden;
-  white-space: nowrap;
-}
-.hm-made-bar span:empty {
-  padding: 0;
-}
-.hm-made-bar span[style*='--k4'] {
-  color: #0b0b0b;
-}
-.hm-keys {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 18px;
-  margin: 12px 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: 13px;
-  color: var(--ink2);
-}
-.hm-keys li {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-.hm-keys i {
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
-}
-.hm-keys b {
-  font-weight: 600;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-.hm-owed {
-  margin-left: auto;
 }
 /* ---------- the month ---------- */
 .hm-month {

@@ -57,7 +57,7 @@ test('Net worth says what changed since a closed month and how far the next mile
   await page.goto('/wealth', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('.om-main .ov-skel')).toHaveCount(0, { timeout: 15_000 });
   const changed = page.getByRole('region', { name: 'What changed', exact: true });
-  await expect(changed).toContainText(/Since \w+ \d{4} closed/);
+  await expect(changed).toContainText(/Since \d+ \w+/);
   await expect(changed.getByRole('row').last()).toContainText('Net worth');
   await expect(page.getByRole('region', { name: 'Next milestone', exact: true })).toContainText('to go');
   // By cause (docs/decisions.md, "Net worth says why it changed"): the same

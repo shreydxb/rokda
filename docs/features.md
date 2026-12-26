@@ -401,34 +401,31 @@ whatever needs a decision first (the redesign, December 2026).
 Three tabs: Net worth, Investments, Dividends. An old link to Accounts opens
 Net worth, which holds the accounts.
 
-- **Net worth**: the figure (Provisional while a balance isn't confirmed,
-  with one line naming them and Confirm), "▲ {x} this month · {n}% in 12
-  months" ("since {month} closed" when the month just ended isn't closed,
-  so the change reaches further back, with the year once that close is 12
-  months old or more), and Assets, Liabilities, Debt ratio (owed as a share of owned:
-  healthy under 30%, worth watching under 50%, high above) and Runway
-  (months of spending the cash accounts cover) beside **How it has grown**: the trend of month-end net
-  worth and today, every third month and Today named beneath it, "Close
-  {month}" (to Month end) while the month just ended isn't closed and an
-  account is open, a line naming any month not closed (the one just ended,
-  or an older one skipped, with its year when 12 months old or more) or saying
-  every month is closed, and the history
-  as a table with each month's assets, liabilities, net worth and change. History is the household's, so
-  one person's view says to switch to Both. Under them, **What changed**:
-  each group (cash and bank, fixed deposits, investments, schemes, other
-  assets, credit cards, loans) then and now since the last month closed with
-  its parts, and its effect on net worth, debt paid down counted as a gain,
-  biggest first, with the change in net worth beneath (the household's view
-  only; before such a month it says one is needed). **By cause** shows the
-  same change by why it happened: kept from income (what came in less what
-  went out), loan principal the instalments counted as spending, markets
-  (holdings after what was bought and sold), the rupee (on money held in
-  it), and accounts and holdings first recorded since, with what the records
-  don't explain on a line of its own; and **Next milestone**:
-  the next round number (10k, 25k, 50k, 100k, 250k and so on, in the
-  currency on screen), how much is to go, a bar from the last one, and
-  about when it is reached at the pace of the past year's closed months
-  (no date without a closed month, or when net worth has not grown). Below,
+- **Net worth** opens on the panel Home leads with: today's figure, its
+  change over the days shown (1M / 3M / 1Y / All) and since when, the line of
+  every night recorded, and the bar of what it is made of. The line is true to
+  its dates, a gap as wide as the time it covers, and months closed in Month
+  end from before the nights stand on it at their last day. "So far", how many
+  balances are missing and **Enter balances** (or **Update balances**) are
+  Home's too. Under the bar: You own, You owe, Debt ratio (owed as a share of
+  owned: healthy under 30%, worth watching under 50%, high above), Runway
+  (months of spending the cash accounts cover; none while a cash balance is
+  missing) and Within reach (cash, bank and investments, against deposits and
+  schemes held until a date or a rule lets them go), then **Month by month**,
+  the last record of each month as a table with its change. The record is the
+  household's, so one person's view has no line. Under the panel, **What
+  changed** over the same days, since the first night (or closed month) in
+  them: each group (cash and bank, fixed deposits, investments, schemes, other
+  assets, credit cards, loans) then and now, and its effect on net worth, debt
+  paid down counted as a gain, biggest first, with the change in net worth
+  beneath (the household's view only). **By cause** shows the same change by
+  why it happened: kept from income (what came in less what went out), loan
+  principal the instalments counted as spending, markets (holdings after what
+  was bought and sold), the rupee (on money held in it), and accounts and
+  holdings first recorded since, with what the records don't explain on a line
+  of its own. **Your currencies**: what is owned in dollars, rupees and
+  dirhams, in each one's own money and in the page's, the day's rupee rate, and
+  what a tenth off the rupee would take (less what is owed in rupees). Below,
   the accounts ledger:
   **Assets** grouped By type or By owner (in the header, with + Account),
   each row with its owner, a status ("Not confirmed" with Confirm, or
@@ -440,9 +437,11 @@ Net worth, which holds the accounts.
   share of its limit used (none from a balance nobody confirmed, on a card
   with no statement day), a loan with its type, and Total liabilities, the
   closed accounts folded under "Closed (n)", each opening its drawer, with
-  Reopen (they stay in history); and **What the assets are**, as shares, with the share within
-  reach in days (cash, bank and investments) and what is held until a date
-  or a rule lets it go (deposits and schemes).
+  Reopen (they stay in history); and **Next milestone**: the next round number
+  (10k, 25k, 50k, 100k, 250k and so on, in the currency on screen), how much
+  is to go, a bar from the last one, and about when it is reached at the pace
+  of the past year's record (no date without a month of it, or when net worth
+  has not grown).
 - **An account** opens in a drawer from its row, or from its address
   (`/wealth?account={id}`, which Month end, To do and Needs attention link
   to): bank, card, loan, cash, investment, fixed-deposit and broker funds
@@ -499,18 +498,27 @@ Net worth, which holds the accounts.
   a price. Then one strip: Value, Invested,
   Profit not yet taken (and its share of cost), Profit on sales this year (in
   dirhams, a rupee sale at its own day's rate; how many sales, after tax, and
-  any awaiting the broker's tax) and Change today. **Value over time** draws
-  the daily value over 1W to 5Y (a "Partial history" chip names the holdings
-  some days leave out; dates along the foot, Today last), with the change
-  over the range and today's value beneath, a day picked reading its own.
+  any awaiting the broker's tax) and Change today. **Everything you
+  hold** is a map: a tile for each holding, its size what it is worth and its
+  colour its move, Today (full at 3%) or Since bought (full at 40%), green up
+  and red down with the figure on it, grouped by where the money is (world,
+  India, gold and the rest, each with its worth and share). Above it, the move
+  in all and the two holdings that helped most and held it back most, in money.
+  Hovering a tile gives its worth, both moves and its profit; choosing it opens
+  the holding. **Value over time** draws the daily value over 1W to 5Y, true to
+  its dates, with an axis and a day's value on hover (a "Partial history" chip
+  names the holdings some days leave out), and the change over the range and
+  today's value beneath.
   **Allocation** stacks the holdings with a confirmed valuation (as Value
-  counts them) by asset class, and under it the largest concentration, a sector or a
+  counts them) by asset class, in the colours of the place each is in, with
+  amounts, and under it the largest concentration, a sector or a
   single holding, as a share of investments (cash left out) on a bar with
   the household's cap as a tick: "Above 25% cap" in warning colour, or
   within it, "{n} untagged" (every untagged holding, as the table's chips
   count them) opening the holding most worth tagging, and "Set
   a cap" or "Change cap" in place, for the household. **Holdings**, largest
-  first: name (Stale price and Untagged chips; class and sector beneath),
+  first or sorted by Value, Profit (as a share of cost) or Today from their
+  headings: name (Stale price and Untagged chips; class and sector beneath),
   owner, units, average price and price now in the holding's currency
   ("manual" where no feed sets it), invested, value (share of total), profit
   (share of cost) and today's change, all nine in view from 1,100 px; a

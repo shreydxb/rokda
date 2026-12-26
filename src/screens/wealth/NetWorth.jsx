@@ -1,59 +1,39 @@
 import { useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { neverLoaded } from '../../lib/loadState';
 import Withheld from '../planning/Withheld';
 import { useNow } from '../../lib/useNow';
 import { useScope } from '../../lib/ScopeContext';
-import { resolveScopeMemberId, scopedValue } from '../../lib/scope';
-import { accountTypeLabel, accountValueAed, archivedAccounts, isCashAccount, unvaluedAccounts } from '../../lib/accounts';
+import { resolveScopeMemberId } from '../../lib/scope';
+import { accountTypeLabel, archivedAccounts, isCashAccount } from '../../lib/accounts';
 import { unconfirmedAccounts } from '../../lib/balance';
-import { historyState, pendingClose, unclosedMonths } from '../../lib/snapshots';
-import { buildNetWorthSeries, changeCaption, changeOverMonths, monthName, trendLabels } from '../../lib/netWorth';
-import { ASSET_CLASS_LABELS, isClosedHolding, scopedHoldingValue, visibleHoldings } from '../../lib/holdings';
-import { isAwaitingFirstValuation } from '../../lib/valuation';
+import { byMonth, dailyNetWorth, inRange, recordedDays } from '../../lib/netWorthDays';
+import { isClosedHolding, scopedHoldingValue, visibleHoldings } from '../../lib/holdings';
 import { stalePrice } from '../../lib/investmentsView';
-import { tabHref } from '../../lib/activityLink';
-import { monthParam } from '../../lib/useMonthParam';
 import { assetGroups, liabilityRows } from '../../lib/netWorthLedger';
-import { debtToAssets, lastSnapshotWithParts, liquidity, netWorthParts, nextMilestone, whatChanged } from '../../lib/netWorthInsights';
+import { debtToAssets, liquidity, netWorthParts, nextMilestone, whatChanged } from '../../lib/netWorthInsights';
 import { netWorthBridge } from '../../lib/netWorthBridge';
 import { convertFromAed } from '../../lib/currency';
 import { useMoneyDisplay } from '../../lib/CurrencyContext';
 import { supabase } from '../../lib/supabaseClient';
-import { incompleteNote, netWorthSummary, runwaySummary } from '../overviewMath';
-import { TrendLine } from '../../design-system/charts';
-import { Avatar, Card, Chip, EmptyState, Fold, InfoButton, ProgressBar, Segmented, StackBar, WarningRow } from '../../design-system/kit';
+import { netWorthSummary, runwaySummary } from '../overviewMath';
+import { Avatar, Card, Chip, EmptyState, Fold, InfoButton, ProgressBar, Segmented } from '../../design-system/kit';
 import { Tools } from '../PageTools';
+import BalancesSheet from './BalancesSheet';
+import Currencies from './Currencies';
+import NetWorthHero from './NetWorthHero';
 import './NetWorth.css';
 
-// Wealth -> Net worth as the prototype lays it out (the revamp, phase 5a;
-// design/prototype heroCard, grownCard, assetsCard, liabilitiesCard): what
-// the household is worth and which way it is moving, and below it the
-// accounts ledger that was the Accounts tab (review N5). An account opens its
-// drawer through the address (`?account=`), so any page can link to one.
+// Wealth -> Net worth (docs/decisions.md, "Net worth goes by its nightly
+// record"): the panel Home leads with, what changed over the days it shows and
+// why, the currencies it is held in, and below them the accounts. An account
+// opens its drawer through the address (`?account=`), so any page can link to
+// one.
 
 const GROUPINGS = [
   { id: 'type', label: 'By type' },
   { id: 'owner', label: 'By owner' },
 ];
-
-// What the assets are: accounts by kind (the cash-like ones together) and
-// holdings by asset class, counted as the total counts them: a balance not
-// converted to AED adds nothing.
-function composition(accounts, holdings, scopeMemberId) {
-  const totals = new Map();
-  for (const a of accounts) {
-    const aed = accountValueAed(a);
-    const value = aed === null ? 0 : scopedValue(aed, a, scopeMemberId);
-    const label = isCashAccount(a) ? 'Cash' : accountTypeLabel(a.type);
-    totals.set(label, (totals.get(label) ?? 0) + value);
-  }
-  for (const h of holdings) {
-    const label = ASSET_CLASS_LABELS[h.asset_class] ?? h.asset_class ?? 'Other';
-    totals.set(label, (totals.get(label) ?? 0) + scopedHoldingValue(h, scopeMemberId));
-  }
-  return [...totals].map(([label, value]) => ({ label, value }));
-}
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const monthYear = (d) => `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
@@ -64,22 +44,19 @@ const durationText = (months) => {
   return `${years} year${years === 1 ? '' : 's'}${rest ? ` ${rest} month${rest === 1 ? '' : 's'}` : ''}`;
 };
 
-// "September", "September 2025 and October", "3 months".
-const monthsText = (months, now) => (months.length <= 2 ? months.map((d) => monthName(d, now)).join(' and ') : `${months.length} months`);
-
 const countText = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
-const pctText = (share) => `${share >= 0 ? '+' : '−'}${Math.round(Math.abs(share) * 100)}%`;
-
 export default function NetWorth({ household, me, members, data, loading }) {
   const { scope } = useScope();
   const scopeMemberId = resolveScopeMemberId(scope, me, members);
   const money = useMoneyDisplay(household);
-  const { accounts = [], netWorthSnapshots = [], holdings = [], transactions = [], categories = [], holdingHistory = [], holdingTrades = [], debts: debtRecords = [], fxRateHistory = [], reload } = data;
+  const { accounts = [], netWorthSnapshots = [], netWorthDays = [], holdings = [], transactions = [], categories = [], holdingHistory = [], holdingTrades = [], debts: debtRecords = [], fxRateHistory = [], reload } = data;
   const now = useNow(data?.loadedAt);
   const [, setParams] = useSearchParams();
   const [by, setBy] = useState('type');
   const [changeView, setChangeView] = useState('where');
-  const [pick, setPick] = useState(null);
+  // The days shown: the line, what changed and why all go by them.
+  const [range, setRange] = useState('91');
+  const [balancesOpen, setBalancesOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
@@ -109,28 +86,26 @@ export default function NetWorth({ household, me, members, data, loading }) {
   const groups = useMemo(() => assetGroups(accounts, { by, members, scopeMemberId, now }), [accounts, by, members, scopeMemberId, now]);
   const debts = useMemo(() => liabilityRows(accounts, transactions, { scopeMemberId, now }), [accounts, transactions, scopeMemberId, now]);
   const runway = useMemo(() => runwaySummary(transactions, accounts, scopeMemberId, now), [transactions, accounts, scopeMemberId, now]);
-  const parts = useMemo(() => composition(open.filter((a) => !['credit_card', 'loan'].includes(a.type)), held, scopeMemberId), [open, held, scopeMemberId]);
-  // Closed months are household totals, so history only means something in
-  // the household's view.
-  const historyAvailable = scopeMemberId === null;
-  const series = useMemo(() => (historyAvailable ? buildNetWorthSeries(netWorthSnapshots, summary.assets, summary.liabilities, now) : []), [historyAvailable, netWorthSnapshots, summary, now]);
-  // The insights (docs/decisions.md, "Net worth says what changed"): the live
-  // figure split into its groups, set against the last closed month that
-  // remembers its own, which is the household's.
+  // The record is the household's, so it only means something in the
+  // household's view.
+  const isHousehold = scopeMemberId === null;
+  const points = useMemo(() => (isHousehold ? dailyNetWorth(recordedDays(netWorthDays, netWorthSnapshots), summary, now) : []), [isHousehold, netWorthDays, netWorthSnapshots, summary, now]);
+  // The live figure split into its groups, set against the first record in
+  // the days shown that kept its own.
   const liveParts = useMemo(() => netWorthParts(accounts, holdings, scopeMemberId), [accounts, holdings, scopeMemberId]);
-  const since = historyAvailable ? lastSnapshotWithParts(netWorthSnapshots) : null;
+  const since = useMemo(() => inRange(points, range).find((p) => p.parts) ?? null, [points, range]);
   const changed = useMemo(() => (since ? whatChanged(since.parts, liveParts) : null), [since, liveParts]);
   // And why (docs/decisions.md, "Net worth says why it changed"): the same
   // change, by cause rather than by group.
   const why = useMemo(
     () =>
       since
-        ? netWorthBridge({ snapshot: since, liveParts, accounts, holdings, holdingHistory, holdingTrades, transactions, categories, debts: debtRecords, fxRateHistory, inrPerAedNow: household?.inr_per_aed, now })
+        ? netWorthBridge({ snapshot: { snapshot_date: since.key, created_at: since.takenAt, parts: since.parts }, liveParts, accounts, holdings, holdingHistory, holdingTrades, transactions, categories, debts: debtRecords, fxRateHistory, inrPerAedNow: household?.inr_per_aed, now })
         : null,
     [since, liveParts, accounts, holdings, holdingHistory, holdingTrades, transactions, categories, debtRecords, fxRateHistory, household?.inr_per_aed, now],
   );
   const scale = convertFromAed(1, money.code, household) ?? 1;
-  const milestone = useMemo(() => nextMilestone(summary.netWorth, series, scale), [summary.netWorth, series, scale]);
+  const milestone = useMemo(() => nextMilestone(summary.netWorth, points.map((p) => ({ date: p.date, net: p.value })), scale), [summary.netWorth, points, scale]);
 
   if (loading) return <div className="ov-skel" aria-busy="true" />;
   // A total worked out without the accounts or holdings that failed to load
@@ -145,18 +120,6 @@ export default function NetWorth({ household, me, members, data, loading }) {
   }
 
   const unconfirmed = unconfirmedAccounts(open);
-  const gaps = { accounts: unvaluedAccounts(open).length, holdings: held.filter(isAwaitingFirstValuation).length };
-  const gapNames = [...unvaluedAccounts(open), ...held.filter(isAwaitingFirstValuation)].map((r) => r.name).join(', ');
-  const change1 = historyAvailable ? changeOverMonths(series, 1) : null;
-  const change12 = historyAvailable ? changeOverMonths(series, 12) : null;
-  // The month just ended is unclosed whatever is in view; only the offer to
-  // close it needs an open account, as Month end's close does (SHR-387).
-  const pending = pendingClose(netWorthSnapshots, now);
-  const pendingName = pending ? monthName(pending.month, now) : null;
-  const closeOffer = open.length > 0 ? pending : null;
-  // Older months skipped over: the line runs straight past them, so
-  // "Every month is closed" would not be true (SHR-387).
-  const skipped = unclosedMonths(netWorthSnapshots, now).filter((d) => !pending || d.getTime() !== pending.month.getTime());
   const investmentsTotal = held.reduce((s, h) => s + scopedHoldingValue(h, scopeMemberId), 0);
   // Stale as Investments counts it (investmentsView.js stalePrice): a failed
   // feed is stale, a holding never valued is not (the review of the whole
@@ -165,7 +128,6 @@ export default function NetWorth({ household, me, members, data, loading }) {
   // The cycle's figures rest on the records: never "0 this cycle" without them.
   const txRead = neverLoaded(data, ['transactions']).length === 0;
   const closed = archivedAccounts(inView);
-  const changeSince = changeCaption(change1, netWorthSnapshots, now);
   const memberTone = new Map(members.map((m, i) => [m.id, i === 0 ? 'a' : 'b']));
   const owner = (a) => {
     if (a.is_shared) return <Avatar name="Shared" initial="S" />;
@@ -224,11 +186,9 @@ export default function NetWorth({ household, me, members, data, loading }) {
 
   const owedShare = debtToAssets(summary.assets, summary.liabilities);
   const reach = liquidity(liveParts);
-  const sinceName = since ? new Date(`${String(since.snapshot_date).slice(0, 10)}T00:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : null;
-
-  const points = series.map((p, i) => ({ key: `${p.label}-${i}`, label: p.isLive ? 'Today' : p.label, value: p.net }));
-  const picked = pick !== null ? series[pick] : null;
-  const history = [...series].reverse();
+  // Cash nobody has entered is not cash that has run out.
+  const cashMissing = unconfirmed.some(isCashAccount);
+  const months = byMonth(points);
 
   return (
     <div className="nw">
@@ -244,157 +204,122 @@ export default function NetWorth({ household, me, members, data, loading }) {
         </div>
       )}
 
-      <div className="nw-top">
-        <Card title="Net worth" className="nw-hero">
-          <div className="nw-hero-row">
-            <div className="nw-fig">
-              <span className="nw-code">{money.code}</span>
-              {money.fmtBalance(summary.netWorth)}
-            </div>
-            {unconfirmed.length > 0 && <Chip tone="warn">Provisional</Chip>}
+      <NetWorthHero
+        scope={scope}
+        me={me}
+        members={members}
+        money={money}
+        nw={summary}
+        accounts={accounts}
+        holdings={held}
+        scopeMemberId={scopeMemberId}
+        missing={unconfirmed.length}
+        points={points}
+        range={range}
+        onRange={setRange}
+        height={240}
+        onBalances={() => setBalancesOpen(true)}
+      >
+        <dl className="nh-stats">
+          <div>
+            <dt>You own</dt>
+            <dd>{money.fmtBalance(summary.assets)}</dd>
           </div>
-          <div className="nw-change">
-            {change1 ? (
-              <>
-                <span className={change1.absolute >= 0 ? 'nw-pos' : 'nw-neg'}>{`${change1.absolute >= 0 ? '▲' : '▼'} ${money.fmt(Math.abs(change1.absolute))}`}</span>
-                {` ${changeSince}`}
-                {change12?.pct != null && <span className="nw-ink3">{` · ${pctText(change12.pct)} in 12 months`}</span>}
-              </>
-            ) : (
-              <span className="nw-ink3">Not enough history yet for a trend.</span>
-            )}
+          <div>
+            <dt>You owe</dt>
+            <dd>{money.fmtBalance(-summary.liabilities)}</dd>
           </div>
-          {unconfirmed.length > 0 && (
-            <WarningRow action={{ label: 'Confirm', ariaLabel: `Confirm ${unconfirmed[0].name}`, onClick: () => openAccount(unconfirmed[0].id, unconfirmed[0].type === 'credit_card' ? 'details' : undefined) }}>{`${unconfirmed.map((a) => a.name).join(', ')} · balance not confirmed`}</WarningRow>
-          )}
-          {/* Not counted as zero but left out: these are not in the total
-              at all (QA #4). */}
-          {incompleteNote(gaps) && <WarningRow>{`Incomplete — ${incompleteNote(gaps, { capitalised: false })} (${gapNames})`}</WarningRow>}
-          <dl className="nw-mini">
-            {/* Placed before Runway so the figures read owned, owed, owed
-                against owned. */}
-            <div>
-              <dt>Assets</dt>
-              <dd>{money.fmtBalance(summary.assets)}</dd>
-            </div>
-            <div>
-              <dt>Liabilities</dt>
-              <dd>{money.fmtBalance(-summary.liabilities)}</dd>
-            </div>
-            <div>
-              <dt>
-                Debt ratio <InfoButton about="Debt ratio">What is owed as a share of what is owned. Under 30% is healthy; from 30% it is worth watching, and from 50% the debts are a large claim on the assets.</InfoButton>
-              </dt>
-              <dd className={owedShare?.tone === 'high' ? 'nw-neg' : undefined}>
-                {owedShare ? (
-                  <>
-                    {`${Math.round(owedShare.ratio * 100)}%`} <span className="nw-unit">{owedShare.label.toLowerCase()}</span>
-                  </>
-                ) : (
-                  '—'
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt>
-                Runway <InfoButton about="Runway">Cash in current, savings and cash accounts, divided by an average month of spending over the months just ended.</InfoButton>
-              </dt>
-              <dd>
-                {runway.available ? (
-                  <>
-                    {Math.round(runway.months)} <span className="nw-unit">months</span>
-                  </>
-                ) : (
-                  '—'
-                )}
-              </dd>
-            </div>
-          </dl>
-        </Card>
-
-        <Card
-          title="How it has grown"
-          flush
-          right={
-            closeOffer && (
-              <Link className="ds-btn ds-btn-sm" to={tabHref('/money', 'monthend', { month: monthParam(closeOffer.month) })}>
-                {`Close ${pendingName}`}
-              </Link>
-            )
-          }
-        >
-          {!historyAvailable ? (
-            <div className="nw-note">Net worth history is tracked for the household: switch to Both to see the trend.</div>
-          ) : series.length < 2 ? (
-            <div className="nw-note">
-              {/* History only exists because someone closes a month (QA-05). */}
-              {historyState(netWorthSnapshots) === 'none'
-                ? 'No month has been closed yet, so there is no history to show. Closing a month in Month end records its balances as that month’s point.'
-                : 'One month has been closed so far. A second gives the first trend.'}
-            </div>
-          ) : (
-            <>
-              <div className="nw-chart">
-                <TrendLine points={points} labels={trendLabels(series)} height={176} activeIndex={pick} onActiveChange={setPick} ariaLabel="Net worth at each month's close, and today. Use the arrow keys to move between months." />
-                <div className="nw-readout" aria-live="polite">
-                  {picked
-                    ? `${picked.isLive ? 'Today' : picked.label} · ${money.code} ${money.fmtBalance(picked.net)}`
-                    : pending || skipped.length > 0
-                      ? `${monthsText([...skipped, ...(pending ? [pending.month] : [])], now)} ${skipped.length + (pending ? 1 : 0) === 1 ? 'is' : 'are'} not closed`
-                      : 'Every month is closed'}
-                </div>
-              </div>
-              <Fold label="History as a table">
-                <table className="ds-table nw-history">
-                  <thead>
-                    <tr>
-                      <th scope="col">Month</th>
-                      <th scope="col" className="ds-num">
-                        Assets
-                      </th>
-                      <th scope="col" className="ds-num">
-                        Liabilities
-                      </th>
-                      <th scope="col" className="ds-num">
-                        Net worth
-                      </th>
-                      <th scope="col" className="ds-num">
-                        Change
-                      </th>
+          <div>
+            <dt>
+              Debt ratio <InfoButton about="Debt ratio">What is owed as a share of what is owned. Under 30% is healthy; from 30% it is worth watching, and from 50% the debts are a large claim on the assets.</InfoButton>
+            </dt>
+            <dd className={owedShare?.tone === 'high' ? 'nw-neg' : undefined}>
+              {owedShare ? (
+                <>
+                  {`${Math.round(owedShare.ratio * 100)}%`} <span>{owedShare.label.toLowerCase()}</span>
+                </>
+              ) : (
+                '—'
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>
+              Runway <InfoButton about="Runway">Cash in current, savings and cash accounts, divided by an average month of spending over the months just ended.</InfoButton>
+            </dt>
+            <dd>
+              {runway.available && !cashMissing ? (
+                <>
+                  {Math.round(runway.months)} <span>{Math.round(runway.months) === 1 ? 'month' : 'months'}</span>
+                </>
+              ) : (
+                '—'
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>
+              Within reach <InfoButton about="Within reach">{`What could be yours in days: cash, bank and investments. The rest, ${money.code} ${money.fmt(reach.locked)}, is held until a date or a rule lets it go: deposits and schemes.`}</InfoButton>
+            </dt>
+            <dd>
+              {reach.share !== null ? (
+                <>
+                  {`${Math.round(reach.share * 100)}%`} <span>{money.fmt(reach.liquid)}</span>
+                </>
+              ) : (
+                '—'
+              )}
+            </dd>
+          </div>
+        </dl>
+        {months.length > 1 && (
+          <div className="nw-months">
+            <Fold label="Month by month">
+              <table className="ds-table nw-history">
+                <thead>
+                  <tr>
+                    <th scope="col">Recorded</th>
+                    <th scope="col" className="ds-num">
+                      Assets
+                    </th>
+                    <th scope="col" className="ds-num">
+                      Liabilities
+                    </th>
+                    <th scope="col" className="ds-num">
+                      Net worth
+                    </th>
+                    <th scope="col" className="ds-num">
+                      Change
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {months.map((p, i) => (
+                    <tr key={p.key}>
+                      <td>{p.label}</td>
+                      <td className="ds-num nw-ink3">{money.fmtBalance(p.assets)}</td>
+                      <td className="ds-num nw-ink3">{money.fmtBalance(-p.liabilities)}</td>
+                      <td className="ds-num">{money.fmtBalance(p.value)}</td>
+                      <td className="ds-num">{months[i + 1] ? money.fmtSigned(p.value - months[i + 1].value) : ''}</td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {history.map((p, i) => {
-                      const before = history[i + 1];
-                      return (
-                        <tr key={`${p.label}-${i}`}>
-                          <td>{p.isLive ? 'Today · live' : p.label}</td>
-                          <td className="ds-num nw-ink3">{money.fmtBalance(p.assets)}</td>
-                          <td className="ds-num nw-ink3">{money.fmtBalance(-p.liabilities)}</td>
-                          <td className="ds-num">{money.fmtBalance(p.net)}</td>
-                          <td className="ds-num">{before ? money.fmtSigned(p.net - before.net) : ''}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </Fold>
-            </>
-          )}
-        </Card>
-      </div>
+                  ))}
+                </tbody>
+              </table>
+            </Fold>
+          </div>
+        )}
+      </NetWorthHero>
 
       <div className="nw-insights">
-        <Card title="What changed" right={sinceName && <span className="nw-ink3">{`Since ${sinceName} closed`}</span>} flush>
-          {!historyAvailable ? (
+        <Card title="What changed" right={since && <span className="nw-ink3">{`Since ${since.label}`}</span>} flush>
+          {!isHousehold ? (
             <div className="nw-note">What changed is kept for the household: switch to Both to see it.</div>
           ) : !changed ? (
             <div className="nw-note">
-              {/* Parts are kept from the first month closed on live balances. */}
-              Once a month is closed in Month end, this lists what moved since then: cash and bank, deposits, investments, schemes and what is owed, with debt paid down counted as a gain.
+              From the first night Rokda records, this lists what moved since: cash and bank, deposits, investments, schemes and what is owed, with debt paid down counted as a gain.{unconfirmed.length > 0 && ' It records once every balance is entered.'}
             </div>
           ) : changed.rows.length === 0 ? (
-            <div className="nw-note">{`Nothing has moved since ${sinceName} closed.`}</div>
+            <div className="nw-note">{`Nothing has moved since ${since.label}.`}</div>
           ) : (
             <>
             <div className="nw-changed-bar">
@@ -449,31 +374,7 @@ export default function NetWorth({ household, me, members, data, loading }) {
           )}
         </Card>
 
-        <Card title="Next milestone" right={milestone && <span className="nw-ink3">{`${money.code} ${money.fmt(milestone.target)}`}</span>}>
-          {milestone ? (
-            <div className="nw-goal">
-              <div className="nw-goal-fig">
-                {money.fmt(milestone.remaining)} <span className="nw-unit">to go</span>
-              </div>
-              <ProgressBar label={`Net worth on the way from ${money.fmt(milestone.from)} to ${money.fmt(milestone.target)}`} value={milestone.progress * 100} max={100} format={(n) => `${Math.round(n)}%`} />
-              <div className="nw-goal-ends">
-                <span>{money.fmt(milestone.from)}</span>
-                <span>{money.fmt(milestone.target)}</span>
-              </div>
-              <p className="nw-goal-eta">
-                {!historyAvailable
-                  ? 'A date is worked out from the household’s history: switch to Both to see it.'
-                  : milestone.eta
-                    ? `About ${monthYear(milestone.eta)}, in ${durationText(milestone.months)}, at the past year’s pace of ${money.fmt(milestone.pace)} a month.`
-                    : milestone.pace !== null
-                      ? 'Net worth has not grown over the months closed, so there is no date to give.'
-                      : 'A date needs a closed month to measure the pace from.'}
-              </p>
-            </div>
-          ) : (
-            <div className="nw-note">Past every milestone this page counts.</div>
-          )}
-        </Card>
+        <Currencies accounts={inView} holdings={held} scopeMemberId={scopeMemberId} household={household} money={money} />
       </div>
 
       <div className="nw-ledger">
@@ -620,19 +521,35 @@ export default function NetWorth({ household, me, members, data, loading }) {
             )}
           </Card>
 
-          {parts.some((p) => p.value > 0) && (
-            <Card title="What the assets are" right={<span className="nw-ink3">{`${money.fmt(summary.assets)} in all`}</span>}>
-              <StackBar label="What the assets are, by share" parts={parts} />
-              {reach.share !== null && (
-                <p className="nw-reach">
-                  <span className="nw-reach-fig">{`${Math.round(reach.share * 100)}%`}</span>
-                  {` within reach in days (${money.fmt(reach.liquid)}): cash, bank and investments. ${money.fmt(reach.locked)} is held until a date or a rule lets it go: deposits and schemes.`}
+          <Card title="Next milestone" right={milestone && <span className="nw-ink3">{`${money.code} ${money.fmt(milestone.target)}`}</span>}>
+            {milestone ? (
+              <div className="nw-goal">
+                <div className="nw-goal-fig">
+                  {money.fmt(milestone.remaining)} <span className="nw-unit">to go</span>
+                </div>
+                <ProgressBar label={`Net worth on the way from ${money.fmt(milestone.from)} to ${money.fmt(milestone.target)}`} value={milestone.progress * 100} max={100} format={(n) => `${Math.round(n)}%`} />
+                <div className="nw-goal-ends">
+                  <span>{money.fmt(milestone.from)}</span>
+                  <span>{money.fmt(milestone.target)}</span>
+                </div>
+                <p className="nw-goal-eta">
+                  {!isHousehold
+                    ? 'A date is worked out from the household’s record: switch to Both to see it.'
+                    : milestone.eta
+                      ? `About ${monthYear(milestone.eta)}, in ${durationText(milestone.months)}, at the past year’s pace of ${money.fmt(milestone.pace)} a month.`
+                      : milestone.pace !== null
+                        ? 'Net worth has not grown over the days recorded, so there is no date to give.'
+                        : 'A date needs a month of record to measure the pace from.'}
                 </p>
-              )}
-            </Card>
-          )}
+              </div>
+            ) : (
+              <div className="nw-note">Past every milestone this page counts.</div>
+            )}
+          </Card>
         </div>
       </div>
+
+      {balancesOpen && <BalancesSheet accounts={accounts} members={members} onClose={() => setBalancesOpen(false)} onSaved={reload} />}
     </div>
   );
 }

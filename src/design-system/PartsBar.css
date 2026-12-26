@@ -1,0 +1,59 @@
+/* A whole in its parts: one bar, each part named under it. */
+.ds-parts {
+  margin-top: 20px;
+}
+.ds-card-body > .ds-parts,
+.ds-card-body > div > .ds-parts {
+  margin-top: 4px;
+}
+.ds-parts-bar {
+  display: flex;
+  gap: 2px;
+  height: 28px;
+}
+.ds-parts-bar span {
+  flex: 1 1 0;
+  min-width: 4px;
+  padding: 0 8px;
+  border-radius: 5px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 28px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.ds-parts-bar span:empty {
+  padding: 0;
+}
+.ds-parts-bar span[data-colour='k4'] {
+  color: #0b0b0b;
+}
+.ds-parts-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--ink2);
+}
+.ds-parts-keys li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.ds-parts-keys i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.ds-parts-keys b {
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.ds-parts-after {
+  margin-left: auto;
+}

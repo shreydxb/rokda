@@ -65,16 +65,16 @@ describe('Overview display currency', () => {
   it('shows income, spent and saved in AED by default', async () => {
     const { container } = await renderOverview();
     expect(kpis(container)).toMatchObject({ 'Came in': '18,363', 'Went out': '3,673', Kept: '+14,690' });
-    expect(container.querySelector('.hm-hero .gr-code').textContent).toBe('AED');
+    expect(container.querySelector('.nh-hero .gr-code').textContent).toBe('AED');
   });
 
   it('converts income, spent, saved and the chart along with the net worth', async () => {
     localStorage.setItem('rokda:currency', 'USD');
     const { container } = await renderOverview();
-    expect(container.querySelector('.hm-hero .gr-code').textContent).toBe('USD');
+    expect(container.querySelector('.nh-hero .gr-code').textContent).toBe('USD');
     expect(kpis(container)).toMatchObject({ 'Came in': '5,000', 'Went out': '1,000', Kept: '+4,000' });
     // The rate it converts at is said beside the month's figures.
-    expect(container.querySelector('.hm-hero').textContent).toMatch(/3\.6725/);
+    expect(container.querySelector('.nh-hero').textContent).toMatch(/3\.6725/);
     expect(container.querySelector('.ov-chart-readout').textContent).toMatch(/Income 5,000/);
   });
 });
@@ -83,9 +83,9 @@ describe('Overview display currency', () => {
 describe('Overview layout', () => {
   it('leads with what needs you, net worth and the month, then spending, what is ahead, the latest, and the plan', async () => {
     const { container } = await renderOverview();
-    const order = [...container.querySelectorAll('.hm-grid > *')].map((c) => c.className.split(' ').find((n) => /^(hm|ov)-/.test(n)));
-    expect(order).toEqual(['hm-needs', 'hm-hero', 'hm-month', 'hm-days', 'hm-where', 'hm-cash', 'hm-recent', 'ov-flow', 'ov-plan', 'hm-quality']);
-    expect(container.querySelector('.hm-hero').textContent).toMatch(/36,725/);
+    const order = [...container.querySelectorAll('.hm-grid > *')].map((c) => c.className.split(' ').find((n) => /^(hm|nh|ov)-/.test(n)));
+    expect(order).toEqual(['hm-needs', 'nh-hero', 'hm-month', 'hm-days', 'hm-where', 'hm-cash', 'hm-recent', 'ov-flow', 'ov-plan', 'hm-quality']);
+    expect(container.querySelector('.nh-hero').textContent).toMatch(/36,725/);
     // Data quality is one chip beside the date, opening its checks in place.
     const chip = container.querySelector('.ov-quality-chip');
     expect(chip.getAttribute('aria-expanded')).toBe('false');

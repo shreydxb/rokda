@@ -3,12 +3,11 @@ import { screen, within, fireEvent } from '@testing-library/react';
 import { act } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { renderScreen } from '../../test/renderScreen';
-import { isoDay } from '../../lib/day';
 
-// Wealth -> Net worth as the prototype lays it out (the revamp, phase 5a;
-// design/prototype screens-wealth.js heroCard, grownCard, assetsCard,
-// liabilitiesCard). Its figures are lib/netWorthLedger.js's and the shared
-// basis's; these check what the page shows of them and where it leads.
+// Wealth -> Net worth (docs/decisions.md, "Net worth goes by its nightly
+// record"). Its figures are lib/netWorthDays.js's, lib/netWorthLedger.js's and
+// the shared basis's; these check what the page shows of them and where it
+// leads.
 const writes = [];
 vi.mock('../../lib/supabaseClient', () => ({
   supabase: {
@@ -43,13 +42,16 @@ function Where() {
   );
 }
 
-function open(data, { me = MEMBERS[0], scope } = {}) {
+// What the nightly job recorded.
+const night = (day, assets, liabilities, parts = null) => ({ day, assets, liabilities, parts, created_at: `${day}T19:50:00Z` });
+
+function open(data, { me = MEMBERS[0], scope, household = { id: 'hh' } } = {}) {
   if (scope) window.localStorage.setItem('rokda.scope', scope);
   const reload = vi.fn().mockResolvedValue(undefined);
   const view = renderScreen(
     <MemoryRouter initialEntries={['/wealth']}>
       <Where />
-      <NetWorth household={{ id: 'hh' }} me={me} members={MEMBERS} loading={false} data={{ accounts: [], netWorthSnapshots: [], holdings: [], transactions: [], reload, ...data }} />
+      <NetWorth household={household} me={me} members={MEMBERS} loading={false} data={{ accounts: [], netWorthSnapshots: [], netWorthDays: [], holdings: [], transactions: [], reload, ...data }} />
     </MemoryRouter>,
   );
   return { ...view, reload };
@@ -78,58 +80,91 @@ describe('Net worth: the hero', () => {
   // −100 rendered as 100.
   it('keeps the figure’s sign', () => {
     open({ accounts: [account('Car loan', 'loan', { balance: 100 })] });
-    expect(region('Net worth').querySelector('.nw-fig').textContent).toContain('−100');
+    expect(region('Net worth').querySelector('.nh-figure').textContent).toContain('−100');
     document.body.innerHTML = '';
     open({ accounts: [account('Savings', 'savings', { balance: 100 })] });
-    const fig = region('Net worth').querySelector('.nw-fig').textContent;
+    const fig = region('Net worth').querySelector('.nh-figure').textContent;
     expect(fig).toContain('100');
     expect(fig).not.toMatch(/[−+]/);
   });
 
-  it('says it is provisional while a balance isn’t confirmed, naming it with a way to confirm it', async () => {
+  it('asks for the balances never entered, all on one sheet', async () => {
     open({ accounts: [account('Savings', 'savings'), account('Wallet', 'cash', { balance_as_of: null })] });
-    const hero = region('Net worth');
-    expect(within(hero).getByText('Provisional')).toBeTruthy();
-    expect(within(hero).getByText('Wallet · balance not confirmed')).toBeTruthy();
-    await click(within(hero).getByRole('button', { name: 'Confirm Wallet' }));
-    expect(where()).toBe('/wealth?account=Wallet');
+    expect(region('Net worth').textContent).toMatch(/Net worth, so far.*One balance is missing/);
+    await click(within(region('Net worth')).getByRole('button', { name: 'Enter balances' }));
+    expect(within(screen.getByRole('dialog')).getByText('Wallet')).toBeTruthy();
   });
 
-  it('gives the change this month and in 12 months, and the assets, liabilities and runway', () => {
+  it('gives no runway while cash is missing, rather than none left', () => {
+    const spent = ['2026-09-10', '2026-10-10'].map((occurred_at) => ({ id: occurred_at, account_id: 'Current', amount: -1000, kind: 'expense', occurred_at, is_shared: true }));
+    const runway = () => within(region('Net worth')).getByText('Runway', { selector: 'dt' }).closest('div').querySelector('dd').textContent;
+    open({ accounts: [account('Current', 'checking', { balance: 0, balance_as_of: null })], transactions: spent });
+    expect(runway()).toBe('—');
+    document.body.innerHTML = '';
+    open({ accounts: [account('Current', 'checking', { balance: 3000 })], transactions: spent });
+    expect(runway()).toBe('3 months');
+  });
+
+  it('draws the nights and the months closed before them, and gives what is owned, owed, the runway and what is in reach', async () => {
     open({
-      accounts: [account('Current', 'checking', { balance: 6000 }), account('Card', 'credit_card', { balance: 1000 })],
-      netWorthSnapshots: [
-        { snapshot_date: '2025-11-01', assets: 4000, liabilities: 0 },
-        { snapshot_date: '2026-10-01', assets: 4500, liabilities: 0 },
-      ],
+      accounts: [account('Current', 'checking', { balance: 6000 }), account('Card', 'credit_card', { balance: 1000 }), account('Deposit', 'fd', { balance: 2000 })],
+      netWorthSnapshots: [{ snapshot_date: '2025-11-01', assets: 4000, liabilities: 0 }],
+      netWorthDays: [night('2026-11-01', 6500, 1000), night('2026-11-15', 7000, 1000)],
       transactions: [
         { id: 't9', account_id: 'Current', amount: -1000, kind: 'expense', occurred_at: '2026-09-10', is_shared: true },
         { id: 't10', account_id: 'Current', amount: -1000, kind: 'expense', occurred_at: '2026-10-10', is_shared: true },
       ],
     });
     const hero = region('Net worth');
-    expect(hero.textContent).toMatch(/▲ 500 this month · \+25% in 12 months/);
+    expect(hero.querySelector('.nh-change').textContent).toBe('▲ +1,500 since 1 Nov, +27.3%');
+    await click(within(hero).getByRole('button', { name: 'All' }));
+    // A closed November is the end of November, whatever day it is stored on.
+    expect(hero.querySelector('.nh-change').textContent).toBe('▲ +3,000 since 30 Nov 2025, +75.0%');
+    expect(within(hero).getByRole('group', { name: 'Net worth over 351 days' })).toBeTruthy();
     const fig = (label) => within(hero).getByText(label, { selector: 'dt' }).closest('div').textContent;
-    expect(fig('Assets')).toMatch(/6,000/);
-    expect(fig('Liabilities')).toMatch(/−1,000/);
+    expect(fig('You own')).toMatch(/8,000/);
+    expect(fig('You owe')).toMatch(/−1,000/);
     expect(fig('Runway')).toMatch(/6 months/);
-    expect(fig('Debt ratio')).toMatch(/17% healthy/);
+    expect(fig('Debt ratio')).toMatch(/13% healthy/);
+    expect(fig('Within reach')).toMatch(/75% 6,000/);
   });
 });
 
 describe('Net worth: the insights', () => {
-  it('waits for a closed month before saying what changed', () => {
+  it('waits for the first night before saying what changed, and says what the nights wait for', () => {
     open({ accounts: [account('Current', 'checking')] });
-    expect(within(region('What changed')).getByText(/Once a month is closed in Month end/)).toBeTruthy();
+    expect(region('What changed').textContent).toMatch(/From the first night Rokda records/);
+    expect(region('What changed').textContent).not.toMatch(/once every balance/);
+    document.body.innerHTML = '';
+    open({ accounts: [account('Wallet', 'cash', { balance_as_of: null })] });
+    expect(region('What changed').textContent).toMatch(/It records once every balance is entered/);
   });
 
-  it('lists what moved since the last month closed with its parts, debt paid down as a gain', () => {
+  // Until now it needed a month closed by hand, and nobody had closed one.
+  it('lists what moved since a night, going by the days shown', async () => {
+    open({
+      accounts: [account('Current', 'checking', { balance: 6000 }), account('Broker', 'broker_funds', { balance: 500 })],
+      holdings: [holding('Index fund', 'us_equity', 3000)],
+      netWorthDays: [night('2026-08-20', 5000, 0, { accounts: { checking: 5000 }, holdings: {} }), night('2026-11-01', 8000, 0, { accounts: { checking: 5500, broker_funds: 500 }, holdings: { us_equity: 2000 } })],
+    });
+    const card = region('What changed');
+    const rows = () => within(card).getAllByRole('row').map((r) => r.textContent);
+    expect(card.textContent).toMatch(/Since 20 Aug/);
+    expect(rows()[1]).toMatch(/Investments.*\+3,500/);
+    await click(within(region('Net worth')).getByRole('button', { name: '1M' }));
+    expect(card.textContent).toMatch(/Since 1 Nov/);
+    expect(rows()[1]).toMatch(/Investments.*2,500.*3,500.*\+1,000/);
+    expect(rows()[2]).toMatch(/Cash and bank.*\+500/);
+    expect(rows()[3]).toMatch(/Net worth.*\+1,500/);
+  });
+
+  it('lists what moved since a closed month, debt paid down as a gain', () => {
     open({
       accounts: [account('Current', 'checking', { balance: 6000 }), account('Car loan', 'loan', { balance: 8000 })],
       netWorthSnapshots: [{ snapshot_date: '2026-10-01', assets: 5000, liabilities: 10000, parts: { cash: 5000, loans: 10000 } }],
     });
     const card = region('What changed');
-    expect(card.textContent).toMatch(/Since October 2026 closed/);
+    expect(card.textContent).toMatch(/Since 31 Oct/);
     const rows = within(card).getAllByRole('row').map((r) => r.textContent);
     expect(rows[1]).toMatch(/Loans · paid down.*\+2,000/);
     expect(rows[2]).toMatch(/Cash and bank.*\+1,000/);
@@ -139,7 +174,7 @@ describe('Net worth: the insights', () => {
   it('says why it changed, with what the records do not explain on its own line', async () => {
     open({
       accounts: [account('Current', 'checking', { balance: 6300 })],
-      netWorthSnapshots: [{ snapshot_date: '2026-10-31', created_at: '2026-11-01T08:00:00Z', assets: 5000, liabilities: 0, parts: { cash: 5000 } }],
+      netWorthSnapshots: [{ snapshot_date: '2026-10-01', created_at: '2026-11-01T08:00:00Z', assets: 5000, liabilities: 0, parts: { cash: 5000 } }],
       transactions: [
         { id: 't1', kind: 'income', amount: 1500, occurred_at: '2026-11-05', is_shared: true },
         { id: 't2', kind: 'expense', amount: -500, occurred_at: '2026-11-06', is_shared: true },
@@ -161,55 +196,65 @@ describe('Net worth: the insights', () => {
   it('gives the next milestone, dated at the past year’s pace', () => {
     open({
       accounts: [account('Current', 'checking', { balance: 30000 })],
-      netWorthSnapshots: [{ snapshot_date: '2026-05-01', assets: 18000, liabilities: 0 }],
+      netWorthSnapshots: [{ snapshot_date: '2026-04-01', assets: 18000, liabilities: 0 }],
     });
     const card = region('Next milestone');
     expect(card.textContent).toMatch(/50,000/);
     expect(card.textContent).toMatch(/20,000 to go/);
-    expect(card.textContent).toMatch(/About Oct 2027, in 11 months, at the past year’s pace of 1,9\d\d a month/);
+    expect(card.textContent).toMatch(/About Oct 2027, in 11 months, at the past year’s pace of 1,8\d\d a month/);
     expect(within(card).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('20');
   });
 
-  it('promises no date without a closed month', () => {
+  it('promises no date without a month of record', () => {
     open({ accounts: [account('Current', 'checking', { balance: 30000 })] });
-    expect(region('Next milestone').textContent).toMatch(/A date needs a closed month/);
+    expect(region('Next milestone').textContent).toMatch(/A date needs a month of record/);
   });
 });
 
-describe('Net worth: how it has grown', () => {
-  it('says no month has been closed yet rather than promising history', () => {
-    open({});
-    expect(within(region('How it has grown')).getByText(/No month has been closed yet/)).toBeTruthy();
-  });
-
-  it('lists the months as a table, today first, each with its change', () => {
+describe('Net worth: month by month', () => {
+  it('lists the last record of each month as a table, today first, each with its change', () => {
     open({
       accounts: [account('Current', 'checking', { balance: 62000 })],
       netWorthSnapshots: [
         { snapshot_date: '2026-07-01', assets: 90000, liabilities: 50000 },
         { snapshot_date: '2026-08-01', assets: 95000, liabilities: 48000 },
       ],
+      netWorthDays: [night('2026-11-09', 50000, 0), night('2026-11-10', 60000, 0)],
     });
-    const grown = region('How it has grown');
-    const rows = [...within(grown).getByText('History as a table').closest('details').querySelectorAll('tbody tr')].map((r) => [...r.cells].map((c) => c.textContent));
+    const rows = [...screen.getByText('Month by month').closest('details').querySelectorAll('tbody tr')].map((r) => [...r.cells].map((c) => c.textContent));
     expect(rows).toEqual([
-      ['Today · live', '62,000', '0', '62,000', '+15,000'],
-      ['Aug 26', '95,000', '−48,000', '47,000', '+7,000'],
-      ['Jul 26', '90,000', '−50,000', '40,000', ''],
+      ['Today', '62,000', '0', '62,000', '+2,000'],
+      ['10 Nov', '60,000', '0', '60,000', '+13,000'],
+      ['31 Aug', '95,000', '−48,000', '47,000', '+7,000'],
+      ['31 Jul', '90,000', '−50,000', '40,000', ''],
     ]);
   });
 
-  it('offers to close the month just ended in Month end, and nothing once it is closed', () => {
-    open({ accounts: [account('Current', 'checking')], netWorthSnapshots: [{ snapshot_date: '2026-09-01', assets: 1, liabilities: 0 }] });
-    expect(within(region('How it has grown')).getByRole('link', { name: 'Close October' }).getAttribute('href')).toBe('/money?tab=monthend&month=2026-10');
-    document.body.innerHTML = '';
-    open({ accounts: [account('Current', 'checking')], netWorthSnapshots: [{ snapshot_date: '2026-10-01', assets: 1, liabilities: 0 }] });
-    expect(screen.queryByRole('link', { name: /^Close / })).toBeNull();
+  it('keeps the household’s record for the household view', () => {
+    open({ accounts: [account('Current', 'checking')], netWorthDays: [night('2026-11-01', 1, 0), night('2026-11-02', 1, 0)] }, { scope: 'me' });
+    expect(screen.queryByText('Month by month')).toBeNull();
+    expect(screen.queryByRole('group', { name: /Net worth over/ })).toBeNull();
+  });
+});
+
+describe('Net worth: the currencies', () => {
+  it('gives what is owned in each, in its own money too, and what a fall in the rupee would do', () => {
+    open(
+      {
+        accounts: [account('Current', 'checking', { balance: 5000 }), account('NRO', 'savings', { currency: 'INR', balance: 46000, balance_aed: 2000 })],
+        holdings: [{ ...holding('Index fund', 'us_equity', 3672.5), currency: 'USD' }],
+      },
+      { household: { id: 'hh', inr_per_aed: 23 } },
+    );
+    const card = region('Your currencies');
+    expect([...card.querySelectorAll('li')].map((l) => l.textContent)).toEqual(['Dirhams47%5,000', 'Dollars34% · $1,0003,673', 'Rupees19% · ₹46,0002,000']);
+    expect(card.textContent).toMatch(/If it fell 10%, you’d have about AED 200 less/);
+    expect(card.textContent).toMatch(/₹23\.00 to the dirham/);
   });
 
-  it('keeps the household’s history for the household view', () => {
-    open({ accounts: [account('Current', 'checking')], netWorthSnapshots: [{ snapshot_date: '2026-10-01', assets: 1, liabilities: 0 }] }, { scope: 'me' });
-    expect(within(region('How it has grown')).getByText(/switch to Both/)).toBeTruthy();
+  it('says nothing of the rupee for a household with none', () => {
+    open({ accounts: [account('Current', 'checking')] });
+    expect(region('Your currencies').textContent).not.toMatch(/rupee/i);
   });
 });
 
@@ -281,12 +326,7 @@ describe('Net worth: the ledger', () => {
 
   it('says what the assets are, in shares', () => {
     open(ledger());
-    const legend = region('What the assets are').textContent;
-    expect(legend).toMatch(/Cash 42%/);
-    expect(legend).toMatch(/US equity 50%/);
-    expect(legend).toMatch(/Commodity 8%/);
-    expect(region('What the assets are').textContent).toMatch(/121,000 in all/);
-    expect(region('What the assets are').textContent).toMatch(/100% within reach in days/);
+    expect(screen.getByRole('img', { name: 'What you own: Cash 42%, World shares 50%, Gold and commodities 8%' })).toBeTruthy();
   });
 
   it('adds an account from the header', async () => {
@@ -317,7 +357,7 @@ describe('Net worth: after the fresh review', () => {
     expect(owed('Owing')).toBe('−1,000');
     expect(owed('In credit')).toBe('500');
     expect([...liabilities.querySelectorAll('tbody tr')].at(-1).textContent).toMatch(/Total liabilities.*−500$/);
-    expect(within(region('Net worth')).getByText('Liabilities', { selector: 'dt' }).closest('div').textContent).toMatch(/−500$/);
+    expect(within(region('Net worth')).getByText('You owe', { selector: 'dt' }).closest('div').textContent).toMatch(/−500$/);
   });
 
   it('owes nothing without a sign, and says a cycle of refunds is money back, closing today on the statement day', () => {
@@ -358,12 +398,6 @@ describe('Net worth: after the fresh review', () => {
     expect(row.textContent).not.toMatch(/stale/);
   });
 
-  it('confirms an unconfirmed card on its details', async () => {
-    open({ accounts: [card('Card', { balance_as_of: null })] });
-    await click(within(region('Net worth')).getByRole('button', { name: 'Confirm Card' }));
-    expect(where()).toBe('/wealth?account=Card&view=details');
-  });
-
   it('gives a card’s limit in the display currency', () => {
     window.localStorage.setItem('rokda:currency', 'USD');
     open({ accounts: [card('Card', { credit_limit: 3672.5 })], transactions: [{ id: 't', account_id: 'Card', amount: -367.25, kind: 'expense', occurred_at: '2026-11-12', is_shared: true }] });
@@ -389,7 +423,6 @@ describe('Net worth: after the fresh review', () => {
 // The minor findings 5a left for later (SHR-387).
 describe('Net worth: the findings left for later', () => {
   const card = (id, extra = {}) => account(id, 'credit_card', { statement_day: 10, due_day: 25, credit_limit: 1000, ...extra });
-  const readout = () => region('How it has grown').querySelector('.nw-readout').textContent;
 
   it('counts one account as one', () => {
     open({ accounts: [account('Current', 'checking'), card('Card')] });
@@ -401,57 +434,6 @@ describe('Net worth: the findings left for later', () => {
     open({ accounts: [card('Card')] });
     expect(screen.getByText('No assets yet')).toBeTruthy();
     expect(screen.queryByText('No accounts yet')).toBeNull();
-  });
-
-  it('says the month just ended is not closed when only holdings are in view, without offering to close it', () => {
-    open({
-      holdings: [holding('Index fund', 'equity', 5000)],
-      netWorthSnapshots: [
-        { snapshot_date: '2026-08-01', assets: 1, liabilities: 0 },
-        { snapshot_date: '2026-09-01', assets: 2, liabilities: 0 },
-      ],
-    });
-    expect(readout()).toBe('October is not closed');
-    expect(screen.queryByRole('link', { name: /^Close / })).toBeNull();
-  });
-
-  it('names an older month that was never closed, rather than every month closed', () => {
-    open({
-      accounts: [account('Current', 'checking')],
-      netWorthSnapshots: [
-        { snapshot_date: '2026-08-01', assets: 1, liabilities: 0 },
-        { snapshot_date: '2026-10-01', assets: 2, liabilities: 0 },
-      ],
-    });
-    expect(readout()).toBe('September is not closed');
-  });
-
-  // Its month alone would read as the latest one of that name (SHR-481).
-  it('gives the year of a skipped month 12 months old or more, and only of that one', () => {
-    const months = (from, count, skip) =>
-      Array.from({ length: count }, (_, i) => isoDay(new Date(2025, from + i, 1)))
-        .filter((d) => !skip.includes(d))
-        .map((snapshot_date) => ({ snapshot_date, assets: 1, liabilities: 0 }));
-    const show = (skip) => open({ accounts: [account('Current', 'checking')], netWorthSnapshots: months(0, 22, skip) });
-    const { unmount } = show(['2025-11-01']);
-    expect(readout()).toBe('November 2025 is not closed');
-    unmount();
-    show(['2025-02-01', '2025-12-01']);
-    expect(readout()).toBe('February 2025 and December are not closed');
-  });
-
-  it('labels the chart’s months, Today last', () => {
-    open({
-      accounts: [account('Current', 'checking')],
-      netWorthSnapshots: ['2026-06-01', '2026-07-01', '2026-08-01', '2026-09-01', '2026-10-01'].map((snapshot_date) => ({ snapshot_date, assets: 1, liabilities: 0 })),
-    });
-    const labels = [...region('How it has grown').querySelectorAll('svg text')].map((t) => t.textContent);
-    expect(labels).toEqual(['Jun 26', 'Sep 26', 'Today']);
-  });
-
-  it('says the change reaches back past the month just ended when that month isn’t closed', () => {
-    open({ accounts: [account('Current', 'checking', { balance: 6000 })], netWorthSnapshots: [{ snapshot_date: '2026-09-01', assets: 5000, liabilities: 0 }] });
-    expect(region('Net worth').textContent).toMatch(/▲ 1,000 since September closed/);
   });
 
   it('says a balance with no rate to AED is not counted, on the row', () => {

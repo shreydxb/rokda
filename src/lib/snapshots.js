@@ -32,22 +32,6 @@ export function pendingClose(snapshots = [], now = new Date()) {
   return { month, snapshotDate: snapshotDateFor(month), key };
 }
 
-// Every completed month from the first one closed to the month just ended
-// that has no close, oldest first: the gaps a trend line skips over without a
-// word. With nothing closed there is no first month, so none are listed.
-export function unclosedMonths(snapshots = [], now = new Date()) {
-  const keys = snapshotMonthKeys(snapshots);
-  if (keys.size === 0) return [];
-  const first = [...keys].sort()[0];
-  const [y, m] = first.split('-').map(Number);
-  const last = lastClosedMonth(now);
-  const out = [];
-  for (let d = new Date(y, m - 1, 1); d <= last; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
-    if (!keys.has(monthKey(d))) out.push(d);
-  }
-  return out;
-}
-
 // The row a close writes. Upserting on (household_id, snapshot_date) — the
 // table's existing unique key — makes closing the same month twice idempotent.
 // A figure that is not a number is refused rather than stored as zero: a
@@ -69,12 +53,4 @@ export function closeRowFor(householdId, snapshotDate, { assets, liabilities, pa
     liabilities: figure(liabilities, 'its liabilities'),
     parts,
   };
-}
-
-// History exists only if something wrote it. "Not configured yet" is the
-// honest state, not "check back next month".
-export function historyState(snapshots = []) {
-  if (snapshots.length === 0) return 'none';
-  if (snapshots.length === 1) return 'started';
-  return 'accumulating';
 }

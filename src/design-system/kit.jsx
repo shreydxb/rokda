@@ -467,32 +467,6 @@ export function ProgressBar({ label, value, max, tick, tone = 'accent', colour, 
   );
 }
 
-// One bar in steps of the accent, largest darkest, with a legend in words
-// (review P21). Parts worth nothing or less, or that cannot be read, are left
-// out; past four, the rest are one "Other", so no two parts share a colour.
-export function StackBar({ label, parts }) {
-  const shown = parts.filter((p) => Number.isFinite(p.value) && p.value > 0).sort((a, b) => b.value - a.value);
-  const grouped = shown.length > 4 ? [...shown.slice(0, 3), { label: 'Other', value: shown.slice(3).reduce((s, p) => s + p.value, 0) }] : shown;
-  const total = grouped.reduce((s, p) => s + p.value, 0);
-  return (
-    <div className="ds-stack-wrap">
-      <div className="ds-stack" role="img" aria-label={label}>
-        {grouped.map((p, i) => (
-          <span key={`${i}-${p.label}`} className={`ds-stack-part ds-c${i + 1}`} style={{ width: pct(total > 0 ? p.value / total : 0) }} />
-        ))}
-      </div>
-      <ul className="ds-legend">
-        {grouped.map((p, i) => (
-          <li key={`${i}-${p.label}`}>
-            <span className={`ds-swatch ds-c${i + 1}`} aria-hidden="true" />
-            {`${p.label} ${total > 0 ? Math.round((p.value / total) * 100) : 0}%`}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
 // A ranked list of bars, each scaled to the largest, with an optional tick at
 // its usual amount (review S-overview-3). Ranked by value unless `ordered`,
 // when the caller's order is the ranking (Month end's Biggest changes, by

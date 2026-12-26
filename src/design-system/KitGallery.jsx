@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import Freshness from '../screens/Freshness';
+import PartsBar from './PartsBar';
 import { TrendLine, PairedColumns, DatedStrip } from './charts';
-import { Card, KpiStrip, Chip, WarningRow, InfoButton, MonthStepper, Segmented, Switch, Fold, EmptyState, Banner, Drawer, ProgressBar, StackBar, BarList } from './kit';
+import { Card, KpiStrip, Chip, WarningRow, InfoButton, MonthStepper, Segmented, Switch, Fold, EmptyState, Banner, Drawer, ProgressBar, BarList } from './kit';
 
 // Every piece of the shared kit on one page, with made-up figures, to look at
 // in both themes. Built only for development or a build with VITE_KIT=1, never
@@ -56,7 +57,7 @@ export default function KitGallery() {
         <Card title="Where it went" info={<InfoButton about="Where it went">Before refunds; the tick is the usual month.</InfoButton>}>
           <BarList items={[{ id: 'r', label: 'Rent', value: 5000, display: '5,000', usual: 5000 }, { id: 'g', label: 'Groceries', value: 1500, display: '1,500', usual: 1200 }, { id: 'd', label: 'Dining out', value: 800, display: '800', usual: 900 }]} />
           <div style={{ marginTop: 18 }}>
-            <StackBar label="Assets" parts={[{ label: 'Cash', value: 60 }, { label: 'Shares', value: 25 }, { label: 'Gold', value: 10 }, { label: 'Deposit', value: 5 }]} />
+            <PartsBar label="Assets" format={(v) => `${v}K`} parts={[{ id: 'Cash', label: 'Cash', value: 60, colour: 'k1' }, { id: 'Shares', label: 'Shares', value: 25, colour: 'k2' }, { id: 'Gold', label: 'Gold', value: 10, colour: 'k3' }, { id: 'Deposit', label: 'Deposit', value: 5, colour: 'k4' }]} />
           </div>
         </Card>
       </div>
