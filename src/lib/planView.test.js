@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { lifePlan, potNeededAt } from './lifePlan';
-import { planBand, runsOutYear, shortAtStop, timelineChip, yearRows } from './planView';
+import { planBand, runsOutYear, shortAtStop, sliderMax, timelineChip, yearRows } from './planView';
 
 // A small household: two people to 85, a pot that grows while they work and
 // is spent once they stop. Real returns, today's money.
@@ -132,5 +132,11 @@ describe('timelineChip: how a goal sits on the plan', () => {
   it('names money kept rather than spent, and a goal with no date', () => {
     expect(timelineChip({ target_date: '2030-01-01', counts_in_life_plan: false }, { now, result })).toEqual({ label: 'Kept', tone: 'neutral' });
     expect(timelineChip({ target_date: null }, { now, result })).toEqual({ label: 'No date', tone: 'neutral' });
+  });
+});
+
+describe('sliderMax', () => {
+  it('ends on a round figure just past what it has to reach', () => {
+    expect([900, 10000, 10001, 16500, 44000, 81000].map(sliderMax)).toEqual([1000, 10000, 15000, 20000, 50000, 100000]);
   });
 });

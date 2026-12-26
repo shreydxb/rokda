@@ -174,7 +174,7 @@ describe('stopRange', () => {
 
   it('gives each scenario at the same stop year: lasting to the end, or the year it runs short', () => {
     const [baseline, conservative] = stopRange(basisFor(2050));
-    expect([baseline.key, baseline.label, conservative.key, conservative.label]).toEqual(['baseline', 'Baseline', 'conservative', 'Conservative']);
+    expect([baseline.key, baseline.label, conservative.key, conservative.label]).toEqual(['baseline', 'As expected', 'conservative', 'Weaker markets']);
     for (const r of [baseline, conservative]) {
       const result = lifePlan(basisFor(2050)(r.key).args);
       expect(r).toMatchObject({ endYear: 2075, lasts: result.lasts, shortYear: result.shortYear, shortWorking: false });
@@ -422,5 +422,44 @@ describe('cash and the rupee', () => {
       expect(o.rows[o.rows.length - 1].year).toBe(drift.endYear);
     }
     expect(drift.weaker.rows.length).toBe(drift.steady.rows.length);
+  });
+});
+
+// Plan's sliders (docs/decisions.md, "Plan answers as you drag"): each is a
+// what-if on the same basis, so what a slider says is what the plan would say
+// with that figure saved.
+describe('lifePlanBasis: the sliders', () => {
+  const people = [{ id: 'm1', name: 'Alex', birthYear: 1990, lifeExpectancy: 85 }];
+  const base = { people, assumptions: { nominal_return_pct: 6, inflation_pct: 2.5 }, inputs: { ready: true, source: 'actual', monthlySaving: 5000, annualSpend: 120000 }, startNetWorth: 500000, startYear: 2027 };
+  const loan = { id: 'l', name: 'Car', balance: 24000, monthly: 1000, months: 24, inNetWorth: true };
+
+  it('saves what a slider says instead of what the records do', () => {
+    expect(lifePlanBasis(base).args.annualSaving).toBe(60000);
+    expect(lifePlanBasis({ ...base, saving: 8000 }).args.annualSaving).toBe(96000);
+    // Nothing a month is a choice too.
+    expect(lifePlanBasis({ ...base, saving: 0 }).args.annualSaving).toBe(0);
+  });
+
+  it('spends what a slider says after work, exactly as a saved figure would', () => {
+    const tried = lifePlanBasis({ ...base, loans: [loan], spend: 90000 });
+    const saved = lifePlanBasis({ ...base, loans: [loan], assumptions: { ...base.assumptions, retirement_annual_spend: 90000 } });
+    expect(tried.spendChoice).toMatchObject({ key: 'custom', value: 90000 });
+    expect(tried.args.retireSpend).toBe(saved.args.retireSpend);
+    expect(tried.args.freedFromSpend).toBe(saved.args.freedFromSpend);
+  });
+
+  it('moves every scenario with the return, exactly as a saved one would', () => {
+    const saved = { ...base, assumptions: { nominal_return_pct: 8, inflation_pct: 2.5 } };
+    for (const fcSet of ['baseline', 'conservative', 'optimistic']) {
+      expect(lifePlanBasis({ ...base, returnPct: 8, fcSet }).args).toEqual(lifePlanBasis({ ...saved, fcSet }).args);
+    }
+  });
+
+  it('gives the spending work stops on: today’s less the loans cleared by then, any other figure as it is', () => {
+    const at = (over) => lifePlanBasis({ ...base, loans: [loan], ...over }).spendAtStop;
+    // 12,000 a year of instalments, in today's money the year they end.
+    expect(at({ stopOverride: 2050 })).toBeCloseTo(120000 - 12000 / 1.025 ** 2, 6);
+    expect(at({ stopOverride: 2027 })).toBe(120000);
+    expect(at({ spend: 90000 })).toBe(90000);
   });
 });

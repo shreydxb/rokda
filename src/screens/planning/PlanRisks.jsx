@@ -25,7 +25,7 @@ export default function PlanRisks({ stress, drift, money }) {
       {fall ? (
         <RiskCard
           title="If markets fall"
-          info={`The pot loses ${FALL_WORDS} after inflation over the two years from the year work stops, about what a mixed pot lost in a bad stretch such as 2008, then earns Baseline's return. Always on Baseline, so caution is not counted twice.${
+          info={`The pot loses ${FALL_WORDS} after inflation over the two years from the year work stops, about what a mixed pot lost in a bad stretch such as 2008, then earns the return as expected. Never on top of weaker markets as well, which would count caution twice.${
             fall.lasts ? '' : fall.earliest !== null ? ` To weather it, work would stop in ${fall.earliest}.` : ' No stop year weathers it with the plan as it is.'
           }`}
           hit={fall}
@@ -61,7 +61,7 @@ function RupeeCard({ drift, money }) {
   return (
     <RiskCard
       title="If the rupee weakens"
-      info={`The rupee loses ${pct(drift.drift)} of its value against the dirham every year from this one, about its pace against the dollar, and so the dirham, over the past twenty years, with nothing in rupees making up for it. The plan counts ${andList(what)}: ${andList(effects)}. Always on Baseline.`}
+      info={`The rupee loses ${pct(drift.drift)} of its value against the dirham every year from this one, about its pace against the dollar, and so the dirham, over the past twenty years, with nothing in rupees making up for it. The plan counts ${andList(what)}: ${andList(effects)}. The return is as expected.`}
       hit={drift.weaker}
       steady={drift.steady}
       endYear={drift.endYear}

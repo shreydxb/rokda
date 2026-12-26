@@ -344,7 +344,30 @@ test('phone: every control is big enough for a finger', async ({ page }, testInf
   }
 });
 
-// Planning on a phone (Planning audit, 3.16): Plan stacks the stop year over
+// Plan's sliders (docs/decisions.md, "Plan answers as you drag"): the year
+// follows the pointer, and the slider stays under it while the page answers.
+test('dragging a slider on Plan moves the year, and nothing moves the slider', async ({ page }, testInfo) => {
+  await stubSupabase(page, { tables: { transactions: closedMonthsOfHistory() } });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await gotoReady(page, '/planning');
+  const saving = page.getByRole('slider', { name: 'Save each month' });
+  const answer = page.locator('.pl-answer');
+  const before = { text: await answer.textContent(), box: await saving.boundingBox() };
+  const y = before.box.y + before.box.height / 2;
+  await page.mouse.move(before.box.x + before.box.width * 0.5, y);
+  await page.mouse.down();
+  await page.mouse.move(before.box.x + before.box.width * 0.75, y, { steps: 5 });
+  await page.mouse.move(before.box.x + before.box.width * 0.95, y, { steps: 5 });
+  await expect(answer).not.toHaveText(before.text);
+  expect((await saving.boundingBox()).y, 'the slider stays where it was').toBe(before.box.y);
+  await page.mouse.up();
+  await page.screenshot({ path: testInfo.outputPath('plan-dragged.png'), fullPage: true });
+  expect((await horizontalOverflow(page)).documentOverflow).toBe(false);
+  await page.getByRole('button', { name: 'Put everything back' }).click();
+  await expect(answer).toHaveText(before.text);
+});
+
+// Planning on a phone (Planning audit, 3.16): Plan stacks its figures over
 // the chart, and the goal tables scroll inside their cards rather than
 // pushing the page sideways (the revamp, phase 6).
 test('phone: Plan stacks, and the goal tables stay inside the page', async ({ page }, testInfo) => {

@@ -3,13 +3,11 @@ import { monthKeyLabel } from '../../lib/forecast';
 import { Chip, InfoButton } from '../../design-system/kit';
 import BasisEditor from './BasisEditor';
 
-// Plan's strip, one line (the revamp, phase 6; design/prototype plan-strip):
-// the basis the plan rests on in a few words, with its figures and Change;
-// then the scenario, the spending after work and the rates. Why that basis,
-// and since when, is behind the basis's (i) (Planning audit, 2.9: a plan
-// never passes for a record, nor the records for the plan); what the plan
-// assumes beyond the rates is behind theirs. `inputs` is forecastInputs';
-// amounts are a month, in today's money.
+// Under Plan's sliders, the basis they start from in a few words, with its
+// figures and Change. Why that basis, and since when, is behind its (i)
+// (Planning audit, 2.9: a plan never passes for a record, nor the records for
+// the plan). `inputs` is forecastInputs'; amounts are a month, in today's
+// money.
 
 // The basis in words: a few for the strip, and the whole of it for its (i).
 function basisWords(inputs, money) {
@@ -46,30 +44,15 @@ function basisWords(inputs, money) {
   };
 }
 
-export default function PlanStrip({
-  inputs,
-  householdId,
-  assumptions,
-  onSaved,
-  money,
-  scenarios,
-  scenario,
-  onScenario,
-  spendOptions,
-  spendKey,
-  onSpend,
-  rates,
-  assumptionsText = null,
-  householdOnly = false,
-}) {
+export default function PlanStrip({ inputs, householdId, assumptions, onSaved, money, householdOnly = false }) {
   const [editing, setEditing] = useState(false);
   if (!inputs) return null;
   const words = basisWords(inputs, money);
   return (
-    <section className="ds-card pl-strip" aria-label="What the plan rests on">
-      <div className="pl-strip-row">
+    <>
+      <div className="pl-strip" role="group" aria-label="What the plan rests on">
         <span className="pl-basis">
-          <span className="ds-muted">Basis</span>
+          <span className="ds-muted">Today’s figures from</span>
           <b>{words.kind}</b>
           {inputs.ready && <span className="pl-ink2">{` · spending ${money.fmt(inputs.avgMonthlySpend)} · saving ${money.fmtBalance(inputs.monthlySaving)} a month`}</span>}
         </span>
@@ -81,24 +64,6 @@ export default function PlanStrip({
         )}
         <InfoButton about="the basis">{words.full}</InfoButton>
         {householdOnly && <Chip>Household</Chip>}
-      </div>
-      <div className="pl-strip-row">
-        <select className="ds-select ds-select-sm" aria-label="Scenario" value={scenario} onChange={(e) => onScenario(e.target.value)}>
-          {scenarios.map((s) => (
-            <option key={s.key} value={s.key}>
-              {s.label}
-            </option>
-          ))}
-        </select>
-        <select className="ds-select ds-select-sm" aria-label="Spending after work" value={spendKey} onChange={(e) => onSpend(e.target.value)}>
-          {spendOptions.map((o) => (
-            <option key={o.key} value={o.key}>
-              {`${o.label} · ${money.fmtCompact(o.value)} a year`}
-            </option>
-          ))}
-        </select>
-        <span className="ds-muted pl-rates">{rates}</span>
-        {assumptionsText && <InfoButton about="the assumptions">{assumptionsText}</InfoButton>}
       </div>
       {editing && (
         <BasisEditor
@@ -112,6 +77,6 @@ export default function PlanStrip({
           }}
         />
       )}
-    </section>
+    </>
   );
 }

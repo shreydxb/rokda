@@ -352,7 +352,7 @@ export function scenarioSets(assumptions, defaults = PLANNING_DEFAULTS) {
     // says so (Planning audit, 1.3).
     baseline: {
       key: 'baseline',
-      label: 'Baseline',
+      label: 'As expected',
       saved: assumptionsSaved(assumptions),
       meta: assumptionsSaved(assumptions) ? 'Your saved assumptions' : 'Defaults, nothing saved',
       nominalPct: nominal,
@@ -360,14 +360,14 @@ export function scenarioSets(assumptions, defaults = PLANNING_DEFAULTS) {
     },
     conservative: {
       key: 'conservative',
-      label: 'Conservative',
+      label: 'Weaker markets',
       meta: 'Derived from Baseline · not edited',
       nominalPct: Math.max(0, nominal - 2),
       inflationPct: inflation + 1,
     },
     optimistic: {
       key: 'optimistic',
-      label: 'Optimistic',
+      label: 'Stronger markets',
       meta: 'Derived from Baseline · not edited',
       nominalPct: nominal + 2,
       inflationPct: Math.max(0, inflation - 1),

@@ -27,7 +27,7 @@ import { lifePlanBasis, lifePlanStop, loansInSpending, planPeople } from './life
 //   loans          the loans paid out of spending (loansInSpending);
 //   people         the people planned for (planPeople);
 //   basis(whatIfs) the Life plan's basis (lifePlanBasis), with a tab's what-ifs
-//                  (fcSet, stopOverride, spendKind);
+//                  (fcSet, stopOverride, spendKind, saving, spend, returnPct);
 //   stop()         the saved plan's answer (lifePlanStop).
 export function planningModel({ accounts = [], holdings = [], transactions = [], recurring = [], budgets = [], categories = [], data = {}, members = [], household = null, now = new Date() }) {
   const startNetWorth = startingNetWorth(accounts, holdings);

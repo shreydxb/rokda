@@ -30,15 +30,8 @@ const AED = {
 const RECORDED = { ready: true, source: 'actual', monthCount: 3, avgMonthlySpend: 4000, monthlySaving: 6000, basis: null, recordsFrom: null, why: 'not-chosen', recordedMonths: ['2026-06', '2026-07', '2026-08'] };
 const BUDGET = { ready: true, source: 'budget', monthCount: 3, budgetMonths: 4, avgMonthlySpend: 8000, monthlySaving: 1500, basis: 'budget', recordsFrom: null, why: 'chosen', recordedMonths: ['2026-06', '2026-07', '2026-08'] };
 
-const SCENARIOS = [
-  { key: 'baseline', label: 'Baseline' },
-  { key: 'conservative', label: 'Conservative' },
-  { key: 'optimistic', label: 'Optimistic' },
-];
-
-// Plan's strip (the revamp, phase 6): the basis in a few words with its
-// figures, Change, and why behind an (i); then the scenario, the spending and
-// the rates.
+// What Plan's sliders start from: the basis in a few words with its figures,
+// Change, and why behind an (i).
 function renderLine(inputs, assumptions = null, props = {}) {
   const onSaved = vi.fn();
   renderScreen(
@@ -48,13 +41,6 @@ function renderLine(inputs, assumptions = null, props = {}) {
       assumptions={assumptions}
       onSaved={onSaved}
       money={AED}
-      scenarios={SCENARIOS}
-      scenario="baseline"
-      onScenario={() => {}}
-      spendOptions={[{ key: 'today', label: "Today's", value: 48000 }]}
-      spendKey="today"
-      onSpend={() => {}}
-      rates="6.0% return · 2.5% inflation"
       {...props}
     />,
   );
@@ -71,7 +57,7 @@ function why() {
 describe('PlanStrip: what the plan rests on', () => {
   it('says the records, and why and from when behind its (i)', () => {
     renderLine(RECORDED);
-    expect(basis()).toBe('Basisrecorded months · spending 4,000 · saving 6,000 a month');
+    expect(basis()).toBe('Today’s figures fromrecorded months · spending 4,000 · saving 6,000 a month');
     expect(why()).toMatch(/^Recorded months\. The average of the last 3 ended months: spending AED 4,000 and saving AED 6,000 a month\. No basis is chosen/);
     document.body.innerHTML = '';
     renderLine({ ...RECORDED, basis: 'recorded', why: 'chosen', recordsFrom: '2026-06' });
@@ -80,27 +66,27 @@ describe('PlanStrip: what the plan rests on', () => {
 
   it('says the budget, as chosen or standing in, and the records standing in for a missing budget', () => {
     renderLine(BUDGET);
-    expect(basis()).toBe('Basisyour budget · spending 8,000 · saving 1,500 a month');
+    expect(basis()).toBe('Today’s figures fromyour budget · spending 8,000 · saving 1,500 a month');
     expect(why()).toMatch(/^Your budget, as you chose\. Spending AED 8,000 and saving AED 1,500 a month, from your spending budget and savings target over 4 budgeted months\.$/);
     document.body.innerHTML = '';
     renderLine({ ...BUDGET, basis: 'recorded', why: 'few-months', monthCount: 1, recordsFrom: '2026-08' });
-    expect(basis()).toMatch(/^Basisyour budget, for now · /);
+    expect(basis()).toMatch(/^Today’s figures fromyour budget, for now · /);
     expect(why()).toMatch(/You chose recorded months; they take over once three have ended since Aug 2026 · 1 so far\./);
     document.body.innerHTML = '';
     renderLine({ ...RECORDED, basis: 'budget', why: 'no-budget' });
-    expect(basis()).toMatch(/^Basisrecorded months, for now · /);
+    expect(basis()).toMatch(/^Today’s figures fromrecorded months, for now · /);
     expect(why()).toMatch(/^Recorded months, for now\. You chose your budget, but no month has a spending budget, so the last 3 ended months stand in/);
   });
 
   // The fresh review of 6a: spending more than comes in read as saving.
   it('keeps the minus on saving that is below nothing', () => {
     renderLine({ ...RECORDED, monthlySaving: -2000 });
-    expect(basis()).toBe('Basisrecorded months · spending 4,000 · saving −2,000 a month');
+    expect(basis()).toBe('Today’s figures fromrecorded months · spending 4,000 · saving −2,000 a month');
   });
 
   it('says there is no basis yet when a basis was chosen and nothing stands in', () => {
     renderLine({ ready: false, source: null, monthCount: 1, basis: 'budget', why: 'no-budget' });
-    expect(basis()).toBe('Basisnone yet');
+    expect(basis()).toBe('Today’s figures fromnone yet');
     expect(why()).toMatch(/^No basis yet\. You chose your budget, but no month has a spending budget/);
   });
 });
@@ -159,29 +145,7 @@ describe('PlanStrip: a choice not in effect yet stays in view', () => {
   });
 });
 
-describe('PlanStrip: the scenario, the spending and the rates', () => {
-  it('lists the scenarios and the spending with its figure, and says the rates', () => {
-    const onScenario = vi.fn();
-    const onSpend = vi.fn();
-    renderLine(RECORDED, null, {
-      onScenario,
-      onSpend,
-      spendOptions: [
-        { key: 'planned', label: 'Planned', value: 60000 },
-        { key: 'today', label: "Today's", value: 48000 },
-      ],
-    });
-    const scenario = screen.getByRole('combobox', { name: 'Scenario' });
-    expect([...scenario.options].map((o) => o.textContent)).toEqual(['Baseline', 'Conservative', 'Optimistic']);
-    fireEvent.change(scenario, { target: { value: 'conservative' } });
-    expect(onScenario).toHaveBeenCalledWith('conservative');
-    const spend = screen.getByRole('combobox', { name: 'Spending after work' });
-    expect([...spend.options].map((o) => o.textContent)).toEqual(['Planned · 60K a year', "Today's · 48K a year"]);
-    fireEvent.change(spend, { target: { value: 'planned' } });
-    expect(onSpend).toHaveBeenCalledWith('planned');
-    expect(document.querySelector('.pl-strip').textContent).toMatch(/6\.0% return · 2\.5% inflation/);
-  });
-
+describe('PlanStrip: whose it is', () => {
   it('says the plan is the household\'s in one person\'s view', () => {
     renderLine(RECORDED, null, { householdOnly: true });
     expect(screen.getByText('Household')).toBeTruthy();

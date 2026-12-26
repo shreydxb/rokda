@@ -498,7 +498,7 @@ export default function LifePlanEditor({
               })}
             </div>
             <div className="ds-muted pl-hint">
-              Conservative and Optimistic move from these: two points lower or higher, both returns together. The cash held today stays cash at its own return,
+              Weaker and stronger markets move from these: two points lower or higher, both returns together. The cash held today stays cash at its own return,
               in every scenario; the rest earns the return. Returns are a year, before inflation.
             </div>
           </div>
