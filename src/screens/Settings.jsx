@@ -5,6 +5,7 @@ import { useOverviewData } from './useOverviewData';
 import Household from './settings/Household';
 import CategoriesRules from './settings/CategoriesRules';
 import Telegram from './settings/Telegram';
+import BankSms from './settings/BankSms';
 import Backups from './settings/Backups';
 import LoadFailure from './LoadFailure';
 import Freshness from './Freshness';
@@ -16,6 +17,7 @@ const TABS = [
   { id: 'household', label: 'Household' },
   { id: 'categories', label: 'Categories & rules' },
   { id: 'telegram', label: 'Telegram' },
+  { id: 'sms', label: 'Bank SMS' },
   { id: 'backups', label: 'Backups' },
 ];
 
@@ -54,6 +56,7 @@ export default function Settings() {
       )}
       {tab === 'categories' && <CategoriesRules household={household} members={members} data={data} loading={loading} />}
       {tab === 'telegram' && <Telegram household={household} members={members} me={me} loading={loading} reload={reloadHousehold} />}
+      {tab === 'sms' && <BankSms household={household} members={members} me={me} loading={loading} />}
       {tab === 'backups' && <Backups household={household} members={members} data={data} loading={loading} />}
       </ToolsSlot>
     </div>

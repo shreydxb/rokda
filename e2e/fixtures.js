@@ -181,6 +181,11 @@ export const data = {
 
   transaction_edits: [],
 
+  capture_phones: [
+    { id: 'c1c1c1c1-0000-4000-8000-000000000001', household_id: HH, member_id: ME, name: 'A phone with a long name that has to wrap', created_at: ts(monthsAgo(1)), last_message_at: ts(twoDaysAgo), kept: 12, left_out: 3 },
+    { id: 'c1c1c1c1-0000-4000-8000-000000000002', household_id: HH, member_id: PARTNER, name: 'Partner’s iPhone', created_at: ts(twoDaysAgo), last_message_at: null, kept: 0, left_out: 0 },
+  ],
+
   // A recent export and an older drill, so Needs attention has no backup item
   // and Settings -> Backups has a history to lay out.
   backup_records: [

@@ -201,6 +201,7 @@ jobs:
           supabase/functions/_shared/quoteTime.test.ts
           supabase/functions/_shared/redactSecrets.test.ts
           supabase/functions/dividend-refresh/sources.test.ts
+          supabase/functions/sms-capture/index.test.ts
 
   # A migration goes to production on "apply and merge", before the merge
   # (AGENTS.md, "Production"): merged first, the live app would ask for what

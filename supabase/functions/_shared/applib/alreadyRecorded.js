@@ -15,6 +15,9 @@ import { normaliseMerchant } from './merchants.js';
 import { daysBetweenDays, parseDay } from './day.js';
 
 export const ALREADY_RECORDED_DAYS = 14;
+// A captured bank message is dated the day it came, so a record of the same
+// payment is on that day, or a day either side for one typed around midnight.
+const SMS_DAYS = 1;
 
 // Words a name often starts with that say nothing of which shop it is: an
 // article, a place, a payment service in front of the shop's own name. A name
@@ -41,13 +44,15 @@ export function alreadyRecordedAll(items = [], transactions = [], intake = []) {
   const found = new Map();
   const used = new Set();
   for (const item of items) {
-    if (!item?.date_guessed || !item.parsed_account_id || !item.parsed_merchant || item.parsed_amount == null || !item.parsed_date) continue;
+    const sms = item?.source === 'sms';
+    if (!(item?.date_guessed || sms) || !item.parsed_account_id || !item.parsed_merchant || item.parsed_amount == null || !item.parsed_date) continue;
     const amount = Math.abs(Number(item.parsed_amount));
     const key = merchantKey(item.parsed_merchant);
     if (!key || !(amount > 0)) continue;
     const kind = item.parsed_kind ?? 'expense';
     const message = messageOf(item.source_ref);
-    const fromSiblings = new Set(intake.filter((r) => r.transaction_id && message && messageOf(r.source_ref) === message).map((r) => r.transaction_id));
+    // The bank sends one message a payment, so two are never the same one.
+    const fromSiblings = new Set(intake.filter((r) => r.transaction_id && (sms ? r.source === 'sms' : message && messageOf(r.source_ref) === message)).map((r) => r.transaction_id));
     const pasted = parseDay(item.parsed_date);
     let best = null;
     for (const t of transactions) {
@@ -55,7 +60,7 @@ export function alreadyRecordedAll(items = [], transactions = [], intake = []) {
       if (t.account_id !== item.parsed_account_id || !t.occurred_at || kindOf(t) !== kind) continue;
       if (Math.abs(Math.abs(Number(t.amount)) - amount) >= 0.005) continue;
       const before = daysBetweenDays(parseDay(t.occurred_at), pasted);
-      if (before < 0 || before > ALREADY_RECORDED_DAYS) continue;
+      if (sms ? Math.abs(before) > SMS_DAYS : before < 0 || before > ALREADY_RECORDED_DAYS) continue;
       if (merchantKey(t.merchant) !== key) continue;
       if (!best || t.occurred_at > best.occurred_at) best = t;
     }

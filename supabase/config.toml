@@ -36,6 +36,12 @@ verify_jwt = false
 [functions.dividend-refresh]
 verify_jwt = false
 
+# Called by a household phone's automation, which has no login: it sends the
+# phone's own key in X-Rokda-Key, checked in the function before the body is
+# read. The key can only add an Inbox entry.
+[functions.sms-capture]
+verify_jwt = false
+
 # Sign-ups are closed. Rokda is one household's ledger, and its logins are made
 # by hand (dashboard: Authentication -> Users -> Add user). The publishable key
 # ships in every build, so with sign-ups open anyone could make a login with

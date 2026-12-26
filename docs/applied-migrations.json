@@ -912,5 +912,12 @@
   "fingerprint": "f93126eedc47814f76c068b8685e7523",
   "framingFingerprint": "5cc27435b180f0105efc3e4c05980032",
   "fingerprintVersion": 2
+ },
+ {
+  "version": "20261226092127",
+  "name": "sms_capture",
+  "fingerprint": "f7d6c01421f02058c51bf21799160572",
+  "framingFingerprint": "d3eeae18bd83febdb83090cbd179dbfa",
+  "fingerprintVersion": 2
  }
 ]

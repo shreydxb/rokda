@@ -214,7 +214,7 @@ export default function InboxDetail({ item, sender, accounts, members, categorie
           </div>
           <div className="ib-note">
             {sender ? `From ${sender}` : 'Unassigned'} · {ago(item.created_at)}
-            {item.source === 'telegram' ? ' · Telegram' : item.source === 'manual' ? ' · added by hand' : ''}
+            {item.source === 'telegram' ? ' · Telegram' : item.source === 'manual' ? ' · added by hand' : item.source === 'sms' ? ' · Bank SMS' : ''}
           </div>
         </section>
 
@@ -356,7 +356,7 @@ export default function InboxDetail({ item, sender, accounts, members, categorie
               <div className="te-duplicate-title">
                 {`Looks already recorded: ${recorded.merchant ?? 'a record'}, AED ${formatMoney(Math.abs(Number(recorded.amount)), { decimals: 2 })} on ${parseDay(recorded.occurred_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`}
               </div>
-              <div className="te-duplicate-body">The same amount on the same card, recorded in the two weeks before this message. Reject it, unless it was a second charge.</div>
+              <div className="te-duplicate-body">The same amount on the same card, recorded around the same time. Reject it, unless it was a second charge.</div>
             </div>
           )}
           {duplicatePending && (

@@ -806,3 +806,26 @@ describe('A receipt photo that fails to load', () => {
     expect(calls.filter((c) => c.kind === 'link')).toHaveLength(2);
   });
 });
+
+// Bank messages a phone sends (docs/decisions.md, "Bank messages arrive by
+// themselves").
+describe('A captured bank message', () => {
+  const SMS = { ...ITEM, source: 'sms', raw_text: 'Purchase of AED 120.00', parsed_category_id: 'c1', parsed_account_id: 'acc-1', parsed_currency: 'AED', parsed_kind: 'expense', confidence: 0.95, date_guessed: false, created_at: new Date().toISOString() };
+  const recorded = { id: 'tx-9', account_id: 'acc-1', amount: -120, kind: 'expense', merchant: 'Carrefour', occurred_at: '2026-09-05' };
+  const draw = (transactions) =>
+    renderScreen(<Inbox household={{ id: 'hh' }} members={MEMBERS} accounts={ACCOUNTS} categories={[{ id: 'c1', name: 'Groceries', kind: 'expense' }]} data={{ intake: [SMS], categoryRules: [], transactions, fxRates: [], errors: {}, reload: () => Promise.resolve() }} />);
+  beforeEach(() => {
+    calls.length = 0;
+  });
+  it('says where it came from, and is approved with the rest', () => {
+    draw([]);
+    expect(screen.getByText(/ · Bank SMS$/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Approve 1 read cleanly' })).toBeTruthy();
+  });
+  it('is not approved in bulk when the payment is already recorded', () => {
+    draw([recorded]);
+    expect(screen.queryByRole('button', { name: /Approve \d+ read cleanly/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Set aside 1 already recorded' })).toBeTruthy();
+    expect(screen.getByText('0 read cleanly')).toBeTruthy();
+  });
+});
