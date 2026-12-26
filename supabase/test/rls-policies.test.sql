@@ -2253,4 +2253,35 @@ end $$;
 set request.jwt.claim.aal = 'aal2';
 reset role;
 
+-- Net worth by night: read by the household, written only by the job.
+insert into net_worth_days (household_id, day, assets, liabilities) values ('cb000000-0000-0000-0000-000000000001', '2026-12-26', 100, 10);
+set role authenticated;
+set request.jwt.claim.aal = 'aal2';
+set request.jwt.claim.sub = 'ca000000-0000-0000-0000-000000000002';
+do $$
+declare n int;
+begin
+  select count(*) into n from net_worth_days;
+  if (n <> 1) is not false then raise exception 'net worth nights FAILED: a member sees % of 1', n; end if;
+  begin
+    insert into net_worth_days (household_id, day, assets, liabilities) values ('cb000000-0000-0000-0000-000000000001', '2026-12-27', 1, 0);
+    raise exception 'net worth nights FAILED: a member wrote one';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform private.record_net_worth_days();
+    raise exception 'net worth nights FAILED: a member ran the job';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+set request.jwt.claim.sub = 'ca000000-0000-0000-0000-000000000003';
+do $$
+declare n int;
+begin
+  select count(*) into n from net_worth_days;
+  if (n <> 0) is not false then raise exception 'net worth nights FAILED: another household sees %', n; end if;
+  raise notice 'net worth nights ok: read by the household, written only by the job';
+end $$;
+reset role;
+
 rollback;

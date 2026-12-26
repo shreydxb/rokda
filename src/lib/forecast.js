@@ -2,6 +2,7 @@ import { scopedValue } from './scope';
 import { isoDay, monthKey, parseDay } from './day';
 import { applyToIncomeSpend, isTransfer } from './transactionKind';
 import { categoryParts } from './splits';
+import { thinMonthKeys } from './thinMonths';
 import { convertToAed } from './currency';
 import { occurrenceAt, settlesReminder } from './recurring';
 import { PLANNING_DEFAULTS, assumptionsSaved } from './planningDefaults';
@@ -13,6 +14,7 @@ import { PLANNING_DEFAULTS, assumptionsSaved } from './planningDefaults';
 // does, to set dividends beside one member's spending.
 export function closedMonths(transactions, now = new Date(), scopeMemberId = null) {
   const byMonth = new Map();
+  const counts = new Map();
   const currentMonth = monthKey(now);
   for (const t of transactions) {
     // A salary is counted in the month it is for (payMonthTransactions).
@@ -33,7 +35,10 @@ export function closedMonths(transactions, now = new Date(), scopeMemberId = nul
     // A refund nets against spend rather than inflating income, the same as
     // every other consumer of transaction amounts (SHR-252).
     applyToIncomeSpend(t, value, bucket);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
   }
+  // A month nobody kept up with is not one to average (lib/thinMonths.js).
+  for (const key of thinMonthKeys(counts)) byMonth.delete(key);
   // Chronological, so "the last 12 closed months" means the newest twelve
   // rather than whichever twelve happened to be inserted last.
   return new Map([...byMonth.entries()].sort((a, b) => a[0].localeCompare(b[0])));

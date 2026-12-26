@@ -58,34 +58,34 @@ async function renderOverview() {
 }
 
 function kpis(container) {
-  return Object.fromEntries([...container.querySelectorAll('.ov-month .ds-kpi')].map((k) => [k.querySelector('dt').textContent, k.querySelector('.ds-fig').textContent]));
+  return Object.fromEntries([...container.querySelectorAll('.hm-month .hm-tile')].map((k) => [k.querySelector('.hm-label').textContent, k.querySelector('.hm-tile-figure').textContent]));
 }
 
 describe('Overview display currency', () => {
   it('shows income, spent and saved in AED by default', async () => {
     const { container } = await renderOverview();
-    expect(kpis(container)).toMatchObject({ Income: '18,363', Spent: '3,673', Saved: '+14,690' });
-    expect(container.querySelector('.ov-nw .ds-code').textContent).toBe('AED');
+    expect(kpis(container)).toMatchObject({ 'Came in': '18,363', 'Went out': '3,673', Kept: '+14,690' });
+    expect(container.querySelector('.hm-hero .hm-code').textContent).toBe('AED');
   });
 
   it('converts income, spent, saved and the chart along with the net worth', async () => {
     localStorage.setItem('rokda:currency', 'USD');
     const { container } = await renderOverview();
-    expect(container.querySelector('.ov-nw .ds-code').textContent).toBe('USD');
-    expect(kpis(container)).toMatchObject({ Income: '5,000', Spent: '1,000', Saved: '+4,000' });
+    expect(container.querySelector('.hm-hero .hm-code').textContent).toBe('USD');
+    expect(kpis(container)).toMatchObject({ 'Came in': '5,000', 'Went out': '1,000', Kept: '+4,000' });
     // The rate it converts at is said beside the month's figures.
-    expect(container.querySelector('.ov-month').textContent).toMatch(/3\.6725/);
+    expect(container.querySelector('.hm-hero').textContent).toMatch(/3\.6725/);
     expect(container.querySelector('.ov-chart-readout').textContent).toMatch(/Income 5,000/);
   });
 });
 
 // The revamp (phase 3): the cockpit, as the prototype lays it out.
 describe('Overview layout', () => {
-  it('leads with net worth and the month, then To do beside the next 30 days, then the chart, the plan and recent', async () => {
+  it('leads with what needs you, net worth and the month, then spending, what is ahead, the latest, and the plan', async () => {
     const { container } = await renderOverview();
-    const order = [...container.querySelectorAll('.ds-card')].map((c) => c.className.split(' ').find((n) => n.startsWith('ov-')));
-    expect(order).toEqual(['ov-nw', 'ov-month', 'ov-todo', 'ov-next30', 'ov-flow', 'ov-where', 'ov-plan', 'ov-recent']);
-    expect(container.querySelector('.ov-nw').textContent).toMatch(/36,725/);
+    const order = [...container.querySelectorAll('.hm-grid > *')].map((c) => c.className.split(' ').find((n) => /^(hm|ov)-/.test(n)));
+    expect(order).toEqual(['hm-needs', 'hm-hero', 'hm-month', 'hm-days', 'hm-where', 'hm-cash', 'hm-recent', 'ov-flow', 'ov-plan', 'hm-quality']);
+    expect(container.querySelector('.hm-hero').textContent).toMatch(/36,725/);
     // Data quality is one chip beside the date, opening its checks in place.
     const chip = container.querySelector('.ov-quality-chip');
     expect(chip.getAttribute('aria-expanded')).toBe('false');

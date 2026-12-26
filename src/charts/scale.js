@@ -29,6 +29,20 @@ export function niceTicks(min, max, count = 4) {
   return { min: lo, max: hi, ticks };
 }
 
+// Ticks for a line whose level is far from zero (net worth day by day): they
+// hug the line instead of starting at zero, but never closer than a tenth of
+// its level, so a quiet week doesn't read as a crash.
+export function closeTicks(min, max, count = 3) {
+  const middle = (min + max) / 2;
+  const span = Math.max(max - min, Math.abs(middle) * 0.1, 1);
+  const step = niceStep(span, count);
+  const lo = Math.floor((middle - span / 2) / step) * step;
+  const hi = Math.ceil((middle + span / 2) / step) * step;
+  const ticks = [];
+  for (let k = Math.round(lo / step); k <= Math.round(hi / step); k++) ticks.push(Number((k * step).toPrecision(12)));
+  return { min: lo, max: hi, ticks };
+}
+
 // Linear map from a value to a pixel offset from the top of a plot `height`
 // tall, for a domain [min, max].
 export function yScale(min, max, height) {

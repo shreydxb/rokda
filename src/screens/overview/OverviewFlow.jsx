@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
 import { CHART_TITLES, isRunningBucket } from '../overviewMath';
-import { Card } from '../../design-system/kit';
+import { Card, Segmented } from '../../design-system/kit';
 import { PairedColumns } from '../../design-system/charts';
 import { ChartLegend } from '../../charts/Charts';
 import Unread from './Unread';
@@ -12,7 +11,7 @@ import Unread from './Unread';
 // says so instead of drawing zeros. Hover, touch or the arrow keys pick a
 // column; the readout under the chart says its figures, so none is only on
 // hover.
-export default function OverviewFlow({ period, columns, money, now, unread = [] }) {
+export default function OverviewFlow({ period, onPeriod, periods, columns, money, now, unread = [] }) {
   const [pick, setPick] = useState(null);
   if (unread.length > 0) {
     return (
@@ -28,9 +27,7 @@ export default function OverviewFlow({ period, columns, money, now, unread = [] 
       title={CHART_TITLES[period]}
       className="ov-flow"
       right={
-        <Link className="ov-link" to="/money">
-          Activity →
-        </Link>
+        <Segmented label="Period" options={periods} value={period} onChange={onPeriod} />
       }
     >
       <PairedColumns

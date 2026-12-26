@@ -66,10 +66,23 @@
   --series-2: var(--c2);
   --series-3: var(--ink3);
 
-  /* radius: the prototype's soft corners */
-  --radius: 10px;
-  --radius-sm: 7px;
-  --radius-md: 8px;
+  /* What a thing is: a spending group, a kind of asset (lib/categoryLook.js,
+     lib/madeOf.js). Eight hues in an order checked for colour-blind readers
+     on this ground, and a grey for the rest; never a status. */
+  --k1: #338ced;
+  --k2: #e76624;
+  --k3: #00a888;
+  --k4: #d28e05;
+  --k5: #e24d8b;
+  --k6: #0aac23;
+  --k7: #9887ef;
+  --k8: #eb6263;
+  --k0: #7d7c77;
+
+  /* radius: soft corners, softer on a card (the redesign, December 2026) */
+  --radius: 16px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
 
   /* motion */
   --ease: 140ms;
@@ -107,5 +120,14 @@
   --warn: #8a5a00;
   --warn-soft: #fbf1dc;
   --warn-mark: #d9982b;
+  --k1: #257de0;
+  --k2: #f47230;
+  --k3: #00b894;
+  --k4: #f2a600;
+  --k5: #ee7fac;
+  --k6: #008a17;
+  --k7: #6a4ce2;
+  --k8: #ec4647;
+  --k0: #85847f;
   --shadow: 0 16px 40px rgba(22, 22, 22, 0.14);
 }

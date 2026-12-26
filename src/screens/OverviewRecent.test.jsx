@@ -57,7 +57,7 @@ afterEach(() => {
 });
 
 describe('Overview: recent activity', () => {
-  it('shows the five newest records and links to the rest in Activity', async () => {
+  it('shows the seven newest records and links to the rest in Activity', async () => {
     const { default: Overview } = await import('./Overview');
     renderScreen(
       <MemoryRouter initialEntries={['/']}>
@@ -67,11 +67,11 @@ describe('Overview: recent activity', () => {
         </Routes>
       </MemoryRouter>,
     );
-    const section = screen.getByRole('region', { name: 'Recent' });
-    expect([...section.querySelectorAll('.ov-recent-row')].map((r) => r.querySelector('.ov-recent-main').textContent)).toEqual(['Shop 1', 'Shop 2', 'Shop 3', 'Shop 4', 'Shop 5']);
+    const section = screen.getByRole('region', { name: 'Latest' });
+    expect([...section.querySelectorAll('.hm-item-name')].map((r) => r.textContent)).toEqual(['Shop 1', 'Shop 2', 'Shop 3', 'Shop 4', 'Shop 5', 'Shop 6', 'Shop 7']);
     // Every date, not this month only (SHR-424); the person stays the sidebar's.
-    expect(new URLSearchParams(screen.getByText('All records in Activity →').getAttribute('href').split('?')[1]).get('range')).toBe('all');
-    fireEvent.click(screen.getByText('All records in Activity →'));
+    expect(new URLSearchParams(screen.getByText('All records →').getAttribute('href').split('?')[1]).get('range')).toBe('all');
+    fireEvent.click(screen.getByText('All records →'));
     expect(screen.getByText('Activity page')).toBeTruthy();
   });
 
@@ -85,7 +85,7 @@ describe('Overview: recent activity', () => {
         <Overview />
       </MemoryRouter>,
     );
-    const amount = screen.getByRole('region', { name: 'Recent' }).querySelector('.ov-recent-row .ds-num');
+    const amount = screen.getByRole('region', { name: 'Latest' }).querySelector('.hm-item-amount');
     expect(amount.textContent).toBe('−5half of −10');
   });
 });
@@ -149,8 +149,7 @@ describe('Overview: the section links', () => {
       return link.getAttribute('href');
     };
     expect(href('Net worth →')).toBe('/wealth');
-    expect(href('Activity →')).toBe('/money');
-    expect(href('All records in Activity →')).toBe('/money?tab=activity&range=all');
+    expect(href('All records →')).toBe('/money?tab=activity&range=all');
     expect(href('Recurring →')).toBe('/money?tab=recurring');
     expect(screen.getAllByRole('link', { name: 'Budget →' }).every((l) => l.getAttribute('href') === '/money?tab=budget')).toBe(true);
   });

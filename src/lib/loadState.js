@@ -13,6 +13,7 @@ export const SOURCE_LABELS = {
   budgets: 'budgets',
   intake: 'the inbox',
   netWorthSnapshots: 'net-worth history',
+  netWorthDays: 'net worth by night',
   holdings: 'investments',
   holdingHistory: 'holding history',
   holdingTrades: 'trades',

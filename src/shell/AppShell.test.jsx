@@ -179,16 +179,16 @@ describe('AppShell: the account menu', () => {
     });
     expect(screen.queryByRole('dialog', { name: 'Account' })).toBeNull();
     openAccount();
-    fireEvent.mouseDown(screen.getByRole('link', { name: 'Overview' }));
+    fireEvent.mouseDown(screen.getByRole('link', { name: 'Home' }));
     expect(screen.queryByRole('dialog', { name: 'Account' })).toBeNull();
   });
 });
 
 describe('AppShell: the current item', () => {
   const current = () => screen.getAllByRole('link').filter((l) => l.getAttribute('aria-current') === 'page').map((l) => l.textContent);
-  it('is Overview at the root, and only there', () => {
+  it('is Home at the root, and only there', () => {
     shell('/');
-    expect(current()).toEqual(['Overview']);
+    expect(current()).toEqual(['Home']);
   });
   it('follows a screen whatever its tab', () => {
     shell('/wealth?tab=investments');

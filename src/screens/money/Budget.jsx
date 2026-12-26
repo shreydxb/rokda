@@ -12,6 +12,8 @@ import { UNCATEGORISED } from '../../lib/activityLink';
 import { rowDateLabel } from '../../lib/activity';
 import { Avatar, Card, Chip, EmptyState, InfoButton, MonthStepper, ProgressBar, Segmented } from '../../design-system/kit';
 import BudgetEditor from './BudgetEditor';
+import CarryBudget from './CarryBudget';
+import { budgetToCarry } from '../../lib/budgetCarry';
 import { categoryOwner, householdShare } from '../../lib/share';
 import { neverLoaded } from '../../lib/loadState';
 import Withheld from '../planning/Withheld';
@@ -163,6 +165,7 @@ function MonthView({ year, month, budgets, allBudgets = budgets, recurring = [],
   // test holds the two equal.
   const track = monthBudgetTrack({ budgets: rows, categories, transactions, year, month, scopeMemberId, now });
   const outlook = track ? monthOutlook({ spent: track.spent, limit: track.budgeted, pace, bills }) : null;
+  const carry = budgetToCarry({ budgets: allBudgets, categories, year, month });
   const record = trackRecord({ budgets: allBudgets, categories, transactions, year, month, scopeMemberId, now });
   const unbudgeted = notBudgeted({ budgets, categories, transactions, year, month, scopeMemberId, now });
 
@@ -171,6 +174,14 @@ function MonthView({ year, month, budgets, allBudgets = budgets, recurring = [],
       {rows.length === 0 ? (
         <Card>
           <EmptyState title="No budget set" body={`Nothing budgeted for ${monthLabel} yet.`} action={{ label: 'Set a budget', onClick: () => onEdit(null) }} />
+          {carry && (
+            <div className="bud-carry">
+              <CarryBudget carry={carry} onSaved={reload} />
+              <span>
+                {carry.lines} limits{carry.until && `, for every month left in ${carry.until}`}. You can change any of them after.
+              </span>
+            </div>
+          )}
         </Card>
       ) : (
         <>

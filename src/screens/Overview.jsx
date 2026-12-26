@@ -5,16 +5,19 @@ import { useHousehold } from '../lib/useHousehold';
 import { useScope } from '../lib/ScopeContext';
 import { resolveScopeMemberId } from '../lib/scope';
 import { expectedIncome } from '../lib/expectedIncome';
-import { buildNetWorthSeries, changeCaption, changeOverMonths } from '../lib/netWorth';
 import { buildAttentionItems } from '../lib/attention';
 import { buildTodo } from '../lib/todo';
-import { monthActualsByCategory, monthBudgetTrack, monthSpendBreakdown } from '../lib/budget';
-import { UNCATEGORISED } from '../lib/activityLink';
-import { trailingAverageByCategory } from '../lib/insights';
+import { budgetGroupSpend, monthBudgetTrack, monthPace } from '../lib/budget';
+import { billsInMonth, monthOutlook } from '../lib/budgetInsights';
+import { monthByDay } from '../lib/monthByDay';
+import { budgetToCarry } from '../lib/budgetCarry';
+import { cashAhead } from '../lib/cashAhead';
+import { homeStory } from '../lib/homeStory';
+import { isCashAccount } from '../lib/accounts';
 import { spreadForMonths } from '../lib/spread';
 import { statementRows } from '../lib/statements';
 import { buildDividendInput, needsYou } from '../lib/dividendSummary';
-import { cashCoverStatus } from '../lib/cashCover';
+import { liquidTotalAed } from '../lib/cashCover';
 import { billPaymentInitial, billTransferInitial } from '../lib/transactionForm';
 import { householdToday, isPosted } from '../lib/day';
 import { useMoneyDisplay } from '../lib/CurrencyContext';
@@ -22,41 +25,40 @@ import { supabase } from '../lib/supabaseClient';
 import { useOverviewData } from './useOverviewData';
 import { usePlanningData } from './usePlanningData';
 import { usePlanFigures } from './planning/usePlanFigures';
-import { netWorthSummary, visibleAccounts, periodSummary, buildChartColumns, dataQuality, visibleRows, next30Items, next30Bills } from './overviewMath';
+import { netWorthSummary, visibleAccounts, periodSummary, buildChartColumns, dataQuality, visibleRows, next30Items } from './overviewMath';
 import { neverLoaded } from '../lib/loadState';
 import { unconfirmedAccounts } from '../lib/balance';
-import { Segmented } from '../design-system/kit';
 import OverviewEmpty from './overview/OverviewEmpty';
-import OverviewNetWorth from './overview/OverviewNetWorth';
-import OverviewMonth from './overview/OverviewMonth';
-import OverviewTodo from './overview/OverviewTodo';
-import OverviewNext30 from './overview/OverviewNext30';
 import OverviewFlow from './overview/OverviewFlow';
-import OverviewWhere from './overview/OverviewWhere';
 import OverviewPlan from './overview/OverviewPlan';
-import OverviewRecent from './overview/OverviewRecent';
+import HomeNeeds from './home/HomeNeeds';
+import HomeNetWorth from './home/HomeNetWorth';
+import HomeMonth from './home/HomeMonth';
+import HomeSpending from './home/HomeSpending';
+import HomeCash from './home/HomeCash';
+import HomeRecent from './home/HomeRecent';
+import BalancesSheet from './wealth/BalancesSheet';
 import { QualityChip, QualityPanel } from './overview/OverviewQuality';
 import RecordEditor from './money/RecordEditor';
 import LoadFailure from './LoadFailure';
 import Freshness from './Freshness';
 import './Overview.css';
 import './overview/Cockpit.css';
+import './home/Home.css';
 
 const PERIODS = [
   { id: 'mtd', label: 'Month' },
   { id: 'qtd', label: 'Quarter' },
   { id: 'ytd', label: 'Year' },
 ];
-const RECENT_COUNT = 5;
-// Insights' own window for a category's usual month (money/Insights.jsx).
-const USUAL_MONTHS = 6;
+const RECENT_COUNT = 7;
 // The records a dividend question rests on (wealth/Dividends.jsx).
 const DIVIDEND_SOURCES = ['holdings', 'holdingDividends', 'holdingTrades', 'dividendEvents', 'dividendSplits', 'dividendSpecialParts', 'accounts'];
 
-// Overview, the cockpit (the revamp, phase 3; design/prototype, review
-// S-overview-1 to 12): what needs doing, how the period is going, what the
-// household is worth and whether the plan holds, on one screen. Every figure
-// is one the app already works out elsewhere; this lays them out.
+// Home (the redesign, December 2026; docs/decisions.md, "Home answers three
+// questions a day"): how the month is going, what the household is worth and
+// what is coming, with whatever needs a decision first. Every figure is one
+// the app already works out elsewhere; this lays them out.
 export default function Overview() {
   const navigate = useNavigate();
   const { household, members, me, loading: householdLoading, error: householdError, reload: reloadHousehold } = useHousehold();
@@ -77,6 +79,7 @@ export default function Overview() {
   const [period, setPeriod] = useState('mtd');
   const [qualityOpen, setQualityOpen] = useState(false);
   const [editing, setEditing] = useState(null);
+  const [balancesOpen, setBalancesOpen] = useState(false);
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
 
@@ -109,57 +112,36 @@ export default function Overview() {
   // Arithmetic over balances nobody has confirmed is provisional, and says so
   // rather than presenting itself as the household's position (QA-02).
   const unconfirmed = unconfirmedAccounts(accountRows);
-  const nwSeries = useMemo(() => buildNetWorthSeries(netWorthSnapshots, nw.assets, nw.liabilities, now), [netWorthSnapshots, nw.assets, nw.liabilities, now]);
-  const nwChange1mo = changeOverMonths(nwSeries, 1);
-  // Measured from a close, and named as Wealth names it (SHR-424).
-  const nwChangeCaption = changeCaption(nwChange1mo, netWorthSnapshots, now);
 
   // Totals by month count a payment covering several months a share in each
   // (lib/spread.js); bills and lists keep the payment as it was made.
   const spent = useMemo(() => spreadForMonths(transactions), [transactions]);
-  const p = useMemo(() => periodSummary(spent, period, scopeMemberId, now), [spent, period, scopeMemberId, now]);
+  const p = useMemo(() => periodSummary(spent, 'mtd', scopeMemberId, now), [spent, scopeMemberId, now]);
   // Pay still to come this period, so Income reading 0 before payday says why.
-  const expected = useMemo(() => expectedIncome(recurring, transactions, { kind: period, start: p.start, now, scopeMemberId }), [recurring, transactions, period, p.start, now, scopeMemberId]);
+  const expected = useMemo(() => expectedIncome(recurring, transactions, { kind: 'mtd', start: p.start, now, scopeMemberId }), [recurring, transactions, p.start, now, scopeMemberId]);
   const year = now.getFullYear();
   const month = now.getMonth() + 1;
   // The budget is the household's, so its track is shown to both of you:
   // one person's share against it read as well under budget (fresh review of
   // the cockpit; Budget says the same).
   const budget = useMemo(() => (scope === 'both' ? monthBudgetTrack({ budgets, categories, transactions: spent, year, month, scopeMemberId, now }) : null), [scope, budgets, categories, spent, year, month, scopeMemberId, now]);
+  // What is safe to spend a day, as Budget works it out (money/Budget.jsx).
+  const outlook = useMemo(() => {
+    if (!budget) return null;
+    const catById = new Map(categories.map((c) => [c.id, c]));
+    const rows = budgets.filter((b) => b.year === year && b.month === month);
+    const spend = budgetGroupSpend(spent, rows.map((r) => r.category_id), catById, year, month, scopeMemberId, now);
+    const bills = billsInMonth({ recurring, transactions: spent, groupIds: new Set(spend.groups.keys()), catById, year, month, scopeMemberId, now });
+    return monthOutlook({ spent: budget.spent, limit: budget.budgeted, pace: monthPace(year, month, now), bills });
+  }, [budget, budgets, categories, recurring, spent, year, month, scopeMemberId, now]);
+  // A month with no budget is offered the last one (lib/budgetCarry.js).
+  const carry = useMemo(() => (neverLoaded({ errors, loaded }, ['budgets', 'categories']).length > 0 ? null : budgetToCarry({ budgets: budgets ?? [], categories, year, month })), [errors, loaded, budgets, categories, year, month]);
   const columns = useMemo(() => buildChartColumns(spent, period, scopeMemberId, now), [spent, period, scopeMemberId, now]);
-
-  // Where this month went, and what moved against the usual: Insights' own
-  // figures (lib/insights.js), net of refunds.
-  const catById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
-  const where = useMemo(() => {
-    const actual = monthActualsByCategory(spent, year, month, scopeMemberId, now);
-    const { averages } = trailingAverageByCategory(spent, year, month, USUAL_MONTHS, scopeMemberId);
-    const rows = [...actual.entries()].map(([id, value]) => ({ id, name: catById.get(id)?.name ?? 'Uncategorised', value, usual: averages.get(id) ?? null }));
-    // Spending with no category is a bar of its own, opening those records:
-    // left out, a month whose biggest spend was uncategorised never said so
-    // (the review of the whole revamp).
-    const uncategorised = monthSpendBreakdown(spent, [], year, month, scopeMemberId, now).uncategorised;
-    if (uncategorised > 0) rows.push({ id: UNCATEGORISED, name: 'Uncategorised', value: uncategorised, usual: null });
-    return rows
-      .filter((r) => r.value > 0)
-      .sort((a, b) => b.value - a.value)
-      .slice(0, 5);
-  }, [spent, year, month, scopeMemberId, now, catById]);
+  // The month day by day, against the usual one, and by group.
+  const byDay = useMemo(() => monthByDay({ transactions: spent, categories, scopeMemberId, now }), [spent, categories, scopeMemberId, now]);
   const attention = useMemo(
     () => buildAttentionItems({ transactions, recurring, accounts, holdings, categories, snapshots: netWorthSnapshots, backupRecords, yearlyChecks, scopeMemberId, now }),
     [transactions, recurring, accounts, holdings, categories, netWorthSnapshots, backupRecords, yearlyChecks, scopeMemberId, now]
-  );
-  // What changed: Needs attention's own check of a category running ahead of
-  // its usual pace this month, the finding that left To do (fresh review of
-  // the cockpit: a whole month's average against a month to date misread).
-  const moves = useMemo(
-    () =>
-      attention
-        .filter((a) => a.kind === 'category_anomaly')
-        .map((a) => ({ categoryId: a.categoryId, categoryName: a.name, actual: a.actual, expectedSoFar: a.expectedSoFar, pct: a.actual / a.expectedSoFar - 1 }))
-        .sort((a, b) => b.pct - a.pct)
-        .slice(0, 3),
-    [attention]
   );
   // Statements and dividend questions only from records that loaded: with
   // them unread, every card read "To check" (fresh review of the cockpit), as
@@ -189,12 +171,14 @@ export default function Overview() {
   );
 
   const next30 = useMemo(() => next30Items(recurring, attention, scopeMemberId, now), [recurring, attention, scopeMemberId, now]);
-  // The cash to hand against what is committed is the household's, whoever
-  // is shown, as the bot's morning check is (fresh review of the cockpit).
-  const cover = useMemo(
-    () => (neverLoaded({ errors, loaded }, ['accounts', 'recurring']).length > 0 ? null : cashCoverStatus(accounts, next30Bills(next30Items(recurring, [], null, now), accounts, null, now), { days: 30, today: now })),
+  // The cash ahead is the household's, whoever is shown, as the bot's morning
+  // check is. A bill waiting to be confirmed isn't counted again: it has
+  // usually left the bank.
+  const ahead = useMemo(
+    () => (neverLoaded({ errors, loaded }, ['accounts', 'recurring']).length > 0 ? null : cashAhead({ items: next30Items(recurring, [], null, now), accounts, cash: liquidTotalAed(accounts), now })),
     [errors, loaded, accounts, recurring, now]
   );
+  const missingCash = unconfirmedAccounts(visibleAccounts(accounts, null)).filter(isCashAccount).length;
 
   const quality = useMemo(() => dataQuality(accounts, transactions, now), [accounts, transactions, now]);
   // The four checks behind the Data chip.
@@ -212,19 +196,7 @@ export default function Overview() {
   // among the newest (the review of the whole revamp).
   const recent = [...visibleRows(transactions, scopeMemberId)].filter((t) => isPosted(t, now)).sort((a, b) => (a.occurred_at < b.occurred_at ? 1 : a.occurred_at > b.occurred_at ? -1 : 0)).slice(0, RECENT_COUNT);
 
-  // The goals short of cash join To do once Planning's records arrive, a
-  // moment after Overview's own: counted before then, the title rose as the
-  // page settled (the review of the revamp, phase 3). Until the first read
-  // lands it says it is still checking.
-  const lede = isEmpty
-    ? 'Nothing recorded yet'
-    : planning.loading
-      ? 'Checking what needs a decision…'
-      : todo.length > 0
-      ? `${todo.length} thing${todo.length === 1 ? '' : 's'} need${todo.length === 1 ? 's' : ''} a decision`
-      : todoUnread.length > 0
-        ? 'Couldn’t check everything'
-        : 'All clear';
+  const story = isEmpty ? { before: 'Welcome. Let’s start with what you have', figure: null, after: '', tone: null } : homeStory({ month: byDay, unread: txUnread.length > 0, now, money });
   // The Data chip's checks are about the records and accounts themselves.
   const qualityRead = neverLoaded({ errors, loaded }, ['transactions', 'accounts']).length === 0;
 
@@ -281,23 +253,21 @@ export default function Overview() {
   }
 
   return (
-    <div className="ov ov-cockpit">
+    <div className="ov hm">
       <LoadFailure errors={{ ...errors, ...planning.errors, ...(householdError ? { household: householdError } : {}) }} loadedAt={loadedAt} onRetry={reloadAll} />
       <Freshness
-        title={lede}
-        kicker={
+        title={
           <>
-            <span>{now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })}</span>
-            {!isEmpty && qualityRead && <QualityChip issues={qualityIssues} open={qualityOpen} onToggle={() => setQualityOpen((v) => !v)} />}
+            {story.before}
+            {story.figure && <span className={story.tone ? `ds-${story.tone}` : undefined}>{story.figure}</span>}
+            {story.after}
           </>
         }
+        kicker={<span>{now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</span>}
         tools={
-          <>
-            <Segmented label="Period" options={PERIODS} value={period} onChange={setPeriod} />
-            <button type="button" className="ds-btn ds-btn-primary" onClick={() => setEditing('new')}>
-              + Transaction
-            </button>
-          </>
+          <button type="button" className="ds-btn ds-btn-primary" onClick={() => setEditing('new')}>
+            + Transaction
+          </button>
         }
         loadedAt={loadedAt}
         refreshing={refreshing}
@@ -307,35 +277,68 @@ export default function Overview() {
       {isEmpty ? (
         <OverviewEmpty navigate={navigate} onAddTransaction={() => setEditing('new')} />
       ) : (
-        <div className="ov-bands">
-          {qualityOpen && qualityRead && <QualityPanel qualityOk={qualityOk} quality={quality} accounts={accounts} />}
-          <div className="ov-band ov-band-hero">
-            <OverviewNetWorth
-              scope={scope}
-              me={me}
-              members={members}
-              netWorthTrustworthy={netWorthTrustworthy}
-              money={money}
-              nw={nw}
-              netWorthIsProvisional={unconfirmed.length > 0}
-              unconfirmed={unconfirmed}
-              nwChange1mo={nwChange1mo}
-              nwChangeCaption={nwChangeCaption}
-              series={nwSeries}
-            />
-            <OverviewMonth period={period} p={p} money={money} now={now} expected={expected} budget={budget} unread={txUnread} />
-          </div>
-          <div className="ov-band ov-band-wide">
-            <OverviewTodo rows={todo} money={money} categories={categories} categorise={categorise} markReviewed={markReviewed} onMarkPaid={markPaid} unread={todoUnread} />
-            <OverviewNext30 items={next30} money={money} cover={cover} household={scope !== 'both'} hasRecurring={recurring.length > 0} now={now} unread={recurringUnread} />
-          </div>
-          <div className="ov-band ov-band-wide">
-            <OverviewFlow period={period} columns={columns} money={money} now={now} unread={txUnread} />
-            <OverviewWhere categories={where} moves={moves} money={money} now={now} period={period} unread={txUnread} />
-          </div>
-          {planning.loading ? <div className="ov-skel ov-skel-plan" aria-busy="true" /> : <OverviewPlan f={plan} scope={scope} unread={neverLoaded(sources, ['household'])} onRetry={reloadAll} />}
-          <OverviewRecent recent={recent} money={money} categories={categories} accounts={accounts} scopeMemberId={scopeMemberId} onOpen={(tx) => setEditing(tx)} unread={txUnread} />
+        <div className="hm-grid">
+          <HomeNeeds
+            // Missing balances are asked for once, on net worth itself.
+            rows={unconfirmed.length > 0 && netWorthTrustworthy ? todo.filter((r) => r.id !== 'balances') : todo}
+            money={money}
+            categories={categories}
+            categorise={categorise}
+            markReviewed={markReviewed}
+            onMarkPaid={markPaid}
+            onBalances={() => setBalancesOpen(true)}
+            unread={todoUnread}
+            checking={planning.loading}
+          />
+          <HomeNetWorth
+            scope={scope}
+            me={me}
+            members={members}
+            trustworthy={netWorthTrustworthy}
+            money={money}
+            nw={nw}
+            accounts={accounts}
+            holdings={holdings}
+            scopeMemberId={scopeMemberId}
+            missing={unconfirmed.length}
+            days={data.netWorthDays ?? []}
+            now={now}
+            onBalances={() => setBalancesOpen(true)}
+          />
+          <HomeMonth p={p} money={money} now={now} expected={expected} budget={budget} outlook={outlook} carry={carry} onCarried={reload} household={scope === 'both'} unread={txUnread} />
+          <HomeSpending month={byDay} money={money} now={now} unread={txUnread} />
+          <HomeCash
+            items={next30}
+            ahead={ahead}
+            missingCash={missingCash}
+            money={money}
+            now={now}
+            household={scope !== 'both'}
+            hasRecurring={recurring.length > 0}
+            unread={recurringUnread}
+          />
+          <HomeRecent recent={recent} money={money} categories={categories} accounts={accounts} scopeMemberId={scopeMemberId} onOpen={(tx) => setEditing(tx)} unread={txUnread} />
+          <OverviewFlow period={period} onPeriod={setPeriod} periods={PERIODS} columns={columns} money={money} now={now} unread={txUnread} />
+          {planning.loading ? <div className="ov-skel ov-skel-plan hm-plan" aria-busy="true" /> : <OverviewPlan f={plan} scope={scope} unread={neverLoaded(sources, ['household'])} onRetry={reloadAll} />}
+          {qualityRead && (
+            <div className="hm-quality">
+              <QualityChip issues={qualityIssues} open={qualityOpen} onToggle={() => setQualityOpen((v) => !v)} />
+              {qualityOpen && <QualityPanel qualityOk={qualityOk} quality={quality} accounts={accounts} />}
+            </div>
+          )}
         </div>
+      )}
+
+      {balancesOpen && (
+        <BalancesSheet
+          accounts={accounts}
+          members={members}
+          onClose={() => setBalancesOpen(false)}
+          onSaved={async (n) => {
+            if (n > 0) showToast(`Saved ${n} balance${n === 1 ? '' : 's'}`, null);
+            await reload();
+          }}
+        />
       )}
 
       {editing && (

@@ -1,0 +1,101 @@
+/* Every balance on one sheet (the redesign, December 2026). */
+.bs {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.bs-intro {
+  margin: 0;
+  color: var(--ink2);
+}
+.bs-section {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.bs-section legend {
+  padding: 0 0 6px;
+  font-weight: 600;
+}
+.bs-section legend span {
+  margin-left: 6px;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--ink3);
+}
+.bs-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 176px;
+  gap: 4px 14px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--rule-soft);
+}
+.bs-name {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.bs-was {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--ink3);
+}
+.bs-was.ds-warn-ink {
+  color: var(--warn);
+}
+.bs-field {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-md);
+  background: var(--ground);
+}
+.bs-field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.bs-field:has([aria-invalid='true']) {
+  border-color: var(--neg);
+}
+.bs-field > span {
+  font-size: 12.5px;
+  color: var(--ink3);
+}
+.bs-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  text-align: right;
+  /* 16px keeps an iPhone from zooming the page in when a field is tapped. */
+  font-size: 16px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.bs-error {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--neg);
+}
+.bs-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+.bs-asof {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink2);
+}

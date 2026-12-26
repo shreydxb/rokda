@@ -155,6 +155,8 @@ const SUBVIEWS = [
   // and a member's link drawer opened through its address.
   { name: 'telegram', path: '/settings', tabs: ['Telegram'], expectText: 'Questions that need an answer' },
   { name: 'telegram-link', path: '/settings?tab=telegram&link=22222222-2222-4222-8222-333333333333', tabs: ['Make a new code'], expectText: 'Works once, for 15 minutes.', rpc: { generate_telegram_link_code: '0123456789abcdef0123456789abcdef' } },
+  // Every balance on one sheet, from Home.
+  { name: 'home-balances', path: '/', tabs: ['Update balances'], expectText: 'What do you have today?' },
   { name: 'bank-sms', path: '/settings', tabs: ['Bank SMS'], expectText: '12 to the Inbox, 3 left out' },
   { name: 'bank-sms-android', path: '/settings?tab=sms', tabs: ['+ Phone', 'Add this phone'], expectText: 'Download the settings file', rpc: { add_capture_phone: { id: 'c1c1c1c1-0000-4000-8000-000000000009', key: 'ab'.repeat(32) } } },
   { name: 'categories', path: '/settings', tabs: ['Categories & rules'], expectText: 'When the merchant' },
@@ -182,7 +184,7 @@ const SUBVIEWS = [
   // A note checked once a year, never checked yet: on the note and on
   // Overview's Needs attention (Planning audit, 4.18).
   { name: 'notes-yearly-check', path: '/planning', tabs: ['Notes'], expectText: 'Checked once a year · not checked yet', tables: { household_notes: [YEARLY_NOTE] } },
-  { name: 'overview-yearly-check', path: '/', tabs: [], expectText: 'Protection · Yearly check due', tables: { household_notes: [YEARLY_NOTE] } },
+  { name: 'overview-yearly-check', path: '/', tabs: [/^Show all \d+$/], expectText: 'Yearly check due', tables: { household_notes: [YEARLY_NOTE] } },
   // A policy paid in rupees: Plan puts it through a weakening rupee
   // (Planning audit, 4.19).
   { name: 'plan-rupee', path: '/planning', tabs: [], expectText: 'If the rupee weakens', tables: { independence_income: rupeeIncome } },
@@ -248,7 +250,7 @@ for (const view of SUBVIEWS) {
     const tables = Object.fromEntries(Object.entries(view.tables ?? {}).map(([k, v]) => [k, typeof v === 'function' ? v() : v]));
     await stubSupabase(page, { tables: { ...(view.history === false ? {} : { transactions: closedMonthsOfHistory() }), ...tables }, rpc: view.rpc });
     await gotoReady(page, view.path);
-    for (const tab of view.tabs) await page.getByRole('button', { name: tab, exact: true }).first().click();
+    for (const tab of view.tabs) await page.getByRole('button', { name: tab, exact: typeof tab === 'string' }).first().click();
     await expect(page.locator('.om-main')).toContainText(view.expectText);
 
     const text = (await page.locator('.om-main').innerText()).trim();
@@ -306,10 +308,8 @@ test('phone: the header folds and the decisions start on the first screen', asyn
   const scope = page.getByRole('group', { name: 'Household scope' });
   await expect(scope).toBeHidden();
 
-  // The revamp (phase 3): the decisions are To do, the cockpit's second band;
-  // on a phone it follows net worth and the month, within the first two
-  // screens rather than the first (docs/decisions.md).
-  const attention = await page.locator('.ov-todo').boundingBox();
+  // What needs a decision comes first on Home (the redesign, December 2026).
+  const attention = await page.locator('.hm-needs').boundingBox();
   expect(attention.y, 'To do starts later than the second screen').toBeLessThan(page.viewportSize().height * 2);
 
   const toggle = page.locator('.om-sidetoggle');

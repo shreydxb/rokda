@@ -491,7 +491,7 @@ cannot, because none of those is a row in `public`.
    checkout applies `supabase/config.toml`, which is what keeps all four
    functions on `verify_jwt = false`; deploying any other way gives Telegram,
    and the nightly jobs, a gateway 401 on every call.
-7. **Retarget the scheduled jobs.** The migrations create all five, with the
+7. **Retarget the scheduled jobs.** The migrations create all six, with the
    URL of whichever project built them — so after a restore they call the OLD
    project using the NEW project's credentials, nightly, and cron reports a
    successful dispatch every time.

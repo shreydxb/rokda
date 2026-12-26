@@ -15,7 +15,7 @@ async function open(page, path) {
 const activeTab = (page) => page.locator('.mn-tabs button[data-active="true"]');
 test("Overview's Recurring link opens the Recurring tab, and Back returns", async ({ page }) => {
   await open(page, '/');
-  await page.locator('.ov-next30').getByText('Recurring →').last().click();
+  await page.locator('.hm-cash').getByText('Recurring →').last().click();
   await expect(page).toHaveURL(/\/money\?tab=recurring$/);
   await expect(activeTab(page)).toHaveText('Recurring');
   await page.goBack();
@@ -49,13 +49,10 @@ test("Overview's yearly reminder opens the note that is due", async ({ page }) =
   const due = (n, title) => ({ id: `a3a3a3a3-0000-4000-8000-00000000004${n}`, household_id: 'hh', title, body: `${title} body.`, position: n, updated_by: null, updated_at: '2026-09-28T10:00:00Z', check_yearly: true, checked_on: null });
   await stubSupabase(page, { tables: { household_notes: [due(1, 'Insurance'), due(2, 'Wills')] } });
   await page.goto('/', { waitUntil: 'domcontentloaded' });
-  // To do folds past six items; how many there are depends on the fixtures'
-  // dates (a statement from before the card was added is not listed).
-  // The goals join it last, with Planning's records, and can fold the note
-  // away. The title counts what needs a decision only once they are in, so
-  // the list is whole when this looks for the fold (SHR-449).
-  await expect(page.getByRole('heading', { level: 1, name: /needs? a decision$/ })).toBeVisible({ timeout: 15_000 });
-  const showAll = page.getByRole('button', { name: /^Show all/ });
+  // Home shows three at first. The goals join last, with Planning's records,
+  // so the list is whole once the plan is drawn (SHR-449).
+  await expect(page.getByRole('region', { name: 'Plan' })).toBeVisible({ timeout: 15_000 });
+  const showAll = page.getByRole('region', { name: 'To do' }).getByRole('button', { name: /^Show all/ });
   const wills = page.getByRole('listitem').filter({ hasText: 'Wills' }).getByRole('link', { name: 'Open note' });
   if (await showAll.isVisible()) await showAll.click();
   await wills.click();

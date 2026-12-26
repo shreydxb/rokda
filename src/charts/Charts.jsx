@@ -28,8 +28,8 @@ export function ChartLegend({ items }) {
     <div className="ch-legend">
       {items.map((item) => (
         <span key={item.label} className="ch-key">
-          {item.kind === 'line' ? (
-            <i className="ch-linekey" style={{ borderColor: item.color }} />
+          {item.kind === 'line' || item.kind === 'dash' ? (
+            <i className="ch-linekey" style={{ borderColor: item.color, borderTopStyle: item.kind === 'dash' ? 'dashed' : undefined }} />
           ) : (
             <i className="ch-swatch" style={{ background: item.color }} />
           )}

@@ -14,7 +14,7 @@ import './AppShell.css';
 // its count, because it is the queue worked every day (review N1). It opens
 // the Inbox page (phase 4c).
 const NAV = [
-  { to: '/', label: 'Overview', icon: 'home', end: true },
+  { to: '/', label: 'Home', icon: 'home', end: true },
   { to: '/inbox', label: 'Inbox', icon: 'inbox', inbox: true },
   { to: '/money', label: 'Money', icon: 'wallet' },
   { to: '/wealth', label: 'Wealth', icon: 'chart' },
@@ -131,9 +131,9 @@ export default function AppShell() {
             </div>
           </div>
 
-          <nav className="om-nav-list">
-            {NAV.map((item) => (
-              <Link key={item.label} to={item.to} className={`om-nav${isCurrent(item) ? ' active' : ''}`} aria-current={isCurrent(item) ? 'page' : undefined} onClick={() => setControlsOpen(false)}>
+          <nav className="om-nav-list" aria-label="Main">
+            {[...NAV, { to: '/settings', label: 'Settings', icon: 'settings', last: true }].map((item) => (
+              <Link key={item.label} to={item.to} className={`om-nav${item.last ? ' om-nav-settings' : ''}${isCurrent(item) ? ' active' : ''}`} aria-current={isCurrent(item) ? 'page' : undefined} onClick={() => setControlsOpen(false)}>
                 <Icon name={item.icon} />
                 {item.label}
                 {item.inbox && inboxCount > 0 && (
@@ -144,15 +144,6 @@ export default function AppShell() {
                 )}
               </Link>
             ))}
-            <Link
-              to="/settings"
-              className={`om-nav om-nav-settings${isCurrent({ to: '/settings' }) ? ' active' : ''}`}
-              aria-current={isCurrent({ to: '/settings' }) ? 'page' : undefined}
-              onClick={() => setControlsOpen(false)}
-            >
-              <Icon name="settings" />
-              Settings
-            </Link>
           </nav>
 
           {/* The menu comes after its button in the page, so Tab moves on into
