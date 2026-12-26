@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import Freshness from './Freshness';
+import { SourcesContext } from '../lib/useSources';
 import { loadedLabel } from '../lib/freshness';
 
 describe('loadedLabel', () => {
@@ -48,5 +49,19 @@ describe('Freshness: the page header', () => {
     const tools = screen.getByRole('button', { name: '+ Transaction' });
     const refresh = screen.getByRole('button', { name: 'Refresh' });
     expect(tools.compareDocumentPosition(refresh) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('says Live in place of the time while changes are heard as they happen', () => {
+    const page = (live) => (
+      <SourcesContext.Provider value={{ store: null, live }}>
+        <Freshness title="Money" loadedAt={new Date()} refreshing={false} onRefresh={() => {}} />
+      </SourcesContext.Provider>
+    );
+    const { rerender } = render(page(true));
+    expect(screen.getByText('Live')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Refresh' }).textContent).toBe('');
+    rerender(page(false));
+    expect(screen.queryByText('Live')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Refresh' }).textContent).toMatch(/^\d{2}:\d{2}$/);
   });
 });

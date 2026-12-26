@@ -45,7 +45,7 @@ test('a new transfer is recorded as both sides in one call', async ({ page }) =>
     },
     onRest: (request) => {
       const path = new URL(request.url()).pathname.split('/rest/v1/')[1];
-      if (path === 'rpc/dividend_feed_status') return; // the feed's read, on every open
+      if (['rpc/dividend_feed_status', 'rpc/holding_history'].includes(path)) return; // reads, on every open
       if (request.method() !== 'GET' || path.startsWith('rpc/')) calls.push([path, request.postDataJSON()]);
     },
   });

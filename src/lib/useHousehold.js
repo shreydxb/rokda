@@ -52,11 +52,15 @@ export function useHouseholdLoader(enabled = true) {
     const kept = (s) => s.household && s.forUser === userId;
     setState((s) => (kept(s) ? { ...s, refreshing: true } : { ...EMPTY_STATE, loading: true }));
 
-    const { data: myRows, error } = await supabase
+    // Everyone in the household in one request, the caller included: the
+    // rules show a member their own household's people and nobody else's.
+    // Asking who I am first, and only then who else is here, made every page
+    // wait for two answers before its own reads could start.
+    const { data: rows, error } = await supabase
       .from('household_members')
-      .select('id, household_id, display_name, role, user_id, households(id, name, inr_per_aed, inr_rate_set_at, inr_rate_source, concentration_cap_pct)')
-      .eq('user_id', userId)
-      .limit(1);
+      .select('id, household_id, display_name, role, user_id, telegram_user_id, households(id, name, inr_per_aed, inr_rate_set_at, inr_rate_source, concentration_cap_pct)')
+      .order('created_at')
+      .order('id');
     if (ticket !== latest.current) return;
     inFlightRef.current = false;
 
@@ -68,19 +72,11 @@ export function useHouseholdLoader(enabled = true) {
       setState((s) => (kept(s) ? { ...s, refreshing: false, error } : { ...EMPTY_STATE, error }));
       return;
     }
-    if (!myRows?.length) {
+    const me = rows?.find((row) => row.user_id === userId);
+    if (!me) {
       setState({ ...EMPTY_STATE, notAMember: true });
       return;
     }
-
-    const me = myRows[0];
-    inFlightRef.current = true;
-    const { data: roster, error: rosterError } = await supabase
-      .from('household_members')
-      .select('id, display_name, role, user_id, telegram_user_id')
-      .eq('household_id', me.household_id);
-    if (ticket !== latest.current) return;
-    inFlightRef.current = false;
     loadedAtRef.current = new Date();
 
     setState({
@@ -96,11 +92,9 @@ export function useHouseholdLoader(enabled = true) {
         // next load (outside review, E-04).
         concentration_cap_pct: me.households?.concentration_cap_pct ?? null,
       },
-      // Falling back to just yourself would quietly hide a partner. Say the
-      // roster failed instead.
-      members: rosterError ? [me] : (roster ?? [me]),
+      members: rows.filter((row) => row.household_id === me.household_id),
       me,
-      error: rosterError ?? null,
+      error: null,
       notAMember: false,
       forUser: userId,
     });

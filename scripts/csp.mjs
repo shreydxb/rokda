@@ -13,8 +13,8 @@
 // are built from it. Pinning the project rather than allowing
 // https://*.supabase.co matters: after a script injection, a wildcard would
 // let the page send the household's data to any Supabase project, including
-// one an attacker made for the purpose. The app makes no realtime
-// subscriptions, so there is no wss origin.
+// one an attacker made for the purpose. The same project is allowed over wss
+// for the announcements an open page listens to (src/lib/SourcesProvider.jsx).
 //
 // Directives a <meta> policy cannot carry (frame-ancestors, report-uri) are
 // set as headers in public/_headers instead; Chrome logs an error for each
@@ -41,17 +41,16 @@ export function contentSecurityPolicy(supabaseUrl) {
     // another origin. This is the directive that makes an injected <script>
     // or inline handler inert.
     ['script-src', "'self'"],
-    // 'unsafe-inline' for styles only: the Google Fonts stylesheet is
-    // cross-origin, and React's style props are applied through the CSSOM,
-    // which a policy does not govern, but a future <style> element would be.
-    // Inline styles cannot run code.
-    ['style-src', "'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
-    ['font-src', "'self'", 'https://fonts.gstatic.com'],
+    // 'unsafe-inline' for styles only: React's style props are applied
+    // through the CSSOM, which a policy does not govern, but a future <style>
+    // element would be. Inline styles cannot run code.
+    ['style-src', "'self'", "'unsafe-inline'"],
+    ['font-src', "'self'"],
     // data: for small images Vite inlines into the CSS. The project origin
     // for receipt photos in the Inbox: an <img> whose src is a signed
     // Storage URL on the Supabase origin, which connect-src does not cover.
     ['img-src', "'self'", 'data:', ...(origin ? [origin] : [])],
-    ['connect-src', "'self'", ...(origin ? [origin] : [])],
+    ['connect-src', "'self'", ...(origin ? [origin, origin.replace(/^http/, 'ws')] : [])],
     ['object-src', "'none'"],
     ['base-uri', "'self'"],
     ['form-action', "'self'"],

@@ -67,7 +67,7 @@ export default function Overview() {
   const scopeMemberId = resolveScopeMemberId(scope, me, members);
   const money = useMoneyDisplay(household);
 
-  const data = useOverviewData(household?.id, { debts: false });
+  const data = useOverviewData(household?.id, { home: true });
   const { loading: dataLoading, accounts, transactions, categories, recurring, budgets, netWorthSnapshots, holdings, backupRecords, yearlyChecks, statementReconciliations, errors, loaded, loadedAt, refreshing, reload } = data;
   // The Plan strip's records, read beside Overview's own (the revamp, phase 3).
   const planning = usePlanningData(household?.id, { notes: false });

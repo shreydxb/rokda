@@ -241,7 +241,7 @@ function sessionFor(aal, factors) {
  */
 // `rpc` answers a database function by name with the JSON given (the trade
 // previews and saves, say); any other function answers null, as before.
-export async function stubSupabase(page, { empty = false, tables = {}, failReads = [], failWrites = [], aal = 'aal2', factors = [VERIFIED_FACTOR], onRest = () => {}, rpc = {} } = {}) {
+export async function stubSupabase(page, { empty = false, tables = {}, failReads = [], failWrites = [], aal = 'aal2', factors = [VERIFIED_FACTOR], onRest = () => {}, rpc = {}, live = true } = {}) {
   // aal2 with an authenticator: a member who has passed the second step of
   // signing in. aal1 is a password-only session, which the app must not let
   // past its two-step screen (src/screens/TwoStep.jsx).
@@ -256,13 +256,20 @@ export async function stubSupabase(page, { empty = false, tables = {}, failReads
     localStorage.setItem('sb-e2e-auth-token', JSON.stringify(session));
   }, SESSION);
 
-  // Web fonts are stubbed rather than fetched. Otherwise the suite needs
-  // internet access to pass, and fails with a console error in any sandbox
-  // whose egress is restricted -- a failure about the network, dressed up as a
-  // failure about the app. Layout is measured in fallback fonts as a result,
-  // so this suite is for structure and overflow, not letter-exact spacing.
-  await page.route(/fonts\.(googleapis|gstatic)\.com/, (route) =>
-    route.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+  // The household's private channel, as Supabase Realtime answers it: joined,
+  // kept alive, and then only what the test announces. `live: false` is a
+  // project where it cannot be joined.
+  const lines = [];
+  await page.routeWebSocket('**/realtime/v1/websocket**', (socket) => {
+    socket.onMessage((message) => {
+      const [joinRef, ref, topic, event] = JSON.parse(message);
+      if (!['phx_join', 'heartbeat', 'phx_leave'].includes(event)) return;
+      const joined = event !== 'phx_join' || live;
+      if (event === 'phx_join' && live) lines.push({ socket, topic });
+      socket.send(JSON.stringify([joinRef, ref, topic, 'phx_reply', joined ? { status: 'ok', response: {} } : { status: 'error', response: { reason: 'Unauthorized' } }]));
+    });
+  });
+  const announce = (table) => lines.forEach(({ socket, topic }) => socket.send(JSON.stringify([null, null, topic, 'broadcast', { type: 'broadcast', event: 'changed', payload: { table } }])));
 
   await page.route('**/auth/v1/**', async (route) => {
     const url = route.request().url();
@@ -299,6 +306,13 @@ export async function stubSupabase(page, { empty = false, tables = {}, failReads
           return route.fulfill({ status: 404, json: { code: 'P0002', message: `transaction ${p_id} not found`, details: null, hint: null } });
         }
       }
+      // Each holding's days in one row, as the function gives them.
+      if (name === 'holding_history' && !rpc[name]) {
+        if (failReads.includes('holding_value_history')) return route.fulfill(timeout);
+        const points = [...(dataset.holding_value_history ?? [])].sort((a, b) => (a.as_of < b.as_of ? -1 : 1));
+        const held = [...new Set(points.map((p) => p.holding_id))].sort();
+        return route.fulfill({ json: held.map((id) => ({ holding_id: id, days: points.filter((p) => p.holding_id === id).map((p) => p.as_of), values: points.filter((p) => p.holding_id === id).map((p) => p.value_aed) })) });
+      }
       return route.fulfill({ json: rpc[name] ?? null });
     }
 
@@ -320,10 +334,14 @@ export async function stubSupabase(page, { empty = false, tables = {}, failReads
       return route.fulfill({ status: 200, json: wantsObject ? {} : [] });
     }
 
-    const rows = (dataset[table] ?? []).map(EMBEDDED[table] ?? ((r) => r));
+    // The page asked for, as PostgREST gives it: the app asks for a long
+    // table's first pages together.
+    const from = Number(url.searchParams.get('offset') ?? 0);
+    const rows = (dataset[table] ?? []).slice(from, from + Number(url.searchParams.get('limit') ?? 1000)).map(EMBEDDED[table] ?? ((r) => r));
     if (wantsObject) return route.fulfill({ json: rows[0] ?? null });
     return route.fulfill({ json: rows, headers: { 'content-range': `0-${Math.max(rows.length - 1, 0)}/${rows.length}` } });
   });
+  return { announce };
 }
 
 // Picks a household scope, display currency or theme in the shell. On a

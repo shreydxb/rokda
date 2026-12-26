@@ -47,7 +47,6 @@ function stock() {
 }
 
 const { default: InboxPage } = await import('./InboxPage');
-const { INBOX_COUNT_EVENT } = await import('../shell/useInboxCount');
 
 // The Inbox as its own page (the revamp, phase 4c; design/prototype Inbox):
 // its count in the title, bulk approval in the header beside Refresh.
@@ -67,26 +66,12 @@ describe('Inbox page', () => {
     expect(bulk.closest('.fresh-row')).not.toBeNull();
   });
 
-  it('tells the sidebar how many wait', async () => {
-    const seen = [];
-    const listen = (e) => seen.push(e.detail);
-    window.addEventListener(INBOX_COUNT_EVENT, listen);
-    open();
-    await waitFor(() => expect(seen.at(-1)).toBe(2));
-    window.removeEventListener(INBOX_COUNT_EVENT, listen);
-  });
-
   // The fresh review of 4c: an Inbox not read yet is not an empty one.
-  it('says no count, and tells the sidebar none, until the Inbox has been read', async () => {
+  it('says no count until the Inbox has been read', async () => {
     responses.set('intake', failed);
-    const seen = [];
-    const listen = (e) => seen.push(e.detail);
-    window.addEventListener(INBOX_COUNT_EVENT, listen);
     open();
     await screen.findByText('Couldn’t load the inbox.');
-    window.removeEventListener(INBOX_COUNT_EVENT, listen);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Inbox');
-    expect(seen).toEqual([]);
   });
 
   // SHR-432: the page read all of Overview's tables, waited for every one,

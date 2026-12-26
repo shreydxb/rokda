@@ -1,3 +1,4 @@
+import { readFileSync, readdirSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { act } from 'react';
@@ -35,24 +36,46 @@ vi.mock('../lib/supabaseClient', () => ({
   },
 }));
 
-const { useOverviewData, usePlanningInputs, PLANNING_INPUT_KEYS } = await import('./useOverviewData');
+const { useOverviewData, usePlanningInputs, NOT_ON_HOME, OVERVIEW_SOURCE_KEYS, PLANNING_INPUT_KEYS } = await import('./useOverviewData');
 const { anyFailed, failedSources, failureMessage, neverLoaded } = await import('../lib/loadState');
 
 const HOLDING = { id: 'h1', name: 'VWRA', value_aed: 10_000, is_shared: true };
 
 // QA-10 / SHR-251: hooks turned a failed query into an empty array, so a failed
 // holdings fetch looked exactly like "no investments".
-describe('debts on Overview', () => {
-  it('are left out when asked, and read otherwise (SHR-441)', async () => {
+describe('what Home waits for', () => {
+  it('is what it shows: the rest is read behind it (SHR-441)', async () => {
     reads.length = 0;
-    const without = renderHook(() => useOverviewData('household-1', { debts: false }));
-    await waitFor(() => expect(without.result.current.loading).toBe(false));
-    expect(reads).not.toContain('debts');
-    without.unmount();
+    const home = renderHook(() => useOverviewData('household-1', { home: true }));
+    await waitFor(() => expect(home.result.current.loading).toBe(false));
+    for (const table of ['debts', 'rpc:holding_history', 'tax_returns', 'intake']) expect(reads).not.toContain(table);
+    home.unmount();
 
-    const withDebts = renderHook(() => useOverviewData('household-1'));
-    await waitFor(() => expect(withDebts.result.current.loading).toBe(false));
+    const all = renderHook(() => useOverviewData('household-1'));
+    await waitFor(() => expect(all.result.current.loading).toBe(false));
     expect(reads.filter((table) => table === 'debts')).toHaveLength(1);
+  });
+
+  // A record Home used but did not ask for would read as "none", in silence.
+  it('leaves out nothing its page uses', () => {
+    const files = ['src/screens/Overview.jsx', ...['overview', 'home'].flatMap((dir) => readdirSync(`src/screens/${dir}`).filter((f) => f.endsWith('.jsx') && !f.includes('.test.')).map((f) => `src/screens/${dir}/${f}`))];
+    const text = files.map((f) => readFileSync(f, 'utf8')).join('\n');
+    expect(NOT_ON_HOME.every((key) => OVERVIEW_SOURCE_KEYS.includes(key))).toBe(true);
+    // Debts are there too, from Planning's records.
+    expect(NOT_ON_HOME.filter((key) => key !== 'debts' && new RegExp(`\\b${key}\\b`).test(text))).toEqual([]);
+  });
+});
+
+describe('holding history', () => {
+  it('arrives as one row a holding and is read as one point a day', async () => {
+    responses.set('rpc:holding_history', { data: [{ holding_id: 'h1', days: ['2026-12-01', '2026-12-02'], values: [10, 20.5] }], error: null });
+    const { result } = renderHook(() => useOverviewData('household-1'));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.holdingHistory).toEqual([
+      { holding_id: 'h1', as_of: '2026-12-01', value_aed: 10 },
+      { holding_id: 'h1', as_of: '2026-12-02', value_aed: 20.5 },
+    ]);
+    responses.clear();
   });
 });
 

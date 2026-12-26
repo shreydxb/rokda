@@ -17,9 +17,9 @@
   color-scheme: dark;
 
   /* type */
-  --font-ui: 'Geist', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-ui: 'Geist Variable', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --font-fig: var(--font-ui); /* money figures: the same face, at weight 600 */
-  --font-mono: 'Geist Mono', 'Cascadia Mono', ui-monospace, Consolas, monospace;
+  --font-mono: 'Geist Mono Variable', 'Cascadia Mono', ui-monospace, Consolas, monospace;
 
   /* dark (the theme toggle's other side is below) */
   --ground: #0f1011;

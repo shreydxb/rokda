@@ -2284,4 +2284,75 @@ begin
 end $$;
 reset role;
 
+-- Reading a list asks who you are once, not once per row: every read rule in
+-- public goes through private.my_household_ids(), which answers for a member
+-- past their second step and for nobody else.
+do $$
+declare
+  slow text; other text;
+begin
+  select string_agg(tablename, ', ') into slow from pg_policies
+  where schemaname = 'public' and cmd = 'SELECT' and qual ~ 'is_household_(member|owner)\(';
+  if (slow is not null) is not false then raise exception 'one check FAILED: % ask once per row', slow; end if;
+  select string_agg(tablename, ', ' order by tablename) into other from pg_policies
+  where schemaname = 'public' and cmd = 'SELECT' and qual !~ '\( SELECT private\.my_household_ids\(\)';
+  -- Exchange rates are the same for everyone signed in.
+  if (other is distinct from 'fx_rate_history, fx_rates') is not false then raise exception 'one check FAILED: read rules without the household check: %', other; end if;
+  if (has_function_privilege('anon', 'private.my_household_ids()', 'execute') or has_function_privilege('anon', 'public.holding_history()', 'execute')) is not false then
+    raise exception 'one check FAILED: a signed-out caller can run it';
+  end if;
+end $$;
+
+insert into holdings (id, household_id, name, asset_class, value_aed) values
+  ('cd000000-0000-0000-0000-000000000001', 'cb000000-0000-0000-0000-000000000001', 'Ours', 'us_equity', 30);
+insert into holding_value_history (holding_id, as_of, value_aed) values
+  ('cd000000-0000-0000-0000-000000000001', '2026-12-02', 20.55), ('cd000000-0000-0000-0000-000000000001', '2026-12-01', 10)
+on conflict (holding_id, as_of) do update set value_aed = excluded.value_aed;
+set role authenticated;
+set request.jwt.claim.aal = 'aal2';
+set request.jwt.claim.sub = 'ca000000-0000-0000-0000-000000000002';
+do $$
+declare r record;
+begin
+  if (private.my_household_ids() is distinct from array['cb000000-0000-0000-0000-000000000001'::uuid]) is not false then raise exception 'one check FAILED: a member may read %', private.my_household_ids(); end if;
+  select * into r from holding_history() where holding_id = 'cd000000-0000-0000-0000-000000000001';
+  if (r.days[1:2] is distinct from array['2026-12-01', '2026-12-02']::date[] or r."values"[1:2] is distinct from array[10, 20.55]::numeric[]) is not false then raise exception 'price history FAILED: %', r; end if;
+end $$;
+
+-- Live updates: a member hears their own household's channel, and only that.
+reset role;
+delete from realtime.messages;
+select realtime.send('{"table": "transactions"}', 'changed', 'household:cb000000-0000-0000-0000-000000000001');
+set role authenticated;
+set realtime.topic = 'household:cb000000-0000-0000-0000-000000000001';
+do $$
+declare n int;
+begin
+  select count(*) into n from realtime.messages;
+  if (n <> 1) is not false then raise exception 'live updates FAILED: a member hears % of 1 on their own channel', n; end if;
+  begin
+    insert into realtime.messages (topic, extension, payload, event, private) values ('household:cb000000-0000-0000-0000-000000000001', 'broadcast', '{"table": "accounts"}', 'changed', true);
+    raise exception 'live updates FAILED: a member put a message on the channel';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+-- The same member with only a password; then someone outside the household.
+set request.jwt.claim.aal = 'aal1';
+do $$
+begin
+  if (cardinality(private.my_household_ids()) <> 0 or exists (select 1 from holding_history()) or exists (select 1 from transactions) or exists (select 1 from realtime.messages)) is not false then
+    raise exception 'one check FAILED: a password alone reads or hears something';
+  end if;
+end $$;
+set request.jwt.claim.aal = 'aal2';
+set request.jwt.claim.sub = 'ca000000-0000-0000-0000-000000000003';
+do $$
+begin
+  if (exists (select 1 from holding_history() where holding_id = 'cd000000-0000-0000-0000-000000000001') or exists (select 1 from realtime.messages)) is not false then
+    raise exception 'live updates FAILED: another household reads or hears this one';
+  end if;
+  raise notice 'one check, price history and live updates ok: the household''s own members, past their second step';
+end $$;
+reset role;
+
 rollback;

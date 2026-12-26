@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useBackgroundRefresh } from './useBackgroundRefresh';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { REFRESH_EVERY_MS, STALE_AFTER_MS, useBackgroundRefresh } from './useBackgroundRefresh';
+import { createSourceStore, viewOf } from './sourceStore';
 
 // Loading a screen's records, and keeping them fresh while it is open.
 //
@@ -7,77 +8,59 @@ import { useBackgroundRefresh } from './useBackgroundRefresh';
 // into one flag (QA-10), and a source that fails keeps what it last had rather
 // than turning into an empty list.
 //
-// Fresh (product review, 15 October): the screens read once, on opening, and
-// after a save of their own. A change made by the bot or the other member
-// stayed invisible until a reload by hand. Now the records are read again:
+// The records are held once for the whole app (lib/sourceStore.js), so a page
+// opens on what another has read. They are read again:
+//   - at once when the database says one of their tables changed
+//     (lib/SourcesProvider.jsx);
 //   - when the tab comes back into view or the browser comes back online,
 //     if they are more than a minute old;
 //   - every five minutes while the tab is in view;
-//   - when "Refresh" is pressed.
-// Only the first load shows the skeleton. Every later one, including the one
-// after a save, keeps the figures on screen and swaps them when the new ones
-// arrive, so an open editor and its unsaved input are left alone.
-// The schedule is lib/useBackgroundRefresh.js, shared with the household.
+//   - when "Refresh" is pressed, and after a save.
+// Only the first load shows the skeleton. Every later one keeps the figures on
+// screen and swaps them when the new ones arrive, so an open editor and its
+// unsaved input are left alone.
 export { REFRESH_EVERY_MS, STALE_AFTER_MS } from './useBackgroundRefresh';
 
+// { store, live }: `live` while the page hears of changes as they happen. A
+// screen rendered on its own, as in a test, holds its own records.
+export const SourcesContext = createContext(null);
+export const useLive = () => useContext(SourcesContext)?.live ?? false;
+
 export function useSources(householdId, sources, emptyState) {
-  const [state, setState] = useState({ ...emptyState, loading: true, refreshing: false, loaded: {} });
-  // Only the newest read may land: a slow earlier one must not overwrite it.
-  const latest = useRef(0);
-  const loadedAtRef = useRef(null);
-  const inFlightRef = useRef(false);
-  // Whether a read has finished at all, even one where every source failed:
-  // after that, a read keeps the page on screen rather than showing the
-  // skeleton, which unmounted whatever editor was open.
-  const attemptedRef = useRef(false);
-
-  const reload = useCallback(async () => {
-    if (!householdId) {
-      attemptedRef.current = false;
-      setState({ ...emptyState, refreshing: false, loaded: {} });
-      return;
-    }
-    const ticket = ++latest.current;
-    inFlightRef.current = true;
-    setState((s) => (attemptedRef.current ? { ...s, refreshing: true } : { ...s, loading: true }));
-
-    const results = await Promise.all(sources.map((source) => source.run(householdId)));
-    if (ticket !== latest.current) return;
-    inFlightRef.current = false;
-    attemptedRef.current = true;
-
-    setState((previous) => {
-      // `loaded` names every source that has loaded at least once. One that
-      // failed before it ever loaded still holds its empty placeholder, which
-      // a screen must not show as "you have none" (lib/loadState.js,
-      // neverLoaded).
-      const next = { loading: false, refreshing: false, errors: {}, loadedAt: previous.loadedAt, loaded: { ...previous.loaded } };
-      let anySucceeded = false;
-      sources.forEach((source, i) => {
-        const { data, error } = results[i];
-        if (error) {
-          // Keep whatever was last known rather than replacing it with an
-          // empty value, which reads as "you have none of these".
-          next[source.key] = previous[source.key];
-          next.errors[source.key] = error;
-        } else {
-          next[source.key] = data ?? source.empty ?? [];
-          next.loaded[source.key] = true;
-          anySucceeded = true;
-        }
-      });
-      if (anySucceeded) next.loadedAt = new Date();
-      loadedAtRef.current = next.loadedAt;
-      return next;
-    });
-  }, [householdId, sources, emptyState]);
+  const shared = useContext(SourcesContext);
+  const [own] = useState(createSourceStore);
+  const store = shared?.store ?? own;
+  const live = shared?.live ?? false;
+  const view = useMemo(() => viewOf(store, householdId, sources, emptyState), [store, householdId, sources, emptyState]);
+  const state = useSyncExternalStore(store.subscribe, view);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- kicks off an async fetch; loading flag is the point
-    reload();
-  }, [reload]);
+    // While changes are announced, what is held is current; without that, a
+    // minute is as long as it is trusted, as on coming back to the tab.
+    if (householdId) store.ensure(householdId, sources, live ? REFRESH_EVERY_MS : STALE_AFTER_MS);
+  }, [store, householdId, sources, live]);
 
-  useBackgroundRefresh({ reload, loadedAtRef, inFlightRef });
+  // After a save, or Refresh: this page's records first, which the caller
+  // waits for, then whatever else is held, which the save may have moved too.
+  // Not left to the announcement: a page opened next must never show the
+  // figures from before your own save.
+  const reload = useCallback(async () => {
+    if (!householdId) return;
+    const startedAt = Date.now();
+    await store.read(householdId, sources);
+    store.refresh(householdId, startedAt);
+  }, [store, householdId, sources]);
 
-  return { ...state, reload };
+  const loadedAtRef = useRef(null);
+  const inFlightRef = useRef(false);
+  useEffect(() => {
+    loadedAtRef.current = state.loadedAt;
+    inFlightRef.current = state.loading || state.refreshing;
+  }, [state]);
+  const again = useCallback(() => {
+    if (householdId) store.ensure(householdId, sources, STALE_AFTER_MS);
+  }, [store, householdId, sources]);
+  useBackgroundRefresh({ reload: again, loadedAtRef, inFlightRef });
+
+  return useMemo(() => ({ ...state, reload }), [state, reload]);
 }

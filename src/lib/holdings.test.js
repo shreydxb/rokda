@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, it, expect } from 'vitest';
-import { costFromUnits, holdingGain, isClosedHolding, largestConcentration, portfolioDayChange, portfolioInvestedAndGain, portfolioSeries, portfolioValueChange } from './holdings';
+import { costFromUnits, historyPoints, holdingGain, isClosedHolding, largestConcentration, portfolioDayChange, portfolioInvestedAndGain, portfolioSeries, portfolioValueChange } from './holdings';
 
 describe('portfolioDayChange', () => {
   it('weights each holding change by its value, not a flat average', () => {
@@ -315,7 +315,25 @@ describe('paysDividends', () => {
 // before it was added, so the line steps up when it was bought, as it did.
 // One that was held but has no value recorded for the day is left out of
 // that day's sum, and the day names it, so the chart can say so.
+describe('historyPoints', () => {
+  it('turns one row a holding into one point a day', () => {
+    expect(historyPoints([{ holding_id: 'a', days: ['2026-12-01', '2026-12-02'], values: [1, 2.5] }, { holding_id: 'b', days: ['2026-12-02'], values: [3] }])).toEqual([
+      { holding_id: 'a', as_of: '2026-12-01', value_aed: 1 },
+      { holding_id: 'a', as_of: '2026-12-02', value_aed: 2.5 },
+      { holding_id: 'b', as_of: '2026-12-02', value_aed: 3 },
+    ]);
+  });
+});
+
 describe('portfolioSeries', () => {
+  // The days come one holding after another now, not in order of the day.
+  it('finds the latest value up to each day whatever order the points are in', () => {
+    const holdings = [{ id: 'a', name: 'A', value_aed: 9, is_shared: true, created_at: '2026-01-01T00:00:00Z' }, { id: 'b', name: 'B', value_aed: 9, is_shared: true, created_at: '2026-01-01T00:00:00Z' }];
+    const points = [['a', '2026-09-03', 30], ['a', '2026-09-01', 10], ['b', '2026-09-02', 200]].map(([holding_id, as_of, value_aed]) => ({ holding_id, as_of, value_aed }));
+    const series = portfolioSeries(holdings, points, null, new Date(2026, 8, 4));
+    expect(series.slice(0, 3).map((p) => [p.total, p.missing])).toEqual([[10, ['B']], [210, []], [230, []]]);
+  });
+
   const a = { id: 'a', name: 'AAA', is_shared: true, value_aed: 1200, created_at: '2026-08-01T08:00:00Z' };
   const b = { id: 'b', name: 'BBB', is_shared: true, value_aed: 800, created_at: '2026-10-01T08:00:00Z' };
   const history = [

@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react';
-import { INBOX_COUNT_EVENT } from '../shell/useInboxCount';
+import { useState } from 'react';
 import { useHousehold } from '../lib/useHousehold';
 import { useInboxInputs } from './useOverviewData';
 import Freshness from './Freshness';
@@ -18,17 +17,10 @@ export default function InboxPage() {
   const data = useInboxInputs(household?.id);
   const loading = householdLoading || data.loading;
   const pending = data.intake?.filter((i) => i.status === 'pending').length ?? 0;
-  // The sidebar shows the same count. Say it after every read here, so an
-  // approval moves it at once; not while loading, nor after a failed read,
-  // when the count here is not known.
   // Known only once the Inbox has been read for a household: before that,
   // or after a failed read, there is no count to give, not 0 (the fresh
   // review of 4c).
   const known = !!household && !data.loading && !data.errors?.intake && !!data.loaded?.intake;
-  const readAt = data.loadedAt?.getTime?.() ?? null;
-  useEffect(() => {
-    if (known) window.dispatchEvent(new CustomEvent(INBOX_COUNT_EVENT, { detail: pending }));
-  }, [known, pending, readAt]);
   const reloadAll = async () => {
     await Promise.all([reloadHousehold(), data.reload()]);
   };

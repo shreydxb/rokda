@@ -926,5 +926,19 @@
   "fingerprint": "cce1fec5596932e5453ed57fa7e115e4",
   "framingFingerprint": "11e57860109f0a5f60bb1a97aff38886",
   "fingerprintVersion": 2
+ },
+ {
+  "version": "20261226182647",
+  "name": "faster_reads",
+  "fingerprint": "24b999464bde00a783d092e98f718c67",
+  "framingFingerprint": "fabc16e86ae4ef244a8ade5b61327c8d",
+  "fingerprintVersion": 2
+ },
+ {
+  "version": "20261226182723",
+  "name": "live_updates",
+  "fingerprint": "c68eb860ec7aa317ef1b83c145a9fd60",
+  "framingFingerprint": "0560719ee44d722f2fa9123aa729c2a8",
+  "fingerprintVersion": 2
  }
 ]
