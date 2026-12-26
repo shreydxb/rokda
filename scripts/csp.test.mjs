@@ -25,7 +25,7 @@ describe('supabaseOrigin', () => {
 describe('contentSecurityPolicy', () => {
   it('lets the app reach its own Supabase project and nothing else', () => {
     const d = directives(contentSecurityPolicy('https://abcdefgh.supabase.co'));
-    expect(d['connect-src']).toEqual(["'self'", 'https://abcdefgh.supabase.co']);
+    expect(d['connect-src']).toEqual(["'self'", 'https://abcdefgh.supabase.co', 'wss://abcdefgh.supabase.co']);
     expect(d['connect-src'].join(' ')).not.toMatch(/\*/);
   });
 
@@ -47,10 +47,10 @@ describe('contentSecurityPolicy', () => {
     expect(d['base-uri']).toEqual(["'self'"]);
   });
 
-  it('allows the Google Fonts stylesheet and font files the page links', () => {
+  it('takes styles and fonts from the app alone', () => {
     const d = directives(contentSecurityPolicy('https://abcdefgh.supabase.co'));
-    expect(d['style-src']).toContain('https://fonts.googleapis.com');
-    expect(d['font-src']).toContain('https://fonts.gstatic.com');
+    expect(d['style-src']).toEqual(["'self'", "'unsafe-inline'"]);
+    expect(d['font-src']).toEqual(["'self'"]);
   });
 
   it('carries no directive a <meta> policy ignores', () => {

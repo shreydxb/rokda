@@ -1638,7 +1638,7 @@ begin
   end if;
 
   select count(*) into n from pg_policies
-  where concat_ws(' ', qual, with_check) ~ 'private\.is_household_(member|owner)\(';
+  where concat_ws(' ', qual, with_check) ~ 'private\.(is_household_(member|owner)|my_household_ids)\(';
   if (n < 50) is not false then
     raise exception 'helpers FAILED: only % policies call the private helpers; the move lost some', n;
   end if;
@@ -1652,6 +1652,7 @@ begin
   if (has_schema_privilege('anon', 'private', 'usage')
      or has_function_privilege('anon', 'private.is_household_member(uuid)', 'execute')
      or has_function_privilege('anon', 'private.is_household_owner(uuid)', 'execute')
+     or has_function_privilege('anon', 'private.my_household_ids()', 'execute')
      or has_function_privilege('anon', 'public.is_household_member(uuid)', 'execute')
      or has_function_privilege('anon', 'public.is_household_owner(uuid)', 'execute')) is not false then
     raise exception 'helpers FAILED: anon can reach a membership helper';
@@ -1660,6 +1661,7 @@ begin
   if (not (has_schema_privilege('authenticated', 'private', 'usage')
       and has_function_privilege('authenticated', 'private.is_household_member(uuid)', 'execute')
       and has_function_privilege('authenticated', 'private.is_household_owner(uuid)', 'execute')
+      and has_function_privilege('authenticated', 'private.my_household_ids()', 'execute')
       and has_function_privilege('service_role', 'private.is_household_member(uuid)', 'execute')
       and has_function_privilege('service_role', 'private.is_household_owner(uuid)', 'execute'))) is not false then
     raise exception 'helpers FAILED: authenticated or service_role lost EXECUTE on a helper every policy calls';
@@ -2217,6 +2219,7 @@ end $$;
 do $$
 begin
   if (pg_get_functiondef('private.is_household_member(uuid)'::regprocedure) not like '%private.mfa_satisfied()%'
+     or pg_get_functiondef('private.my_household_ids()'::regprocedure) not like '%private.mfa_satisfied()%'
      or pg_get_functiondef('private.is_household_owner(uuid)'::regprocedure) not like '%private.mfa_satisfied()%') is not false then
     raise exception 'two-step FAILED: a membership helper does not check the second step';
   end if;
@@ -8183,5 +8186,54 @@ begin
   if (n <> 1) is not false then raise exception 'net worth night FAILED: a rebuilt project would not schedule it'; end if;
   raise notice 'net worth night ok: the app''s own sum, once a day, and only when all of it is known';
 end $$;
+
+-- Live updates: a change announces the name of its table on the household's
+-- private channel, once for each transaction, and never what changed. One DO
+-- block is one statement here, so the setting that remembers what has been
+-- said is cleared between cases, as a new transaction would.
+do $$
+declare
+  one constant uuid := 'da000000-0000-0000-0000-000000000001';
+  acc uuid; h uuid; n int; m realtime.messages;
+begin
+  select id into acc from accounts where household_id = one and name = 'Bank';
+  select id into h from holdings where household_id = one and name = 'Fund';
+  delete from realtime.messages;
+  perform set_config('rokda.announced', '', true);
+  insert into transactions (household_id, account_id, amount, merchant, occurred_at)
+  select one, acc, -10 - g, 'Private shop', '2026-12-01' from generate_series(1, 3) g;
+  select count(*) into n from realtime.messages where payload ->> 'table' = 'transactions';
+  if (n <> 1) is not false then raise exception 'live updates FAILED: three records announced % times', n; end if;
+  select * into m from realtime.messages where payload ->> 'table' = 'transactions';
+  if (m.payload is distinct from '{"table": "transactions"}'::jsonb or m.topic is distinct from 'household:' || one or m.event is distinct from 'changed' or m.private is not true) is not false then
+    raise exception 'live updates FAILED: announced %', m;
+  end if;
+  if (exists (select 1 from realtime.messages where payload::text like '%shop%')) is not false then raise exception 'live updates FAILED: a record travelled in the announcement'; end if;
+
+  -- Another table is announced too; a write that changes nothing is not.
+  delete from realtime.messages;
+  perform set_config('rokda.announced', '', true);
+  update recurring set name = name where household_id = one;
+  update categories set name = name where household_id = one;
+  if (exists (select 1 from realtime.messages)) is not false then raise exception 'live updates FAILED: a write that changed nothing was announced'; end if;
+  insert into holding_value_history (holding_id, as_of, value_aed) values (h, '2026-11-01', 5);
+  delete from transactions where household_id = one and merchant = 'Private shop';
+  update households set name = 'Renamed' where id = one;
+  select count(*) into n from realtime.messages where topic = 'household:' || one and payload ->> 'table' in ('holding_value_history', 'transactions', 'households');
+  if (n <> 3) is not false then raise exception 'live updates FAILED: % of 3 changes announced', n; end if;
+  raise notice 'live updates ok: the table''s name, once for each transaction, to the household';
+end $$;
+
+-- An announcement that cannot be sent never stops the save.
+alter function realtime.send(jsonb, text, text, boolean) rename to send_away;
+do $$
+declare one constant uuid := 'da000000-0000-0000-0000-000000000001';
+begin
+  perform set_config('rokda.announced', '', true);
+  set local client_min_messages = error;
+  update accounts set balance = 1234 where household_id = one and name = 'Bank';
+  if ((select balance from accounts where household_id = one and name = 'Bank') <> 1234) is not false then raise exception 'live updates FAILED: a save was lost with its announcement'; end if;
+end $$;
+alter function realtime.send_away(jsonb, text, text, boolean) rename to send;
 
 rollback;

@@ -9,16 +9,22 @@ const auth = vi.hoisted(() => ({ user: { id: 'u1' }, lookups: 0, fail: false }))
 vi.mock('./AuthContext', () => ({ useAuth: () => ({ user: auth.user }) }));
 
 vi.mock('./supabaseClient', () => {
-  const rows = (table) => (table === 'household_members' ? [{ id: 'm1', household_id: 'h1', display_name: 'Alex', role: 'owner', user_id: 'u1', households: { id: 'h1', name: 'Home', concentration_cap_pct: 25 } }] : []);
+  const household = { id: 'h1', name: 'Home', concentration_cap_pct: 25 };
+  const rows = (table) =>
+    table === 'household_members'
+      ? [
+          { id: 'm2', household_id: 'h1', display_name: 'Partner', role: 'member', user_id: 'u9', households: household },
+          { id: 'm1', household_id: 'h1', display_name: 'Alex', role: 'owner', user_id: 'u1', households: household },
+        ]
+      : [];
   const query = (table) => {
     const chain = {
       select: () => chain,
-      eq: () => chain,
-      limit: () => {
+      order: () => chain,
+      then: (resolve, reject) => {
         auth.lookups += 1;
-        return Promise.resolve(auth.fail ? { data: null, error: { message: 'network error' } } : { data: rows(table), error: null });
+        return Promise.resolve(auth.fail ? { data: null, error: { message: 'network error' } } : { data: rows(table), error: null }).then(resolve, reject);
       },
-      then: (resolve) => resolve({ data: rows(table), error: null }),
     };
     return chain;
   };
@@ -140,9 +146,28 @@ describe('useHousehold: what it reads', () => {
       const { household } = useHousehold();
       return <span data-testid="cap">{String(household?.concentration_cap_pct ?? 'none')}</span>;
     }
-    auth.user = { id: 'u-cap' };
+    auth.user = { id: 'u1' };
     render(<Cap />);
     await act(async () => {});
     expect(screen.getByTestId('cap').textContent).toBe('25');
+  });
+
+  // Two requests, one after the other, held up every page's own reads.
+  it('finds you and your partner in one request', async () => {
+    auth.user = { id: 'u1' };
+    auth.fail = false;
+    const before = auth.lookups;
+    const { result } = renderHook(() => useHousehold());
+    await act(async () => {});
+    expect(auth.lookups - before).toBe(1);
+    expect(result.current.me.display_name).toBe('Alex');
+    expect(result.current.members.map((m) => m.display_name)).toEqual(['Partner', 'Alex']);
+  });
+
+  it('says when you belong to no household', async () => {
+    auth.user = { id: 'stranger' };
+    const { result } = renderHook(() => useHousehold());
+    await act(async () => {});
+    expect(result.current).toMatchObject({ notAMember: true, household: null, loading: false });
   });
 });

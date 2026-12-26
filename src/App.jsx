@@ -6,6 +6,9 @@ import SetPassword from './screens/SetPassword';
 import TwoStep from './screens/TwoStep';
 import AppShell from './shell/AppShell';
 import { HouseholdProvider } from './lib/HouseholdContext';
+import SourcesProvider from './lib/SourcesProvider';
+import { OVERVIEW_SOURCES } from './screens/useOverviewData';
+import { PLANNING_SOURCES } from './screens/usePlanningData';
 import ProtectedRoute from './shell/ProtectedRoute';
 import { useAuth } from './lib/AuthContext';
 
@@ -21,11 +24,23 @@ import { useAuth } from './lib/AuthContext';
 //
 // AppShell renders these inside a Suspense boundary, so the nav stays on
 // screen while a route's chunk loads instead of the page going blank.
-const Money = lazy(() => import('./screens/Money'));
-const InboxPage = lazy(() => import('./screens/InboxPage'));
-const Wealth = lazy(() => import('./screens/Wealth'));
-const Planning = lazy(() => import('./screens/Planning'));
-const Settings = lazy(() => import('./screens/Settings'));
+const PAGES = {
+  Money: () => import('./screens/Money'),
+  InboxPage: () => import('./screens/InboxPage'),
+  Wealth: () => import('./screens/Wealth'),
+  Planning: () => import('./screens/Planning'),
+  Settings: () => import('./screens/Settings'),
+};
+const Money = lazy(PAGES.Money);
+const InboxPage = lazy(PAGES.InboxPage);
+const Wealth = lazy(PAGES.Wealth);
+const Planning = lazy(PAGES.Planning);
+const Settings = lazy(PAGES.Settings);
+// Once the open page has its records, the other pages' code and records are
+// fetched behind it, so moving to one shows it at once. Code that fails to
+// arrive here is asked for again on opening its page.
+const EVERY_SOURCE = [...OVERVIEW_SOURCES, ...PLANNING_SOURCES.filter((source) => !OVERVIEW_SOURCES.some((other) => other.key === source.key))];
+const fetchOtherPages = () => Object.values(PAGES).forEach((load) => load().catch(() => {}));
 // The shared kit's gallery, for looking at the components: only in development
 // or a build made with VITE_KIT=1, so production never ships it.
 const showKit = import.meta.env.DEV || import.meta.env.VITE_KIT === '1';
@@ -56,7 +71,9 @@ export default function App() {
         element={
           <ProtectedRoute>
             <HouseholdProvider>
-              <AppShell />
+              <SourcesProvider sources={EVERY_SOURCE} onQuiet={fetchOtherPages}>
+                <AppShell />
+              </SourcesProvider>
             </HouseholdProvider>
           </ProtectedRoute>
         }

@@ -332,6 +332,36 @@ export function portfolioValueChange(holdings, history, range, scopeMemberId, no
   return { available: true, nowTotal, startTotal, absolute, pct, includesContributions: true, missing };
 }
 
+// The holding_history function's rows, one per holding with its days and the
+// value on each, as one point per holding and day.
+export function historyPoints(rows) {
+  return rows.flatMap((row) => row.days.map((day, i) => ({ holding_id: row.holding_id, as_of: day, value_aed: row.values[i] })));
+}
+
+// A holding's value on any day, as valueAsOf gives it, with the history put
+// in order once. The chart asks for every holding on every day, and going
+// through the whole history each time took a quarter of a second in December
+// and grew with the square of the days kept.
+function valuesByDay(history) {
+  const byHolding = new Map();
+  for (const p of history) {
+    if (!byHolding.has(p.holding_id)) byHolding.set(p.holding_id, []);
+    byHolding.get(p.holding_id).push({ at: parseDay(p.as_of).getTime(), value: p.value_aed });
+  }
+  for (const points of byHolding.values()) points.sort((a, b) => a.at - b.at);
+  return (holdingId, date) => {
+    const points = byHolding.get(holdingId) ?? [];
+    let low = 0;
+    let high = points.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (points[mid].at <= date.getTime()) low = mid + 1;
+      else high = mid;
+    }
+    return low === 0 ? null : points[low - 1].value;
+  };
+}
+
 // Chart series: the portfolio total at each historical date any holding has
 // a point for, plus the live "now" total. A day sums the holdings held then:
 // one added later was worth nothing to the household before it, so the line
@@ -342,13 +372,14 @@ export function portfolioValueChange(holdings, history, range, scopeMemberId, no
 // and blanked the chart while any holding had no price (the fresh review).
 export function portfolioSeries(holdings, history, scopeMemberId, now = new Date()) {
   const dates = [...new Set(history.map((p) => p.as_of))].sort();
+  const valueOn = valuesByDay(history);
   const series = dates.map((d) => {
     const dateObj = parseDay(d);
     const dayEnd = endOfDayExclusive(dateObj);
     let total = 0;
     const missing = [];
     for (const h of holdings) {
-      const raw = valueAsOf(history, h.id, dateObj);
+      const raw = valueOn(h.id, dateObj);
       if (raw !== null) total += scopedValue(raw, h, scopeMemberId);
       else if (!h.created_at || new Date(h.created_at) < dayEnd) missing.push(h.name);
     }

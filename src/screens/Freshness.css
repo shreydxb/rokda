@@ -16,6 +16,20 @@
   color: var(--ink3);
   white-space: nowrap;
 }
+.fresh-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink3);
+}
+.fresh-live::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pos);
+}
 .fresh-btn {
   display: inline-flex;
   align-items: center;

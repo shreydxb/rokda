@@ -224,12 +224,13 @@ describe('Overview cockpit', () => {
     expect(planningAsked.every(([, options]) => options?.notes === false)).toBe(true);
   });
 
-  // SHR-441: Planning's hook reads debts, so Overview's own does not.
-  it('reads debts once', async () => {
+  // Its own part of the records, without debts, which Planning's hook reads
+  // (SHR-441; useOverviewData.test.jsx checks what is left out).
+  it('waits only for what it shows', async () => {
     overviewAsked.length = 0;
     await open();
     expect(overviewAsked.length).toBeGreaterThan(0);
-    expect(overviewAsked.every(([, options]) => options?.debts === false)).toBe(true);
+    expect(overviewAsked.every(([, options]) => options?.home === true)).toBe(true);
   });
 
   it('says All clear with nothing to do', async () => {

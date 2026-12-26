@@ -1,4 +1,5 @@
 import { loadedLabel } from '../lib/freshness';
+import { useLive } from '../lib/useSources';
 import Icon from '../design-system/Icon';
 import './Freshness.css';
 
@@ -8,10 +9,12 @@ import './Freshness.css';
 // the page again changes neither. The page also reads again by itself when it
 // comes back into view and every few minutes (lib/useSources.js).
 export default function Freshness({ title, kicker = null, tools = null, loadedAt, refreshing, onRefresh }) {
+  const live = useLive();
   const label = refreshing ? 'Refreshing…' : loadedLabel(loadedAt);
   // The revamp (design/prototype): the button is a refresh icon with the time
   // it last read beside it; the full "Loaded 14 Nov, 14:32" is its hover.
-  const time = loadedAt ? loadedAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : null;
+  // While changes are heard as they happen, the mark says more than a time.
+  const time = loadedAt && !live ? loadedAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : null;
   return (
     <div className="fresh-row">
       {/* One header row on every screen (review P1): an optional line above
@@ -22,6 +25,13 @@ export default function Freshness({ title, kicker = null, tools = null, loadedAt
       </div>
       <div className="fresh-right">
       {tools}
+      {/* Changes are heard as they happen (lib/SourcesProvider.jsx); without
+          the mark the page still reads again by itself every few minutes. */}
+      {live && (
+        <span className="fresh-live" title="Changes from Telegram, your other devices and your partner show here by themselves">
+          Live
+        </span>
+      )}
       <span className="fresh" aria-live="polite">
         {/* "Refreshing…" is a status and shows; "Loaded 14:32" is said to
             screen readers, and shown as the button's time. */}

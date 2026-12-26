@@ -9,7 +9,9 @@
 -- extension created, which follows the extension's version rather than this
 -- repository; from storage, the receipt photos' policy and bucket, which a
 -- migration makes, and whether storage.objects enforces row-level security;
--- and every scheduled job, its schedule and its command with the project's
+-- from realtime, who may listen to an open page's announcements (looked up by
+-- name, since to_regclass fails for a caller without the schema); and every
+-- scheduled job, its schedule and its command with the project's
 -- address set aside (the address is checked by verify-cron-targets.sql).
 -- Owners and raw grants are left out, since the platform sets them
 -- differently from a plain Postgres. What signed-out (anon) and signed-in
@@ -76,6 +78,7 @@ select kind, name, md5(replace(def, E'\r\n', E'\n')) as hash from (
   join pg_class c on c.oid = pol.polrelid
   join pg_namespace n on n.oid = c.relnamespace
   where pol.polrelid in (select oid from rels) or pol.polrelid = to_regclass('storage.objects')
+     or (n.nspname = 'realtime' and c.relname = 'messages')
   union all
   -- The trigger's definition does not say whether it is switched on.
   select 'trigger', r.nspname || '.' || r.relname || '.' || t.tgname, pg_get_triggerdef(t.oid) || ' enabled ' || t.tgenabled::text
@@ -89,7 +92,7 @@ select kind, name, md5(replace(def, E'\r\n', E'\n')) as hash from (
   union all
   select 'row security', n.nspname || '.' || c.relname, c.relrowsecurity::text || ' ' || c.relforcerowsecurity::text
   from pg_class c join pg_namespace n on n.oid = c.relnamespace
-  where c.oid in (to_regclass('storage.objects'), to_regclass('storage.buckets'))
+  where c.oid in (to_regclass('storage.objects'), to_regclass('storage.buckets')) or (n.nspname = 'realtime' and c.relname = 'messages')
   union all
   select 'bucket', b.id, 'public ' || b.public::text from storage.buckets b
   union all

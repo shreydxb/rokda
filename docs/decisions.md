@@ -8,7 +8,7 @@ maths rely on one answer rather than mixing two. What each screen does is in
 
 Sections are in the order they were decided; this index finds an area's. A later section can supersede an earlier one, and says so at its top.
 
-**The whole app (shell, layout, data loading):** [A phone opens on the page, not the controls](#a-phone-opens-on-the-page-not-the-controls) · [Labels and toolbars say one thing one way](#labels-and-toolbars-say-one-thing-one-way) · [Fewer rows that say nothing, and a clearer first choice](#fewer-rows-that-say-nothing-and-a-clearer-first-choice) · [Today is Dubai's day, wherever the code runs](#today-is-dubais-day-wherever-the-code-runs) · [A screen reads every row, a page at a time](#a-screen-reads-every-row-a-page-at-a-time) · [The same money reads the same on every screen](#the-same-money-reads-the-same-on-every-screen) · [Links keep their context](#links-keep-their-context) · [Open pages stay fresh](#open-pages-stay-fresh) · [Context survives Back, reload and a save](#context-survives-back-reload-and-a-save) · [A refreshed token keeps the page on screen](#a-refreshed-token-keeps-the-page-on-screen) · [Drawers and controls for everyone](#drawers-and-controls-for-everyone) · [Desktop first; phones tested later](#desktop-first-phones-tested-later) · [What the feature review changed](#what-the-feature-review-changed) · [The shell, and fewer words](#the-shell-and-fewer-words) · [The revamp: the look and the shell](#the-revamp-the-look-and-the-shell) · [The revamp: the shared kit](#the-revamp-the-shared-kit) · [The review of the whole revamp](#the-review-of-the-whole-revamp)
+**The whole app (shell, layout, data loading):** [A list is read with one membership check](#a-list-is-read-with-one-membership-check) · [Pages share what they have read](#pages-share-what-they-have-read) · [An open page hears of a change](#an-open-page-hears-of-a-change) · [A phone opens on the page, not the controls](#a-phone-opens-on-the-page-not-the-controls) · [Labels and toolbars say one thing one way](#labels-and-toolbars-say-one-thing-one-way) · [Fewer rows that say nothing, and a clearer first choice](#fewer-rows-that-say-nothing-and-a-clearer-first-choice) · [Today is Dubai's day, wherever the code runs](#today-is-dubais-day-wherever-the-code-runs) · [A screen reads every row, a page at a time](#a-screen-reads-every-row-a-page-at-a-time) · [The same money reads the same on every screen](#the-same-money-reads-the-same-on-every-screen) · [Links keep their context](#links-keep-their-context) · [Open pages stay fresh](#open-pages-stay-fresh) · [Context survives Back, reload and a save](#context-survives-back-reload-and-a-save) · [A refreshed token keeps the page on screen](#a-refreshed-token-keeps-the-page-on-screen) · [Drawers and controls for everyone](#drawers-and-controls-for-everyone) · [Desktop first; phones tested later](#desktop-first-phones-tested-later) · [What the feature review changed](#what-the-feature-review-changed) · [The shell, and fewer words](#the-shell-and-fewer-words) · [The revamp: the look and the shell](#the-revamp-the-look-and-the-shell) · [The revamp: the shared kit](#the-revamp-the-shared-kit) · [The review of the whole revamp](#the-review-of-the-whole-revamp)
 
 **Overview:** [Income says when pay is still to come](#income-says-when-pay-is-still-to-come) · [Needs attention shows the most pressing first](#needs-attention-shows-the-most-pressing-first) · [The dashboard leads with the month and what needs doing](#the-dashboard-leads-with-the-month-and-what-needs-doing) · [Overview: the decisions first](#overview-the-decisions-first) · [Overview, the cockpit](#overview-the-cockpit) · [Overview, Money and the Inbox: leftovers from the revamp](#overview-money-and-the-inbox-leftovers-from-the-revamp) · [A late bill is late from a date its schedule names](#a-late-bill-is-late-from-a-date-its-schedule-names) · [Overview's figures and links match what they open](#overviews-figures-and-links-match-what-they-open) · [Home answers three questions a day](#home-answers-three-questions-a-day) · [Net worth is recorded every night](#net-worth-is-recorded-every-night) · [A nearly empty month is not a usual one](#a-nearly-empty-month-is-not-a-usual-one)
 
@@ -899,8 +899,9 @@ Two function bodies call them by name (`generate_telegram_link_code()` and
 the roster role guard), so `public` keeps thin wrappers with the old names.
 They run with the caller's rights and only pass the question on.
 
-New policies call `private.is_household_member(...)` and
-`private.is_household_owner(...)` directly; the behaviour tests refuse a
+New policies for writing call `private.is_household_member(...)` and
+`private.is_household_owner(...)` directly (those for reading, see "A list is
+read with one membership check"); the behaviour tests refuse a
 policy that calls a wrapper. `create_household()` and
 `generate_telegram_link_code()` stay in `public` on purpose. They are the
 RPCs, and the advisor's note on them is expected.
@@ -1543,10 +1544,10 @@ need a second factor, as the older finance app required (SHR-312).
   change the password of a member with an authenticator until they have
   entered its code.
 - **The database holds the same rule.** Every household policy calls
-  `private.is_household_member()` or `private.is_household_owner()`, and both
-  require `private.mfa_satisfied()`: the session is aal2. So a password alone
-  reads and writes nothing through the API either, including a member's own
-  roster row. A member with no authenticator yet was let through at first, so
+  `private.is_household_member()`, `private.is_household_owner()` or
+  `private.my_household_ids()`, and each requires `private.mfa_satisfied()`:
+  the session is aal2. So a password alone reads and writes nothing through
+  the API either, including a member's own roster row. A member with no authenticator yet was let through at first, so
   nobody was locked out before adding one; the QA re-review (17 October)
   showed that left a new login, or one whose factor had been reset, open to a
   password alone. Nobody needed it: adding an authenticator goes through
@@ -1637,10 +1638,9 @@ open page until a reload by hand (product review, 15 October).
   comes back online, a page reads again if what it shows is more than a
   minute old (`src/lib/useSources.js`).
 - **Read again every five minutes while in view**, so an open page is never
-  more than about five minutes behind. A hidden tab doesn't poll. Supabase
-  realtime subscriptions would be quicker, but would need replication set up
-  per table and an open socket per tab; five minutes is enough for a ledger
-  two people keep.
+  more than about five minutes behind. A hidden tab doesn't poll. Since
+  December this is the safety net: a change is shown as it happens ("An open
+  page hears of a change").
 - **"Loaded 14:32 · Refresh"** at the top of every page says when the page
   last read, and reads again on request. It is the page's read time only: a
   balance keeps its "as of" date and a price its "priced" date, and reading
@@ -2242,7 +2242,8 @@ household twice and eight tables it never used.
   Refresh, unmounting whatever was open.
 - **One household lookup for the app.** The shell loads it and every screen
   reads that one, rather than each making the same two round trips before its
-  own reads could start.
+  own reads could start. Since December it is one request: the rules show a
+  member their household's people, themselves included.
 - **Planning reads its six tables, once.** It reads only the accounts,
   transactions, categories, recurring bills, budgets and holdings its tabs
   use. No read starts while one is on its way, so coming back to a tab, which
@@ -6973,3 +6974,71 @@ people bring is "when could we stop, and what would change it".
   Conservative and Optimistic, here and on Home.
 - **Nothing above the sliders changes height while one is dragged,** or it would
   move from under the finger.
+
+## A list is read with one membership check
+
+December 2026. Reading the household's records took the database about a
+quarter of a second, nearly all of it spent on one question. Every read rule
+called `private.is_household_member(household_id)`, a function Postgres can
+neither fold into the query nor remember the answer of, so it ran once for
+each of some 1,300 rows.
+
+- **The question is asked once:** `private.my_household_ids()` answers which
+  households the caller may read, and each row is compared with the answer. On
+  a copy with as many rows, records and budgets read about seven times quicker.
+- **The same people read the same rows.** It gives nothing to a session that
+  has not passed its second step. The access tests hold every read rule to it.
+- **Writes keep the rules they had.** They touch a row or two.
+- **Price history arrives as one row for each holding** (`holding_history()`).
+  A row a day for each was over 3,000 by December, in four requests one after
+  another, and 45 more each trading day.
+
+## Pages share what they have read
+
+December 2026. Every page read everything again on opening, behind one grey
+block, though the page before it had just read the same records.
+
+- **Held once for the whole app** (`src/lib/sourceStore.js`). A page opens on
+  what is there and reads behind it.
+- **The first page waits only for what it shows;** the rest of the records, and
+  the other pages' code, come in behind it, so the next page opens at once.
+- **In memory only.** Never in the browser's storage, where a household's
+  figures would outlive the visit, and gone with a sign-out.
+- **A save reads the open page again, then everything else held,** so a page
+  opened next never shows the figures from before it.
+- **The sidebar's Inbox count is counted from the Inbox's own records,** in
+  place of a count of its own.
+- **The fonts come with the site.** Asking Google for them held up the first
+  paint, and told it of every visit. The security policy no longer allows
+  another site's styles or fonts.
+- **Each card does not appear by itself as its data lands.** With the slow
+  reads fixed they land together, and a page that fills in piece by piece moves
+  under the eye.
+
+## An open page hears of a change
+
+Asked for by the owner in December 2026: a change made anywhere shows on every
+open page by itself. It replaces "five minutes is enough" ("Open pages stay
+fresh"), whose timer stays as the safety net.
+
+- **The database announces the table's name, and nothing else,** on the
+  household's own private channel (Supabase Realtime, within the free plan). The
+  page reads that table again under the same rules. No amount, shop or name
+  travels in the announcement.
+- **From inside the database** (`private.announce_change()`), so the bot, the
+  other member, another tab and the nightly jobs are all covered by one rule.
+- **Only the household's members, past their second step, can listen,** and
+  nobody signed in can send.
+- **Announcing never stops a save.** If it can't be sent, the record is saved
+  and the timer catches up.
+- **Said once for each transaction, read at a pace:** several tables at once are
+  read together, and a job writing record after record is followed every couple
+  of seconds.
+- **After a dropped connection everything held is read again,** since what
+  changed meanwhile was announced to nobody. A tab out of sight waits until it
+  is looked at.
+- **"Live" at the top of a page** says it is listening. Without it the page shows
+  when it last read, as before.
+- **Not announced:** the dividend feed's own overnight tables, which come in with
+  the next refresh. Share prices show when they are saved, which is still once
+  a day.

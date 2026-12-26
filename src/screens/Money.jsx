@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { INBOX_COUNT_EVENT } from '../shell/useInboxCount';
 import { useTab } from '../lib/useTab';
 import { activityHref, monthRange, sharedMonth } from '../lib/activityLink';
 import { useHousehold } from '../lib/useHousehold';
@@ -65,16 +64,6 @@ export default function Money() {
   const { household, members, me, loading: householdLoading, error: householdError, reload: reloadHousehold } = useHousehold();
   const data = useOverviewData(household?.id);
   const loading = householdLoading || data.loading;
-  const pendingIntake = data.intake?.filter((i) => i.status === 'pending').length ?? 0;
-  // The sidebar shows the same count (the revamp, review N1). Say it after
-  // every read here, so an approval moves it at once and the sidebar settles
-  // on this figure rather than an older one of its own. Not while loading,
-  // nor after a failed read, when the count here is not known.
-  const intakeKnown = !data.loading && !data.errors?.intake;
-  const readAt = data.loadedAt?.getTime?.() ?? null;
-  useEffect(() => {
-    if (intakeKnown) window.dispatchEvent(new CustomEvent(INBOX_COUNT_EVENT, { detail: pendingIntake }));
-  }, [intakeKnown, pendingIntake, readAt]);
   // Refresh and Try again read everything the tabs show.
   const reloadAll = async () => {
     await Promise.all([reloadHousehold(), data.reload()]);

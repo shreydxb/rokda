@@ -15,11 +15,16 @@ here, because this repository is public.
   and Settings; and the account at the foot, whose menu holds the display
   currency, light or dark, and sign-out.
 - Each screen opens with its name as a title, and labels are in sentence
-  case. The refresh button at the top right shows when the page last read
-  the household's records ("14:32"; "Loaded 14:32" on hover) and reads it
-  again. Pages read again when the tab comes back into view (if more than a
-  minute old), every five minutes while in view, and on refresh, without
-  closing an open editor.
+  case.
+- "Live" at the top right means a change made anywhere (the bot, the other
+  member, another tab, a nightly job) shows on the open page by itself, within
+  a moment or two. The refresh button beside it reads the page again. When the
+  page can't listen, the button shows when it last read ("14:32"; "Loaded
+  14:32" on hover). Either way pages read again when the tab comes back into
+  view (if more than a minute old), every five minutes while in view, and on
+  refresh, without closing an open editor.
+- A page opens at once on what another page has already read, and reads again
+  behind it.
 - On a phone the top bar holds the menu, as one line that scrolls sideways,
   and one button showing the household scope and display currency ("Both ·
   AED ▾"); it opens the scope and the account. The build this is shows

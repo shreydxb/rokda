@@ -1,7 +1,7 @@
 import { execSync } from 'node:child_process'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
-import { contentSecurityPolicy } from './scripts/csp.mjs'
+import { contentSecurityPolicy, supabaseOrigin } from './scripts/csp.mjs'
 
 // The deployed build has to be able to name its own commit — a QA handoff that
 // says "preview URL X" is worthless if the preview can't prove what it is.
@@ -21,17 +21,25 @@ function commitSha() {
 // thing in <head>, so it is in force before the page loads anything (see
 // scripts/csp.mjs for why it is a meta tag). Build only: the dev server runs
 // inline scripts for hot reload, which the policy exists to forbid.
+//
+// The page also opens its connection to the database while its own code is
+// still arriving, rather than after.
 function contentSecurityPolicyMeta() {
   let content = ''
+  let origin = null
   return {
     name: 'rokda-content-security-policy',
     apply: 'build',
     configResolved(config) {
       const env = loadEnv(config.mode, config.envDir || process.cwd(), 'VITE_')
       content = contentSecurityPolicy(env.VITE_SUPABASE_URL)
+      origin = supabaseOrigin(env.VITE_SUPABASE_URL)
     },
     transformIndexHtml() {
-      return [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content }, injectTo: 'head-prepend' }]
+      return [
+        { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content }, injectTo: 'head-prepend' },
+        ...(origin ? [{ tag: 'link', attrs: { rel: 'preconnect', href: origin, crossorigin: true }, injectTo: 'head' }] : []),
+      ]
     },
   }
 }
