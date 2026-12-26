@@ -1,0 +1,74 @@
+/* Net worth's panel, on Home and on Wealth (the redesign, December 2026). */
+.nh-label {
+  font-size: 13px;
+  color: var(--ink2);
+}
+.nh-hero {
+  padding: 24px 26px 22px;
+  background: linear-gradient(160deg, color-mix(in oklab, var(--accent) 11%, var(--surface)), var(--surface) 58%);
+}
+.nh-hero-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 14px 24px;
+}
+.nh-hero-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+.nh-figure {
+  margin-top: 4px;
+  font-size: clamp(38px, 5vw, 58px);
+  line-height: 1.05;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  font-variant-numeric: proportional-nums;
+}
+.nh-change {
+  margin-top: 8px;
+  color: var(--ink2);
+}
+.nh-missing {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--warn-soft);
+}
+.nh-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 14px 20px;
+  margin: 20px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+}
+.nh-stats dt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--ink3);
+}
+.nh-stats dd {
+  margin: 2px 0 0;
+  font-size: 21px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
+}
+.nh-stats dd span {
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--ink3);
+}

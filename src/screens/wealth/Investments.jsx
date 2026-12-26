@@ -18,24 +18,26 @@ import {
   portfolioValueChange,
   visibleHoldings,
 } from '../../lib/holdings';
-import { changeToday, holdingTableRows, priceFreshness, seriesInRange, seriesShortOf, stalePrice } from '../../lib/investmentsView';
+import { changeToday, holdingTableRows, priceFreshness, seriesInRange, seriesShortOf, sortHoldings, stalePrice } from '../../lib/investmentsView';
 import { useMoneyDisplay } from '../../lib/CurrencyContext';
 import { isAwaitingFirstValuation } from '../../lib/valuation';
 import { salesProfit } from '../../lib/trades';
 import { couldntLoad, neverLoaded } from '../../lib/loadState';
 import { householdDay, householdToday } from '../../lib/day';
 import { supabase } from '../../lib/supabaseClient';
-import { TrendLine } from '../../design-system/charts';
-import { Avatar, Banner, Card, Chip, EmptyState, Fold, InfoButton, KpiStrip, Popover, Segmented, StackBar } from '../../design-system/kit';
+import { classColour } from '../../lib/holdingsMap';
+import PartsBar from '../../design-system/PartsBar';
+import { Avatar, Banner, Card, Chip, EmptyState, Fold, InfoButton, KpiStrip, Popover, Segmented } from '../../design-system/kit';
 import { Tools } from '../PageTools';
 import Withheld from '../planning/Withheld';
 import Concentration from './Concentration';
+import DatedLine from './DatedLine';
+import HoldingsMap from './HoldingsMap';
 import './Investments.css';
 
-// Wealth -> Investments as the prototype lays it out (the revamp, phase 5b;
-// design/prototype invKpis, invChart, allocationCard, holdingsCard): the five
-// figures, how the value has moved beside what it is made of, and the
-// holdings. A holding opens its drawer through the address (`?holding=`,
+// Wealth -> Investments (docs/decisions.md, "The holdings are a map first"):
+// the five figures, every holding on a map by size and move, how the value has
+// moved beside what it is made of, and the holdings as a table. A holding opens its drawer through the address (`?holding=`,
 // HoldingDrawer.jsx), so any page can link to one.
 
 // One empty list for a source a caller did not pass, so the figures worked
@@ -53,19 +55,6 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 // out, not only when prices do.
 const MONEY_MOVED = 'The change includes money added or withdrawn, not investment return alone.';
 const names = (list) => (list.length === 1 ? list[0] : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`);
-// The chart's day labels: the first day drawn, two between, and Today, as
-// Net worth names its months (SHR-387).
-function chartLabels(points) {
-  const n = points.length;
-  const labels = {};
-  if (n < 2) return labels;
-  for (const i of [0, Math.round((n - 1) / 3), Math.round((2 * (n - 1)) / 3)]) {
-    if (i < n - 1 && !points[i].isLive) labels[i] = dayLabel(points[i].date, false);
-  }
-  labels[n - 1] = 'Today';
-  return labels;
-}
-
 export default function Investments({ household, members = [], me, data, loading, reloadHousehold }) {
   const { scope } = useScope();
   const scopeMemberId = resolveScopeMemberId(scope, me, members);
@@ -79,10 +68,8 @@ export default function Investments({ household, members = [], me, data, loading
 
   const [group, setGroup] = useState('All');
   const [range, setRange] = useState('3M');
-  // The point picked on the chart, a position in this range's points: in
-  // another range it would be another day (the fresh review of PR 5), so a
-  // new range or group starts at today's.
-  const [pick, setPick] = useState(null);
+  // The table's order: a column, and which way.
+  const [sort, setSort] = useState({ by: 'value', down: true });
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState('');
   // The feed's exchange-rate result when it failed: a warning of its own, not
@@ -132,6 +119,7 @@ export default function Investments({ household, members = [], me, data, loading
   const groupsPresent = ['All', ...GROUP_ORDER.filter((g) => g !== 'All' && holdings.some((h) => groupOf(h.asset_class) === g))];
 
   const table = useMemo(() => holdingTableRows(rows, scopeMemberId), [rows, scopeMemberId]);
+  const sorted = useMemo(() => sortHoldings(table, sort), [table, sort]);
   const totalValue = table.reduce((s, r) => s + (r.value ?? 0), 0);
   const notValued = rows.filter(isAwaitingFirstValuation).length;
   // Named for what it is, not for what a reader hopes it is: this moves when
@@ -196,10 +184,7 @@ export default function Investments({ household, members = [], me, data, loading
           label="Which holdings"
           options={groupsPresent.map((g) => ({ id: g, label: g }))}
           value={group}
-          onChange={(g) => {
-            setGroup(g);
-            setPick(null);
-          }}
+          onChange={setGroup}
         />
       )}
       <PricesStamp freshness={freshness} now={now} />
@@ -297,7 +282,6 @@ export default function Investments({ household, members = [], me, data, loading
     );
   }
 
-  const picked = pick !== null && ranged[pick] && !ranged[pick].isLive ? ranged[pick] : null;
   const changeText = valueChange.available
     ? `Change · ${range} ${money.fmtSigned(valueChange.absolute)}${valueChange.pct !== null ? ` (${signedPct(valueChange.pct)})` : ''}`
     : holdingHistory.length === 0
@@ -310,7 +294,7 @@ export default function Investments({ household, members = [], me, data, loading
     <div className="inv">
       {tools}
       {banners}
-      <Card flush>
+      <Card flush className="inv-strip">
         <KpiStrip
           items={[
             {
@@ -344,6 +328,8 @@ export default function Investments({ household, members = [], me, data, loading
         />
       </Card>
 
+      <HoldingsMap holdings={rows} scopeMemberId={scopeMemberId} money={money} totals={{ today: dayChange, gain: investedGain }} onOpen={openHolding} />
+
       <div className="inv-top">
         <Card
           title="Value over time"
@@ -365,48 +351,37 @@ export default function Investments({ household, members = [], me, data, loading
               label="Range"
               options={RANGES.map((r) => ({ id: r, label: r }))}
               value={range}
-              onChange={(r) => {
-                setRange(r);
-                setPick(null);
-              }}
+              onChange={setRange}
             />
           }
         >
           <div className="inv-chart">
             {ranged.length >= 2 ? (
-              <TrendLine
-                points={ranged.map((p) => ({ value: p.total }))}
-                labels={chartLabels(ranged)}
-                height={200}
-                activeIndex={pick}
-                onActiveChange={setPick}
+              <DatedLine
+                // A new range starts with no day picked.
+                key={`${group} ${range}`}
+                points={ranged.map((p) => ({ date: new Date(p.date.getFullYear(), p.date.getMonth(), p.date.getDate()), label: p.isLive ? 'Today' : dayLabelFrom(p.date, now), value: p.total, isLive: p.isLive }))}
+                name="Value"
+                money={money}
+                height={210}
                 ariaLabel="Value of the investments each day a value was recorded, and today. Use the arrow keys to move between days."
               />
             ) : (
               <p className="inv-ink3 inv-chart-empty">Not enough daily history yet to draw a trend.</p>
             )}
-            <div className="inv-readout" aria-live="polite">
-              {picked ? (
-                <span>
-                  {`${dayLabel(picked.date)} · `}
-                  <b>{`${money.code} ${money.fmt(picked.total)}`}</b>
-                </span>
-              ) : (
-                <>
-                  <span className={valueChange.available ? `inv-${tone(valueChange.absolute) ?? 'ink3'}` : 'inv-ink3'}>{changeText}</span>
-                  <span>
-                    {'Today · '}
-                    <b>{`${money.code} ${money.fmt(totalValue)}`}</b>
-                  </span>
-                </>
-              )}
+            <div className="inv-readout">
+              <span className={valueChange.available ? `inv-${tone(valueChange.absolute) ?? 'ink3'}` : 'inv-ink3'}>{changeText}</span>
+              <span>
+                {'Today · '}
+                <b>{`${money.code} ${money.fmt(totalValue)}`}</b>
+              </span>
             </div>
           </div>
         </Card>
 
         <Card title="Allocation" className="inv-alloc">
           <div className="inv-alloc-body">
-            <StackBar label={`By asset class, ${money.code} ${money.fmt(totalValue)} in all`} parts={allocation.map((a) => ({ label: ASSET_CLASS_LABELS[a.assetClass] ?? a.assetClass, value: a.value }))} />
+            <PartsBar label={`By asset class, ${money.code} ${money.fmt(totalValue)} in all`} parts={allocation.map((a) => ({ id: a.assetClass, label: ASSET_CLASS_LABELS[a.assetClass] ?? 'Other', value: a.value, colour: classColour(a.assetClass) }))} format={money.fmt} />
             {/* Of everything invested, so only when nothing is filtered out. */}
             {group === 'All' && <Concentration holdings={rows} scopeMemberId={scopeMemberId} household={household} onCapSaved={reloadHousehold} onOpenHolding={openHolding} />}
           </div>
@@ -432,22 +407,23 @@ export default function Investments({ household, members = [], me, data, loading
                   Price now
                 </th>
                 <th scope="col" className="ds-num">{`Invested (${money.code})`}</th>
-                <th scope="col" className="ds-num">{`Value (${money.code})`}</th>
-                <th scope="col" className="ds-num">
+                <SortHead id="value" sort={sort} onSort={setSort}>{`Value (${money.code})`}</SortHead>
+                <SortHead id="profit" sort={sort} onSort={setSort}>
                   Profit
-                </th>
-                <th scope="col" className="ds-num">
+                </SortHead>
+                <SortHead id="today" sort={sort} onSort={setSort}>
                   Today
-                </th>
+                </SortHead>
               </tr>
             </thead>
             <tbody>
-              {table.map(({ holding: h, value, invested, gain, share }) => {
+              {sorted.map(({ holding: h, value, invested, gain, share }) => {
                 const failing = Boolean(h.price_provider && h.price_fetch_error);
                 return (
                   <tr key={h.id} className="inv-row" data-open onClick={(e) => !e.target.closest('button') && openHolding(h.id)}>
                     <td>
                       <div className="inv-holding">
+                        <i className="inv-dot" style={{ background: classColour(h.asset_class) }} aria-hidden="true" />
                         {/* The row opens on a click; the name is the button
                             that opens it from the keyboard (outside review,
                             E-09). */}
@@ -504,6 +480,19 @@ export default function Investments({ household, members = [], me, data, loading
         {soldFold}
       </Card>
     </div>
+  );
+}
+
+// A heading that sorts the table: most first, then least.
+function SortHead({ id, sort, onSort, children }) {
+  const on = sort.by === id;
+  return (
+    <th scope="col" className="ds-num" aria-sort={on ? (sort.down ? 'descending' : 'ascending') : 'none'}>
+      <button type="button" className="inv-sort" data-on={on || undefined} onClick={() => onSort({ by: id, down: on ? !sort.down : true })}>
+        {children}
+        {on && <span aria-hidden="true">{sort.down ? ' ↓' : ' ↑'}</span>}
+      </button>
+    </th>
   );
 }
 

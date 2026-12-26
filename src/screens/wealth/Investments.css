@@ -9,7 +9,7 @@
 }
 .inv-top {
   display: grid;
-  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
   gap: 16px;
   align-items: stretch;
 }
@@ -34,6 +34,11 @@
 .inv-sub {
   font-size: 12px;
   color: var(--ink3);
+}
+
+/* The figures the page leads with, on the panel net worth has. */
+.inv-strip {
+  background: linear-gradient(160deg, color-mix(in oklab, var(--accent) 11%, var(--surface)), var(--surface) 58%);
 }
 
 /* ---------- the Prices stamp ---------- */
@@ -213,6 +218,24 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: 3px;
+}
+.inv-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+.inv-sort {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.inv-sort:hover,
+.inv-sort[data-on] {
+  color: var(--ink);
 }
 .inv-fig {
   font-weight: 500;

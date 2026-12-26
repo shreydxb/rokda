@@ -50,6 +50,30 @@ for (const width of [1100, 1280]) {
   });
 }
 
+// The map (docs/decisions.md, "The holdings are a map first"): a tile for each
+// holding, all inside it, none over another, and each opens its holding.
+test('the map holds every holding, and a tile opens one', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openInvestments(page);
+  const map = page.getByRole('group', { name: 'Holdings by size and move' });
+  const tiles = map.locator('.inv-tile');
+  await expect(tiles).toHaveCount(HOLDINGS.length);
+  const boxes = await tiles.evaluateAll((list) => {
+    const frame = list[0].closest('.inv-map').getBoundingClientRect();
+    return list.map((b) => {
+      const r = b.getBoundingClientRect();
+      return { l: r.left - frame.left, t: r.top - frame.top, r: r.right - frame.left, b: r.bottom - frame.top, W: frame.width, H: frame.height };
+    });
+  });
+  for (const [i, a] of boxes.entries()) {
+    expect(a.l >= -1 && a.t >= -1 && a.r <= a.W + 1 && a.b <= a.H + 1, `tile ${i} keeps inside the map`).toBe(true);
+    for (const b of boxes.slice(i + 1)) expect(Math.min(a.r, b.r) - Math.max(a.l, b.l) > 1 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 1, `tile ${i} is over another`).toBe(false);
+  }
+  await tiles.first().click();
+  await expect(page).toHaveURL(/tab=investments&holding=/);
+  await expect(page.getByRole('dialog', { name: 'Holding 1' })).toBeVisible();
+});
+
 // SHR-387: between 1,100 and 1,240 px the table took about 950 px of a card
 // that had 780 to 900, and Today scrolled out of sight. Long names, dollar
 // prices in six figures and a sector chip are what make it widest.

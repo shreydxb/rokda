@@ -73,6 +73,22 @@ export function holdingTableRows(holdings, scopeMemberId = null) {
     .sort((a, b) => (a.value === null) - (b.value === null) || (b.value ?? 0) - (a.value ?? 0));
 }
 
+// The table's rows in the order asked for, by value, by profit as a share of
+// what was paid, or by today's move. One with no figure there comes last,
+// whichever way it is sorted.
+export function sortHoldings(rows, { by, down }) {
+  const figure = (r) => {
+    if (by === 'profit') return r.gain?.pct ?? null;
+    if (by === 'today') return r.holding.price_provider && r.holding.price_fetch_error ? null : (r.holding.day_change_pct ?? null);
+    return r.value;
+  };
+  return [...rows].sort((a, b) => {
+    const [x, y] = [figure(a), figure(b)];
+    if (x === null || y === null) return (x === null) - (y === null);
+    return down ? y - x : x - y;
+  });
+}
+
 // The points a range draws: from its start, and today's. A range that holds
 // fewer than two draws the whole record instead, rather than nothing.
 export function seriesInRange(series, range, now = new Date()) {

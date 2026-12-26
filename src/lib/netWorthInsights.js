@@ -21,7 +21,7 @@ export const PART_GROUPS = [
   { key: 'loans', label: 'Loans', debt: true },
 ];
 
-const GROUP_OF_TYPE = {
+export const GROUP_OF_TYPE = {
   checking: 'cash',
   savings: 'cash',
   cash: 'cash',
@@ -61,13 +61,6 @@ export function storedParts(parts) {
       .filter(([, v]) => Math.abs(v) >= 0.005)
       .map(([k, v]) => [k, Math.round(v * 100) / 100]),
   );
-}
-
-// The latest closed month that remembers its parts, or null.
-export function lastSnapshotWithParts(snapshots = []) {
-  const withParts = snapshots.filter((s) => s.parts && typeof s.parts === 'object' && !Array.isArray(s.parts));
-  if (withParts.length === 0) return null;
-  return withParts.reduce((a, b) => (String(b.snapshot_date) > String(a.snapshot_date) ? b : a));
 }
 
 // What changed from one set of parts to another, as each group's effect on

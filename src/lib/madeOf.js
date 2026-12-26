@@ -15,7 +15,7 @@ export const KINDS = [
   { id: 'broker', label: 'Waiting at brokers', colour: 'k5' },
   { id: 'other', label: 'Everything else', colour: 'k0' },
 ];
-const HOLDING_KIND = { us_equity: 'world', intl_equity: 'world', india_equity: 'india', india_mf: 'india', commodity: 'gold', cash: 'cash' };
+export const HOLDING_KIND = { us_equity: 'world', intl_equity: 'world', india_equity: 'india', india_mf: 'india', commodity: 'gold', cash: 'cash' };
 
 function accountKind(a) {
   if (isCashAccount(a)) return 'cash';

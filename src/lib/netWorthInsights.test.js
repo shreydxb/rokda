@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { debtToAssets, lastSnapshotWithParts, liquidity, netWorthParts, nextMilestone, storedParts, whatChanged } from './netWorthInsights';
+import { debtToAssets, liquidity, netWorthParts, nextMilestone, storedParts, whatChanged } from './netWorthInsights';
 import { netWorthSummary } from '../screens/overviewMath';
 
 const acct = (over) => ({ id: over.name, currency: 'AED', is_shared: true, archived_at: null, ...over });
@@ -37,18 +37,6 @@ describe('netWorthParts', () => {
 describe('storedParts', () => {
   it('keeps the groups that hold something, to the fils', () => {
     expect(storedParts({ cash: 100.456, deposits: 0, cards: 20 })).toEqual({ cash: 100.46, cards: 20 });
-  });
-});
-
-describe('lastSnapshotWithParts', () => {
-  it('takes the latest closed month that remembers its parts', () => {
-    const rows = [
-      { snapshot_date: '2026-09-01', parts: { cash: 1 } },
-      { snapshot_date: '2026-11-01', parts: null },
-      { snapshot_date: '2026-10-01', parts: { cash: 2 } },
-    ];
-    expect(lastSnapshotWithParts(rows).snapshot_date).toBe('2026-10-01');
-    expect(lastSnapshotWithParts([{ snapshot_date: '2026-10-01', parts: null }])).toBeNull();
   });
 });
 
