@@ -136,15 +136,6 @@ describe('Activity: the summary on the table', () => {
     expect(amount).toMatch(/^−50/);
     expect(amount).toMatch(/half of −100/);
   });
-
-  it('gives the calendar the same figures as the summary', () => {
-    scopeState.scope = 'me';
-    renderActivity(SHARED_PAIR);
-    fireEvent.click(screen.getByRole('button', { name: 'Calendar' }));
-    const day = [...document.querySelectorAll('.cal-cell')].find((c) => c.querySelector('.cal-daynum')?.textContent === '10');
-    expect(day.querySelector('.cal-spend').textContent).toBe('−40');
-    expect(day.querySelector('.cal-income')).toBeNull();
-  });
 });
 
 describe('Activity: posted and scheduled records', () => {
@@ -409,154 +400,19 @@ describe('Activity: transfers', () => {
   });
 });
 
-describe('Activity: the calendar', () => {
-  const ROWS = [
-    { id: 'a', amount: -40, kind: 'expense', occurred_at: '2026-10-10', is_shared: true, category_id: 'c1', merchant: 'Grocer' },
-    { id: 'b', amount: -60, kind: 'expense', occurred_at: '2026-10-10', is_shared: true, category_id: 'c1', merchant: 'Cafe' },
-    { id: 'c', amount: -70, kind: 'expense', occurred_at: '2026-09-02', is_shared: true, category_id: 'c1', merchant: 'September' },
-  ];
-
-  // The header's stepper moves it; it has no month buttons of its own.
-  it("shows the stepper's month", () => {
-    renderActivity(ROWS, { url: '/money?view=calendar&month=2026-09' });
-    expect(screen.getByRole('region', { name: 'September 2026' })).toBeTruthy();
-    expect(screen.queryByText('← Prev')).toBeNull();
-    expect(screen.getAllByRole('button', { name: 'Previous month' })).toHaveLength(1);
-    const day = [...document.querySelectorAll('.cal-cell')].find((c) => c.querySelector('.cal-daynum')?.textContent === '2');
-    expect(day.querySelector('.cal-spend').textContent).toBe('−70');
+// Spending adds a shop up however it was typed (lib/spending.js), and its
+// link searches for one of those names, so the search finds them all.
+describe('Activity: the search', () => {
+  it('finds a shop typed with other capitals, dots or spaces', () => {
+    const row = (id, merchant) => ({ id, merchant, amount: -40, kind: 'expense', occurred_at: '2026-10-10', is_shared: true, category_id: 'c1' });
+    renderActivity([row('a', 'Noon.com'), row('b', 'NOON  COM'), row('c', 'Grocer')], { url: '/money?q=Noon.com' });
+    expect(merchants().sort()).toEqual(['NOON  COM', 'Noon.com']);
   });
-
-  it("opens a day's records in a dialog, and opens one from it", () => {
-    renderActivity(ROWS, { url: '/money?view=calendar' });
-    const day = [...document.querySelectorAll('.cal-cell')].find((c) => c.querySelector('.cal-daynum')?.textContent === '10');
-    fireEvent.click(day);
-    const dialog = screen.getByRole('dialog', { name: /10 October 2026/ });
-    expect(within(dialog).getByText('2 transactions · spent 100')).toBeTruthy();
-    const list = within(dialog).getByRole('region', { name: '10 Oct · 2 transactions' });
-    expect(within(list).getByText('Grocer')).toBeTruthy();
-    // The day's dialog closes, and the editor opens on its own.
-    fireEvent.click(within(list).getByText('Cafe'));
-    expect(screen.queryByRole('dialog', { name: /10 October 2026/ })).toBeNull();
-    expect(screen.getByRole('dialog', { name: 'Edit transaction' })).toBeTruthy();
-  });
-
-  // The review of the revamp, 4a: a quarter or a year put the calendar on
-  // its first month without a word.
-  it('shows a longer range at its latest month, and says so', () => {
-    renderActivity(ROWS, { url: '/money?view=calendar&from=2026-07-01&to=2026-09-30' });
-    expect(screen.getByRole('region', { name: 'September 2026' })).toBeTruthy();
-    expect(screen.getByText(/The calendar shows one month: September 2026/)).toBeTruthy();
-    // The stepper names the month drawn.
-    expect(document.querySelector('.ds-stepper-label').textContent).toBe('Sep 2026');
-  });
-
-  it('says nothing more for a range inside one month', () => {
-    renderActivity(ROWS, { url: '/money?view=calendar&from=2026-10-01&to=2026-10-12' });
-    expect(screen.getByRole('region', { name: 'October 2026' })).toBeTruthy();
-    expect(screen.queryByText(/The calendar shows one month/)).toBeNull();
-  });
-
-  it("closes the day's dialog on Escape and on its close button", () => {
-    renderActivity(ROWS, { url: '/money?view=calendar' });
-    const day = () => [...document.querySelectorAll('.cal-cell')].find((c) => c.querySelector('.cal-daynum')?.textContent === '10');
-    fireEvent.click(day());
-    fireEvent.keyDown(screen.getByRole('dialog', { name: /10 October 2026/ }), { key: 'Escape' });
-    expect(screen.queryByRole('dialog', { name: /10 October 2026/ })).toBeNull();
-    fireEvent.click(day());
-    fireEvent.click(within(screen.getByRole('dialog', { name: /10 October 2026/ })).getByRole('button', { name: 'Close' }));
-    expect(screen.queryByRole('dialog', { name: /10 October 2026/ })).toBeNull();
-  });
-});
-
-// From Insights (the revamp, phase 4; design/prototype actMerchants): the
-// month's spending by merchant, net of refunds, and a merchant opens its
-// records.
-describe('Activity: Merchants', () => {
-  const ROWS = [
-    { id: 'a', amount: -100, kind: 'expense', occurred_at: '2026-10-10', is_shared: true, category_id: 'c1', merchant: 'Grocer' },
-    { id: 'r', amount: 20, kind: 'refund', occurred_at: '2026-10-11', is_shared: true, category_id: 'c1', merchant: 'Grocer' },
-    { id: 'b', amount: -30, kind: 'expense', occurred_at: '2026-10-03', is_shared: true, category_id: 'c1', merchant: 'Cafe' },
-    { id: 'c', amount: -30, kind: 'expense', occurred_at: '2026-10-04', is_shared: true, category_id: 'c1', merchant: 'Cafe' },
-    { id: 'd', amount: -20, kind: 'expense', occurred_at: '2026-10-05', is_shared: true, category_id: 'c1', merchant: 'Taxi' },
-    { id: 'e', amount: -20, kind: 'expense', occurred_at: '2026-10-06', is_shared: true, category_id: 'c1', merchant: 'Kiosk' },
-    { id: 's', amount: -999, kind: 'expense', occurred_at: '2026-09-06', is_shared: true, category_id: 'c1', merchant: 'September' },
-  ];
-
-  it("ranks the month's merchants net of refunds, with how many were paid and the top three's share", () => {
-    renderActivity(ROWS);
-    fireEvent.click(screen.getByRole('button', { name: 'Merchants' }));
-    expect(currentSearch()).toBe('?view=merchants');
-    const card = screen.getByRole('region', { name: 'Merchants · Oct 2026' });
-    const labels = [...card.querySelectorAll('.ds-bl-label')].map((l) => l.textContent);
-    expect(labels).toEqual(['Grocer · 1', 'Cafe · 2', 'Taxi · 1', 'Kiosk · 1']);
-    expect(within(card).getByText('80')).toBeTruthy();
-    const figures = screen.getByRole('region', { name: 'Merchants paid' });
-    expect(figures.textContent).toMatch(/Merchants paid\s*4/);
-    expect(figures.textContent).toMatch(/Top three\s*89%\s*of 180 spent/);
-    // It is the month's spending whatever the filters, so they are not offered.
-    expect(screen.queryByRole('combobox', { name: 'Category' })).toBeNull();
-  });
-
-  // The filters are not offered on Merchants, so none of them may hide the
-  // merchant's records once it is chosen (the fresh review of 4a).
-  it('opens them with no other filter left on', () => {
-    renderActivity(ROWS, { url: '/money?view=merchants&cat=other&acct=a9&kind=income' });
-    fireEvent.click(screen.getByRole('button', { name: /^Cafe/ }));
-    expect(currentSearch()).toBe('?q=Cafe');
-    expect(merchants()).toEqual(['Cafe', 'Cafe']);
-  });
-
-  // The review of the revamp, 4a: a quarter, a year or every date counted
-  // only the range's first month.
-  it('counts every date in a longer range, and names it', () => {
-    renderActivity(ROWS, { url: '/money?view=merchants&from=2026-09-01&to=2026-10-15' });
-    const card = screen.getByRole('region', { name: 'Merchants · 1 Sep – 15 Oct 2026' });
-    const labels = [...card.querySelectorAll('.ds-bl-label')].map((l) => l.textContent);
-    expect(labels[0]).toBe('September · 1');
-    expect(labels).toHaveLength(5);
-  });
-
-  it('counts every date on All dates', () => {
-    renderActivity(ROWS, { url: '/money?view=merchants&range=all' });
-    expect(screen.getByRole('region', { name: 'Merchants · All dates' })).toBeTruthy();
-    expect(screen.getByText('September')).toBeTruthy();
-  });
-
-  // The dates Merchants counted stay, so the list it opens is the one it
-  // counted: it fell back to this month and could open empty (SHR-424).
-  it("keeps a range's dates when a merchant is chosen", () => {
-    renderActivity(ROWS, { url: '/money?view=merchants&from=2026-09-01&to=2026-10-15' });
-    fireEvent.click(screen.getByRole('button', { name: /^September/ }));
-    expect(currentSearch()).toBe('?q=September&from=2026-09-01&to=2026-10-15');
-    expect(merchants()).toEqual(['September']);
-  });
-
-  it('keeps All dates when a merchant is chosen', () => {
-    renderActivity(ROWS, { url: '/money?view=merchants&range=all' });
-    fireEvent.click(screen.getByRole('button', { name: /^September/ }));
-    expect(new URLSearchParams(currentSearch()).get('range')).toBe('all');
-    expect(merchants()).toEqual(['September']);
-  });
-
-  // Budget's links give a whole month as a range; it opens as that month.
-  it("keeps a link's whole month when a merchant is chosen", () => {
-    renderActivity(ROWS, { url: '/money?view=merchants&from=2026-09-01&to=2026-09-30' });
-    fireEvent.click(screen.getByRole('button', { name: /^September/ }));
-    expect(currentSearch()).toBe('?q=September&month=2026-09');
-    expect(merchants()).toEqual(['September']);
-  });
-
-  it('keeps the month shown when a merchant is chosen', () => {
-    renderActivity(ROWS, { url: '/money?view=merchants&month=2026-09' });
-    fireEvent.click(screen.getByRole('button', { name: /^September/ }));
-    expect(currentSearch()).toBe('?q=September&month=2026-09');
-    expect(merchants()).toEqual(['September']);
-  });
-
-  it('opens the records of a merchant chosen', () => {
-    renderActivity(ROWS, { url: '/money?view=merchants' });
-    fireEvent.click(screen.getByRole('button', { name: /^Cafe/ }));
-    expect(currentSearch()).toBe('?q=Cafe');
-    expect(merchants()).toEqual(['Cafe', 'Cafe']);
+  it('still finds an amount, and nothing for marks alone', () => {
+    const row = (id, amount) => ({ id, merchant: `Shop ${id}`, amount, kind: 'expense', occurred_at: '2026-10-10', is_shared: true, category_id: 'c1' });
+    renderActivity([row('a', -41.5), row('b', -60)], { url: '/money?q=41.5' });
+    expect(merchants()).toEqual(['Shop a']);
+    fireEvent.change(screen.getByLabelText(/^Search/), { target: { value: '##' } });
+    expect(screen.getByText('Nothing matches')).toBeTruthy();
   });
 });

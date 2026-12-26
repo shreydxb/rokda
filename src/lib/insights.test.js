@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { notableMoves, topMerchants, merchantSummary, trailingAverageByCategory } from './insights';
+import { notableMoves, trailingAverageByCategory } from './insights';
 
 const NOW = new Date(2026, 8, 30, 12); // 30 September 2026
 const catById = new Map([
@@ -94,58 +94,3 @@ describe('the trailing average', () => {
   });
 });
 
-describe('topMerchants', () => {
-  const rows = [
-    { id: 'a', merchant: 'Grocer', amount: -100, kind: 'expense', occurred_at: '2026-09-05', is_shared: true },
-    { id: 'b', merchant: 'Grocer', amount: 20, kind: 'refund', occurred_at: '2026-09-06', is_shared: true },
-    { id: 'c', merchant: 'Cafe', amount: -60, kind: 'expense', occurred_at: '2026-09-07', is_shared: true },
-    { id: 'd', merchant: 'Grocer', amount: -500, kind: 'expense', occurred_at: '2026-08-20', is_shared: true },
-    { id: 'e', merchant: 'Planned', amount: -900, kind: 'expense', occurred_at: '2026-10-02', is_shared: true },
-  ];
-
-  it('ranks the selected month only, net of refunds', () => {
-    expect(topMerchants(rows, null, { year: 2026, month: 9, now: NOW })).toEqual([
-      { name: 'Grocer', total: 80, count: 1 },
-      { name: 'Cafe', total: 60, count: 1 },
-    ]);
-    expect(topMerchants(rows, null, { year: 2026, month: 8, now: NOW })).toEqual([{ name: 'Grocer', total: 500, count: 1 }]);
-  });
-
-  it('leaves out records dated after today', () => {
-    expect(topMerchants(rows, null, { year: 2026, month: 10, now: NOW })).toEqual([]);
-  });
-
-  // The review of the whole revamp: records with no merchant are one bar,
-  // marked so it opens nothing (a search for "Unknown" matched none of them).
-  it('groups records with no merchant as Unknown, marked unnamed', () => {
-    const unnamed = [{ id: 'u', merchant: null, amount: -30, kind: 'expense', occurred_at: '2026-09-05', is_shared: true }];
-    expect(topMerchants(unnamed, null, { year: 2026, month: 9, now: NOW })).toEqual([{ name: 'Unknown', total: 30, count: 1, unnamed: true }]);
-  });
-
-  it("counts one person's half of a shared record", () => {
-    expect(topMerchants(rows, 'm1', { year: 2026, month: 9, now: NOW })[0]).toEqual({ name: 'Grocer', total: 40, count: 1 });
-  });
-
-  it('drops a merchant whose refunds cancel its purchases', () => {
-    const refunded = [rows[2], { id: 'f', merchant: 'Cafe', amount: 60, kind: 'refund', occurred_at: '2026-09-08', is_shared: true }];
-    expect(topMerchants(refunded, null, { year: 2026, month: 9, now: NOW })).toEqual([]);
-  });
-});
-
-// Activity's Merchants view (the revamp, phase 4): how many merchants were
-// paid, and how much of what was spent went to the top three.
-describe('merchantSummary', () => {
-  it('counts the merchants and gives the top three share of the total', () => {
-    const list = [
-      { name: 'A', total: 50, count: 1 },
-      { name: 'B', total: 30, count: 2 },
-      { name: 'C', total: 10, count: 1 },
-      { name: 'D', total: 10, count: 1 },
-    ];
-    expect(merchantSummary(list)).toEqual({ count: 4, total: 100, topThree: 90, topThreeShare: 0.9 });
-  });
-
-  it('has no share when nothing was spent', () => {
-    expect(merchantSummary([])).toEqual({ count: 0, total: 0, topThree: 0, topThreeShare: null });
-  });
-});

@@ -91,6 +91,8 @@ describe('budgetTable', () => {
   it('makes a group with one budgeted line one row, counting the whole group', () => {
     const housing = table.sections[1];
     expect(housing.group).toBeNull();
+    // The group it is, for its icon and colour.
+    expect(table.sections.map((s) => s.name)).toEqual(['Food', 'Housing', 'Fun']);
     expect(housing.lines).toEqual([expect.objectContaining({ name: 'Housing › Rent', spent: 6000, limit: 6000, recordsCategoryId: 'home', budget: budgets[2] })]);
     expect(table.sections[2].lines[0]).toMatchObject({ name: 'Fun', spent: 0, limit: 200, usual: null });
   });

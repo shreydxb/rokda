@@ -41,40 +41,10 @@
 .hm .hm-plan {
   grid-column: span 5;
 }
-.hm .ds-card-title h2 {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ink);
-}
 .hm-label {
   font-size: 13px;
   color: var(--ink2);
 }
-.hm-code {
-  margin-right: 0.35em;
-  font-size: 0.42em;
-  font-weight: 500;
-  letter-spacing: 0;
-  color: var(--ink3);
-}
-.hm-note {
-  margin: 12px 0 0;
-  font-size: 12.5px;
-  color: var(--ink3);
-}
-.hm-link {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.hm-link:hover {
-  color: var(--accent-hover);
-}
-
 /* ---------- what needs you ---------- */
 .hm-clear {
   margin: 0;
@@ -152,7 +122,6 @@
 .hm-needs-foot:empty {
   display: none;
 }
-
 /* ---------- net worth ---------- */
 .hm-hero {
   padding: 24px 26px 22px;
@@ -217,8 +186,7 @@
 .hm-made-bar span:empty {
   padding: 0;
 }
-.hm-made-bar span[style*='--k4'],
-.hm-ic[data-colour='k4'] {
+.hm-made-bar span[style*='--k4'] {
   color: #0b0b0b;
 }
 .hm-keys {
@@ -249,7 +217,6 @@
 .hm-owed {
   margin-left: auto;
 }
-
 /* ---------- the month ---------- */
 .hm-month {
   display: grid;
@@ -282,136 +249,10 @@
 .hm .ov-link {
   font-size: 12.5px;
 }
-
-/* ---------- spending ---------- */
-.hm-days-head {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-}
-.hm-mid {
-  font-size: 30px;
-  line-height: 1.2;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-.hm-days-gap {
-  color: var(--ink2);
-}
-.hm-groups {
-  margin: 0 -8px;
-  padding: 0;
-  list-style: none;
-}
-.hm-group,
-.hm-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 8px;
-  border: 0;
-  border-radius: 12px;
-  background: none;
-  text-align: left;
-  cursor: pointer;
-}
-.hm-group:hover,
-.hm-item:hover {
-  background: var(--raised);
-}
-.hm-group[aria-pressed='true'] {
-  background: var(--active);
-}
-.hm-ic {
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  flex: none;
-  color: #fff;
-}
-.hm-ic svg {
-  width: 19px;
-  height: 19px;
-}
-.hm-group-main,
-.hm-item-main {
-  flex: 1;
-  min-width: 0;
-}
-.hm-group-top {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-}
-.hm-group-name,
-.hm-item-name {
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.hm-item-name {
-  display: block;
-}
-.hm-group-amount,
-.hm-item-amount {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.hm-item-amount {
-  text-align: right;
-  flex: none;
-}
-.hm-bar {
-  position: relative;
-  display: block;
-  height: 6px;
-  margin: 5px 0 4px;
-  border-radius: 4px;
-  background: var(--active);
-}
-.hm-bar span {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: 4px;
-}
-.hm-bar i {
-  position: absolute;
-  top: -3px;
-  width: 2px;
-  height: 12px;
-  margin-left: -1px;
-  background: var(--ink);
-}
-.hm-group-sub,
-.hm-item-sub {
-  display: block;
-  font-size: 12.5px;
-  font-weight: 400;
-  color: var(--ink3);
-}
-.hm-item-main .hm-item-sub {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.hm-group-sub strong {
-  font-weight: 500;
-}
-
 /* ---------- ahead, latest ---------- */
 .hm-cash-say {
   margin: 0;
   font-size: 15px;
-}
-.hm-list {
-  margin: 0 -8px;
-  padding: 0;
-  list-style: none;
 }
 .hm-due {
   margin-top: 10px;
@@ -458,7 +299,6 @@
 .hm-quality > div {
   width: 100%;
 }
-
 @container (max-width: 1080px) {
   .hm-days,
   .hm-cash,

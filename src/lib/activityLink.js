@@ -12,7 +12,6 @@ import { monthFromParam, monthParam } from './useMonthParam';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const BASES = new Set(['posted', 'scheduled', 'all']);
 const KINDS = new Set(['expense', 'income', 'refund', 'transfer']);
-const VIEWS = new Set(['calendar', 'merchants']);
 const SORTS = new Set(['newest', 'oldest', 'largest', 'smallest']);
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -36,18 +35,16 @@ export function readActivityFilters(params) {
     dateBasis: BASES.has(dates) ? dates : 'posted',
     from: from && DATE.test(from) ? from : null,
     to: to && DATE.test(to) ? to : null,
-    view: VIEWS.has(params.get('view')) ? params.get('view') : 'list',
     accountId: params.get('acct') || 'all',
     kind: KINDS.has(params.get('kind')) ? params.get('kind') : 'all',
     sort: SORTS.has(params.get('sort')) ? params.get('sort') : 'newest',
   };
 }
 
-const PARAM_OF = { categoryId: 'cat', search: 'q', needsReview: 'review', estimated: 'est', dateBasis: 'dates', from: 'from', to: 'to', view: 'view', accountId: 'acct', kind: 'kind', sort: 'sort' };
-const DEFAULTS = { categoryId: 'all', search: '', needsReview: false, estimated: false, dateBasis: 'posted', from: null, to: null, view: 'list', accountId: 'all', kind: 'all', sort: 'newest' };
+const PARAM_OF = { categoryId: 'cat', search: 'q', needsReview: 'review', estimated: 'est', dateBasis: 'dates', from: 'from', to: 'to', accountId: 'acct', kind: 'kind', sort: 'sort' };
+const DEFAULTS = { categoryId: 'all', search: '', needsReview: false, estimated: false, dateBasis: 'posted', from: null, to: null, accountId: 'all', kind: 'all', sort: 'newest' };
 
-// Every narrowing filter back to its default, keeping the tab, the view and
-// the sort.
+// Every narrowing filter back to its default, keeping the tab and the sort.
 export function withoutFilters(params) {
   let next = new URLSearchParams(params);
   for (const key of ['categoryId', 'search', 'needsReview', 'estimated', 'dateBasis', 'from', 'to', 'accountId', 'kind']) next = withActivityFilter(next, key, null);

@@ -115,13 +115,6 @@
   font-size: 16px;
 }
 
-.cal-nav {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 16px;
-}
-
 .rc-markpaid {
   font-size: 12px;
   padding: 6px 12px;

@@ -253,3 +253,39 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+/* Months as stacked columns (Money -> Spending). */
+.ds-cols-on {
+  fill: var(--active);
+}
+.ds-cols-total {
+  font-size: 12.5px;
+  font-weight: 600;
+  fill: var(--ink);
+}
+.ds-cols .ds-cols-label {
+  font-family: inherit;
+  font-size: 12.5px;
+}
+.ds-cols .ch-tick-active {
+  font-weight: 600;
+}
+.ds-cols-usual {
+  stroke: var(--ink2);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+.ds-cols-hit {
+  position: absolute;
+  top: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  cursor: pointer;
+}
+.ds-tip-total {
+  margin-top: 3px;
+  padding-top: 3px;
+  border-top: 1px solid color-mix(in oklab, var(--ground) 25%, transparent);
+}

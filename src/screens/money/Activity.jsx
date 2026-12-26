@@ -8,7 +8,6 @@ import { activitySummary, isUncategorised, matchesDateBasis, sortRows } from '..
 import {
   activityPeriod,
   categoryAndChildren,
-  dateRangeLabel,
   inDateRange,
   monthRange,
   readActivityFilters,
@@ -20,29 +19,23 @@ import {
 } from '../../lib/activityLink';
 import { possibleDuplicateIds } from '../../lib/duplicates';
 import { amountInCategory, inCategory } from '../../lib/splits';
-import { EmptyState, MonthStepper, Segmented } from '../../design-system/kit';
+import { shopKey } from '../../lib/spending';
+import { EmptyState, MonthStepper } from '../../design-system/kit';
 import RecordEditor from './RecordEditor';
-import ActivityCalendar from './ActivityCalendar';
 import ActivityFilters from './ActivityFilters';
 import ActivityTable from './ActivityTable';
-import ActivityMerchants from './ActivityMerchants';
 import { Tools } from '../PageTools';
 import { setCategory } from './setCategory';
 import './Activity.css';
 
 // Money -> Activity, built like the prototype (the revamp, phase 4;
-// design/prototype/js/screens-money.js): the month, the view and
-// + Transaction in the page header, the filters in one row, and the records
-// as a table under their count and totals.
+// design/prototype/js/screens-money.js): the month and + Transaction in the
+// page header, the filters in one row, and the records as a table under their
+// count and totals. Its calendar and its merchants are Spending's now.
 
 // The list shows this many rows at a time; the totals always cover every
 // matching record, not just the rows on screen.
 const PAGE = 200;
-const VIEWS = [
-  { id: 'list', label: 'List' },
-  { id: 'calendar', label: 'Calendar' },
-  { id: 'merchants', label: 'Merchants' },
-];
 const monthShort = (d) => d.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }).replace('Sept', 'Sep');
 const monthLong = (d) => d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
 
@@ -60,7 +53,7 @@ export default function Activity({ household, members, me, data, loading }) {
   // entry rather than adding one per keystroke.
   const [params, setParams] = useSearchParams();
   const filters = readActivityFilters(params);
-  const { categoryId: categoryFilter, search, needsReview: needsReviewOnly, estimated: estimatedOnly, dateBasis, view, accountId, kind, sort } = filters;
+  const { categoryId: categoryFilter, search, needsReview: needsReviewOnly, estimated: estimatedOnly, dateBasis, accountId, kind, sort } = filters;
   // Which dates: this month by default, the month in the address (shared
   // with Budget), every date, or a range of a link's or one's own.
   const period = useMemo(() => activityPeriod(params, now), [params, now]);
@@ -167,7 +160,8 @@ export default function Activity({ household, members, me, data, loading }) {
       if ((from || to) && !inDateRange(t, from, to)) return false;
       if (q) {
         const hay = `${t.merchant ?? ''} ${t.note ?? ''} ${t.amount}`.toLowerCase();
-        if (!hay.includes(q)) return false;
+        // A shop however it was typed, as Spending adds it up (lib/spending.js).
+        if (!hay.includes(q) && !(shopKey(q) && shopKey(t.merchant).includes(shopKey(q)))) return false;
       }
       return true;
     });
@@ -200,24 +194,10 @@ export default function Activity({ household, members, me, data, loading }) {
 
   if (loading) return <div className="ov-skel" aria-busy="true" />;
 
-  // Dates other than one whole month (a link's quarter or year, Custom, All
-  // dates): Merchants counts all of them, and the calendar, which shows a
-  // month, shows the range's latest month up to today and says so. Both were
-  // on the range's first month (the review of the revamp, phase 4a).
-  const ranged = period.mode !== 'month';
-  const rangeLabel = period.mode === 'all' ? 'All dates' : dateRangeLabel(from, to);
-  const lastDay = to && parseDay(to) < now ? parseDay(to) : now;
-  const calendarMonth = !ranged || period.mode === 'all' ? period.month : new Date(lastDay.getFullYear(), lastDay.getMonth(), 1);
-  const calendarFirst = from ? parseDay(from) : null;
-  const spansMonths = period.mode === 'all' || !calendarFirst || calendarFirst.getFullYear() !== calendarMonth.getFullYear() || calendarFirst.getMonth() !== calendarMonth.getMonth();
-  const calendarNote = ranged && spansMonths ? `The calendar shows one month: ${monthLong(calendarMonth)}. The list shows every date in ${rangeLabel === 'All dates' ? 'all dates' : rangeLabel}.` : null;
-  // On the calendar the stepper names the month drawn and steps from it.
-  const stepperMonth = view === 'calendar' ? calendarMonth : period.month;
-  const step = (by) => toMonth(new Date(stepperMonth.getFullYear(), stepperMonth.getMonth() + by, 1));
+  const step = (by) => toMonth(new Date(period.month.getFullYear(), period.month.getMonth() + by, 1));
   const tools = (
     <Tools>
-      <MonthStepper label={monthShort(stepperMonth)} onPrev={() => step(-1)} onNext={() => step(1)} />
-      <Segmented label="View" options={VIEWS} value={view} onChange={(v) => setFilter('view', v)} />
+      <MonthStepper label={monthShort(period.month)} onPrev={() => step(-1)} onNext={() => step(1)} />
       <button type="button" className="ds-btn ds-btn-primary" onClick={() => setEditing('new')}>
         + Transaction
       </button>
@@ -243,84 +223,36 @@ export default function Activity({ household, members, me, data, loading }) {
       </div>
     );
   } else {
-    // The list and a calendar day's records are the same table.
-    const table = {
-      visibleCount,
-      onShowMore: () => setShown({ key: pageKey, count: visibleCount + PAGE }),
-      totals,
-      scheduledHidden,
-      onShowScheduled: () => setFilter('dateBasis', 'all'),
-      sort,
-      onSort: (next) => setFilter('sort', next),
-      scopeMemberId,
-      members,
-      categories,
-      accountById,
-      links,
-      transactions,
-      refundLinks,
-      amountOf,
-      categoryFilterName: categories.find((c) => c.id === categoryFilter)?.name ?? 'this category',
-      duplicateIds,
-      now,
-      onOpen: setEditing,
-      onCategorise: async (t, category) => {
-        const result = await setCategory(t, category);
-        if (!result.error) await reload();
-        return result;
-      },
-      onClearFilters: clearAll,
-    };
-    if (view === 'calendar') {
-      body = (
-        <ActivityCalendar
-          rows={rows}
-          scopeMemberId={scopeMemberId}
-          month={calendarMonth}
-          note={calendarNote}
-          amountOf={amountOf}
-          renderDay={(day, items, close) => (
-            <ActivityTable
-              {...table}
-              title={`${day.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }).replace('Sept', 'Sep')} · ${items.length} transaction${items.length === 1 ? '' : 's'}`}
-              showTotals={false}
-              rows={sortRows(items, sort)}
-              // A day's records all show: the dialog scrolls, not a Show more.
-              visibleCount={items.length}
-              // The editor is a modal of its own, so the day's dialog closes
-              // before it opens.
-              onOpen={(t) => {
-                close();
-                table.onOpen(t);
-              }}
-            />
-          )}
-        />
-      );
-    } else if (view === 'merchants') {
-      body = (
-        <ActivityMerchants
-          transactions={transactions}
-          scopeMemberId={scopeMemberId}
-          month={period.month}
-          range={ranged ? { from, to } : null}
-          monthLabel={ranged ? rangeLabel : monthShort(period.month)}
-          now={now}
-          // Its records over the dates Merchants counted (the month, a range
-          // or All dates; SHR-424), with none of the filters Merchants
-          // doesn't offer left on to hide them (the fresh review of 4a).
-          onSelect={(name) =>
-            update((prev) => {
-              let next = withActivityFilter(withActivityFilter(withoutFilters(prev), 'search', name), 'view', null);
-              next = withActivityFilter(withActivityFilter(next, 'from', from), 'to', to);
-              return period.mode === 'month' ? withActivityMonth(next, period.month, now) : next;
-            })
-          }
-        />
-      );
-    } else {
-      body = <ActivityTable {...table} rows={rows} />;
-    }
+    body = (
+      <ActivityTable
+        rows={rows}
+        visibleCount={visibleCount}
+        onShowMore={() => setShown({ key: pageKey, count: visibleCount + PAGE })}
+        totals={totals}
+        scheduledHidden={scheduledHidden}
+        onShowScheduled={() => setFilter('dateBasis', 'all')}
+        sort={sort}
+        onSort={(next) => setFilter('sort', next)}
+        scopeMemberId={scopeMemberId}
+        members={members}
+        categories={categories}
+        accountById={accountById}
+        links={links}
+        transactions={transactions}
+        refundLinks={refundLinks}
+        amountOf={amountOf}
+        categoryFilterName={categories.find((c) => c.id === categoryFilter)?.name ?? 'this category'}
+        duplicateIds={duplicateIds}
+        now={now}
+        onOpen={setEditing}
+        onCategorise={async (t, category) => {
+          const result = await setCategory(t, category);
+          if (!result.error) await reload();
+          return result;
+        }}
+        onClearFilters={clearAll}
+      />
+    );
   }
 
   return (
@@ -342,9 +274,7 @@ export default function Activity({ household, members, me, data, loading }) {
           </button>
         </div>
       )}
-      {/* Merchants is the month's spending as a whole, so the filters, which
-          it doesn't use, are not offered there. */}
-      {transactions.length > 0 && view !== 'merchants' && (
+      {transactions.length > 0 && (
         <ActivityFilters
           filters={filters}
           period={period}

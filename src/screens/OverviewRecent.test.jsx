@@ -68,7 +68,7 @@ describe('Overview: recent activity', () => {
       </MemoryRouter>,
     );
     const section = screen.getByRole('region', { name: 'Latest' });
-    expect([...section.querySelectorAll('.hm-item-name')].map((r) => r.textContent)).toEqual(['Shop 1', 'Shop 2', 'Shop 3', 'Shop 4', 'Shop 5', 'Shop 6', 'Shop 7']);
+    expect([...section.querySelectorAll('.gr-item-name')].map((r) => r.textContent)).toEqual(['Shop 1', 'Shop 2', 'Shop 3', 'Shop 4', 'Shop 5', 'Shop 6', 'Shop 7']);
     // Every date, not this month only (SHR-424); the person stays the sidebar's.
     expect(new URLSearchParams(screen.getByText('All records →').getAttribute('href').split('?')[1]).get('range')).toBe('all');
     fireEvent.click(screen.getByText('All records →'));
@@ -85,7 +85,7 @@ describe('Overview: recent activity', () => {
         <Overview />
       </MemoryRouter>,
     );
-    const amount = screen.getByRole('region', { name: 'Latest' }).querySelector('.hm-item-amount');
+    const amount = screen.getByRole('region', { name: 'Latest' }).querySelector('.gr-item-amount');
     expect(amount.textContent).toBe('−5half of −10');
   });
 });

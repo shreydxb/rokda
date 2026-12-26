@@ -27,6 +27,7 @@ vi.mock('./money/Activity', async () => {
   };
 });
 vi.mock('./money/Budget', () => ({ default: () => <div>Budget</div> }));
+vi.mock('./money/Spending', () => ({ default: () => <div>Spending content</div> }));
 
 const overview = { reload: vi.fn(async () => {}), intake: [], loading: false, errors: {}, loadedAt: new Date() };
 const planning = { reload: vi.fn(async () => {}) };
@@ -202,17 +203,17 @@ describe('Money: the header and the month', () => {
     expect(screen.getByTestId('where').textContent).toBe('?tab=budget&month=2026-09');
   });
 
-  // Insights is gone (the revamp, phase 4b): its merchants are Activity's
-  // Merchants view, and an old link or bookmark opens it for its month.
-  it('opens an old Insights link as Activity\'s Merchants for the same month', () => {
+  // Insights, and Activity's Calendar and Merchants, are Spending now: an old
+  // link or bookmark opens it for its month.
+  it.each(['tab=insights&month=2026-09', 'view=calendar&month=2026-09', 'tab=activity&view=merchants&from=2026-09-01&to=2026-09-30'])('opens an old link (%s) as Spending for the same month', (old) => {
     renderScreen(
-      <MemoryRouter initialEntries={['/money?tab=insights&month=2026-09']}>
+      <MemoryRouter initialEntries={[`/money?${old}`]}>
         <Where />
         <Money />
       </MemoryRouter>,
     );
-    expect(screen.getByTestId('where').textContent).toBe('?tab=activity&view=merchants&month=2026-09');
-    expect(screen.queryByRole('button', { name: 'Insights' })).toBeNull();
+    expect(screen.getByTestId('where').textContent).toBe('?tab=spending&month=2026-09');
+    expect(screen.getByRole('button', { name: 'Spending' }).getAttribute('aria-current')).toBe('page');
   });
 
   // The Inbox is its own page (the revamp, phase 4c): an old link to Money's

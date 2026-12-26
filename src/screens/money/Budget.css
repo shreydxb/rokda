@@ -13,8 +13,8 @@
   margin-bottom: 4px;
 }
 .bud-big {
-  font-size: 34px;
-  line-height: 40px;
+  font-size: 42px;
+  line-height: 48px;
   font-weight: 600;
   letter-spacing: -0.025em;
   font-variant-numeric: tabular-nums;
@@ -59,7 +59,8 @@
 
 /* The hero. */
 .bud-hero-card {
-  padding: 18px 22px 20px;
+  padding: 22px 26px 22px;
+  background: linear-gradient(160deg, color-mix(in oklab, var(--accent) 11%, var(--surface)), var(--surface) 58%);
 }
 .bud-hero {
   display: flex;
@@ -84,17 +85,19 @@
   color: var(--ink3);
 }
 .bud-outlook dd {
-  margin: 4px 0 0;
-  font-size: 16px;
-  line-height: 22px;
+  margin: 2px 0 0;
+  font-size: 25px;
+  line-height: 32px;
   font-weight: 600;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
 .bud-outlook dd.bud-outlook-sub {
   margin-top: 2px;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 12.5px;
+  line-height: 17px;
   font-weight: 400;
+  letter-spacing: 0;
   color: var(--ink3);
 }
 .bud-neg {
@@ -125,7 +128,9 @@
   gap: 6px;
 }
 .bud-hero .ds-bar {
-  height: 8px;
+  height: 16px;
+  border-radius: 6px;
+  background: var(--active);
 }
 
 /* The table. */
@@ -185,14 +190,37 @@ button.bud-name:focus-visible {
 .bud-open td {
   border-bottom-color: transparent;
 }
-.bud-group td {
-  height: 34px;
-  font-size: 12.5px;
-  color: var(--ink2);
-  background: var(--ground);
+/* A group and, under it, its lines: the group is the row to read, its lines
+   the detail (docs/decisions.md, "Colour means a thing"). */
+.bud-group td,
+.bud-alone td {
+  height: 56px;
+  border-top: 1px solid var(--rule);
 }
-.bud-group .bud-name {
-  color: var(--ink2);
+.bud-group td {
+  border-bottom-color: transparent;
+}
+.bud-group .bud-name,
+.bud-group .ds-num {
+  font-weight: 600;
+}
+.bud-under td:first-child {
+  padding-left: 58px;
+}
+.bud-under .bud-name {
+  font-weight: 400;
+}
+.bud-table .gr-ic {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+}
+.bud-table .gr-ic svg {
+  width: 16px;
+  height: 16px;
+}
+.bud-under .ds-bar {
+  height: 4px;
 }
 .bud-total td {
   font-weight: 500;
@@ -226,7 +254,7 @@ button.bud-name:focus-visible {
   background: var(--ground);
 }
 .bud-records {
-  padding: 8px 18px 12px 44px;
+  padding: 8px 18px 12px 58px;
   font-size: 13px;
 }
 .bud-record-list {
@@ -376,9 +404,7 @@ button.bud-name:focus-visible {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 0 24px 40px;
-  text-align: center;
-  font-size: 13px;
-  color: var(--ink3);
+  gap: 12px;
+  margin-top: -14px;
+  padding: 0 24px 44px;
 }

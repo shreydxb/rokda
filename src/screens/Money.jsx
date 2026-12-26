@@ -10,6 +10,7 @@ import { useOverviewData } from './useOverviewData';
 import './Money.css';
 import Activity from './money/Activity';
 import Recurring from './money/Recurring';
+import Spending from './money/Spending';
 import Budget from './money/Budget';
 import CashFlow from './money/CashFlow';
 import MonthEnd from './money/MonthEnd';
@@ -22,6 +23,7 @@ import { ToolsSlot } from './PageTools';
 
 const TABS = [
   { id: 'activity', label: 'Activity' },
+  { id: 'spending', label: 'Spending' },
   { id: 'budget', label: 'Budget' },
   { id: 'cashflow', label: 'Cash flow' },
   { id: 'recurring', label: 'Recurring' },
@@ -39,26 +41,27 @@ export default function Money() {
     const month = sharedMonth(params);
     return month ? [['month', month]] : [];
   });
-  // Insights is gone (the revamp, phase 4b): its merchants are Activity's
-  // Merchants view, so an old link or bookmark opens that, for its month.
+  // Insights, and Activity's Calendar and Merchants, are Spending now, so an
+  // old link or bookmark to any of them opens it, for its month.
   const [params, setParams] = useSearchParams();
-  const retiredInsights = params.get('tab') === 'insights';
+  const retiredView = params.get('tab') === 'insights' || ['calendar', 'merchants'].includes(params.get('view'));
   // The Inbox is its own page (the revamp, phase 4c), so its old tab opens it.
   const retiredInbox = params.get('tab') === 'inbox';
   useEffect(() => {
     if (retiredInbox) navigate('/inbox', { replace: true });
   }, [retiredInbox, navigate]);
   useEffect(() => {
-    if (!retiredInsights) return;
+    if (!retiredView) return;
     setParams(
       (prev) => {
-        const next = new URLSearchParams({ tab: 'activity', view: 'merchants' });
-        if (prev.get('month')) next.set('month', prev.get('month'));
+        const next = new URLSearchParams({ tab: 'spending' });
+        const month = sharedMonth(prev);
+        if (month) next.set('month', month);
         return next;
       },
       { replace: true },
     );
-  }, [retiredInsights, setParams]);
+  }, [retiredView, setParams]);
   const { household, members, me, loading: householdLoading, error: householdError, reload: reloadHousehold } = useHousehold();
   const data = useOverviewData(household?.id);
   const loading = householdLoading || data.loading;
@@ -106,6 +109,7 @@ export default function Money() {
           loading={loading}
         />
       )}
+      {tab === 'spending' && <Spending household={household} members={members} me={me} data={data} loading={loading} />}
       {tab === 'recurring' && <Recurring household={household} members={members} me={me} data={data} loading={loading} />}
       {tab === 'budget' && (
         <Budget

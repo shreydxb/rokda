@@ -6,7 +6,7 @@ import { categoryParts } from '../../lib/splits';
 import { shareOf } from '../../lib/activity';
 import { activityHref } from '../../lib/activityLink';
 import Unread from '../overview/Unread';
-import { GroupIcon } from './HomeSpending';
+import GroupIcon from '../../design-system/GroupIcon';
 
 // The latest records, a glance and not a ledger: Activity is where records
 // are looked into. Each opens in its editor here.
@@ -28,7 +28,7 @@ export default function HomeRecent({ recent, money, categories, accounts, scopeM
       ) : recent.length === 0 ? (
         <div className="ov-muted">No transactions yet.</div>
       ) : (
-        <ul className="hm-list">
+        <ul className="gr-list">
           {recent.map((t) => {
             // One person's share, with the whole under it, as Activity shows it.
             const full = Number(t.amount);
@@ -39,19 +39,19 @@ export default function HomeRecent({ recent, money, categories, accounts, scopeM
             const income = full > 0 && t.kind !== 'refund';
             return (
               <li key={t.id}>
-                <button type="button" className="hm-item" onClick={() => onOpen(t)}>
+                <button type="button" className="gr-item" onClick={() => onOpen(t)}>
                   <GroupIcon name={group} icon={isTransfer(t) ? 'swap' : income ? 'income' : undefined} />
-                  <span className="hm-item-main">
-                    <span className="hm-item-name">{t.merchant ?? 'Transaction'}</span>
-                    <span className="hm-item-sub">
+                  <span className="gr-item-main">
+                    <span className="gr-item-name">{t.merchant ?? 'Transaction'}</span>
+                    <span className="gr-item-sub">
                       {parseDay(t.occurred_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} · {isTransfer(t) ? 'Transfer' : cats.length ? cats.map((c) => c.name).join(', ') : 'Uncategorised'}
                       {accName.has(t.account_id) && ` · ${accName.get(t.account_id)}`}
                     </span>
                   </span>
                   {t.needs_review && <Chip tone="warn">Needs review</Chip>}
-                  <span className={`hm-item-amount${full > 0 ? ' ds-pos' : ''}`}>
+                  <span className={`gr-item-amount${full > 0 ? ' ds-pos' : ''}`}>
                     {money.fmtSigned(shown)}
-                    {shown !== full && <span className="hm-item-sub">half of {money.fmtSigned(full)}</span>}
+                    {shown !== full && <span className="gr-item-sub">half of {money.fmtSigned(full)}</span>}
                   </span>
                 </button>
               </li>

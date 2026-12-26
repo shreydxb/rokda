@@ -69,7 +69,7 @@ export function budgetTable({ budgets, catById, spend, transactions, year, month
     if (rows.length === 1) {
       const b = rows[0];
       const name = b.category_id === groupId ? nameOf(groupId) : `${nameOf(groupId)} › ${nameOf(b.category_id)}`;
-      sections.push({ group: null, lines: [{ id: b.id, budget: b, categoryId: b.category_id, name, spent: groupSpent, limit: Number(b.amount), usual: groupUsual, recordsCategoryId: groupId }] });
+      sections.push({ name: nameOf(groupId), group: null, lines: [{ id: b.id, budget: b, categoryId: b.category_id, name, spent: groupSpent, limit: Number(b.amount), usual: groupUsual, recordsCategoryId: groupId }] });
       continue;
     }
     // A group budgeted beside its own lines is its "general" line: what was
@@ -90,7 +90,7 @@ export function budgetTable({ budgets, catById, spend, transactions, year, month
     if (Math.abs(other) >= 0.005) {
       lines.push({ id: `${groupId}-other`, budget: null, categoryId: null, name: `Other ${nameOf(groupId)}`, spent: other, limit: null, usual: null, recordsCategoryId: null });
     }
-    sections.push({ group: { id: groupId, name: nameOf(groupId), spent: groupSpent, limit: groupLimit, usual: groupUsual }, lines });
+    sections.push({ name: nameOf(groupId), group: { id: groupId, name: nameOf(groupId), spent: groupSpent, limit: groupLimit, usual: groupUsual }, lines });
   }
 
   const limit = budgets.reduce((s, b) => s + Number(b.amount), 0);

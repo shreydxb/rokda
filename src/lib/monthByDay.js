@@ -13,7 +13,7 @@ export const USUAL_MONTHS = 6;
 export const NO_GROUP = 'none';
 
 // What was spent by the end of each day, by group: Map id -> [day 1, day 2, …].
-function runningByGroup(transactions, year, month, scopeMemberId, now, catById) {
+export function runningByGroup(transactions, year, month, scopeMemberId, now, catById) {
   const days = daysInMonth(year, month);
   const byGroup = new Map();
   for (const t of monthSpendRows(transactions, year, month, scopeMemberId, now)) {

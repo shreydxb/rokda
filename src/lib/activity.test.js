@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { activitySummary, dayTotals, matchesDateBasis, rowDateLabel, shareOf, sortRows } from './activity';
+import { activitySummary, matchesDateBasis, rowDateLabel, shareOf, sortRows } from './activity';
 
 const ME = 'm1';
 const PARTNER = 'm2';
@@ -24,24 +24,6 @@ describe('activitySummary: income and net spend', () => {
     expect(me).toMatchObject({ income: 0, spend: 70 });
     expect(partner).toMatchObject({ income: 0, spend: 40 });
     expect(me.spend + partner.spend).toBe(both.spend);
-  });
-});
-
-describe('dayTotals', () => {
-  it('works a day out exactly as the summary line works out the list', () => {
-    const day = dayTotals([SHARED_EXPENSE, SHARED_REFUND], ME).get('2026-10-10');
-    expect(day.spend).toBe(40);
-    expect(day.income).toBe(0);
-    expect(day.items).toHaveLength(2);
-  });
-
-  it('leaves a refund-only day with negative net spend rather than income', () => {
-    const day = dayTotals([{ ...SHARED_REFUND, occurred_at: '2026-10-12' }], null).get('2026-10-12');
-    expect(day).toMatchObject({ income: 0, spend: -20 });
-  });
-
-  it('reads a stored date as the local calendar day', () => {
-    expect([...dayTotals([{ ...SHARED_EXPENSE, occurred_at: '2026-10-01' }], null).keys()]).toEqual(['2026-10-01']);
   });
 });
 
@@ -77,11 +59,6 @@ describe('activitySummary', () => {
     ];
     const summary = activitySummary(rows, ME);
     expect(summary).toEqual({ income: 250, purchases: 50, refunds: 10, spend: 40, transfers: 2 });
-    // The calendar's days add up to the summary line, income and transfers
-    // included (dayTotals works each day out as this works out the list).
-    const days = [...dayTotals(rows, ME).values()];
-    expect(days.reduce((sum, d) => sum + d.spend, 0)).toBe(summary.spend);
-    expect(days.reduce((sum, d) => sum + d.income, 0)).toBe(summary.income);
   });
 });
 

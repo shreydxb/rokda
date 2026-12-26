@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Axis } from '../charts/Charts';
 import { handleKey, pointerHandlers } from '../charts/interaction';
 import { closeTicks, niceTicks, yScale } from '../charts/scale';
@@ -431,6 +432,96 @@ export function DayLines({ lines, count, height = 220, formatTick = String, tick
                 <strong>{r.value}</strong>
               </span>
             ))}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// Months as columns, each stacked by group, to choose one from. `parts` are
+// { key, name, colour, value }, bottom first; a part below nothing (a month
+// of refunds) isn't drawn, and `total` is the month's true figure. `usual`
+// draws a dashed line at a usual month. Each column is a button, so it can be
+// chosen with the keyboard and says its month and total.
+export function MonthColumns({ columns, selected = null, onSelect, usual = null, height = 260, format = String, formatTick = String, ariaLabel }) {
+  const [ref, width] = useChartWidth();
+  const [over, setOver] = useState(null);
+  const count = columns.length;
+  const plotW = Math.max(40, width - AXIS_W - PAD_RIGHT);
+  const band = plotW / Math.max(1, count);
+  const barW = Math.min(46, Math.max(6, band * 0.62));
+  const drawn = columns.map((c) => c.parts.filter((p) => finite(p.value) && p.value > 0));
+  const heights = drawn.map((parts) => parts.reduce((s, p) => s + p.value, 0));
+  const { min, max, ticks } = niceTicks(0, Math.max(0, finite(usual) ? usual : 0, ...heights), 4);
+  const scale = yScale(min, max, height);
+  const top = PAD_TOP + 14; // room for the chosen month's figure
+  const y = (v) => top + scale(v);
+  const left = (i) => AXIS_W + band * i;
+  const tip = over !== null ? columns[over] : null;
+  return (
+    <div ref={ref} className="ch ds-cols" role="group" aria-label={ariaLabel}>
+      <svg width={width} height={top + height + X_AXIS_H} aria-hidden="true">
+        <Axis ticks={ticks} y={y} width={width} formatTick={formatTick} />
+        {columns.map((c, i) => {
+          let at = 0;
+          return (
+            <g key={c.key}>
+              {c.key === selected && <rect className="ds-cols-on" x={left(i) + 2} y={0} width={band - 4} height={top + height + X_AXIS_H} rx={10} />}
+              {drawn[i].map((p) => {
+                const y1 = y(at);
+                at += p.value;
+                const y0 = y(at);
+                // Two pixels of the card between one part and the next.
+                return <rect key={p.key} x={left(i) + (band - barW) / 2} y={y0} width={barW} height={Math.max(1, y1 - y0 - 2)} rx={3} fill={p.colour} />;
+              })}
+              {(c.key === selected || i === over) && (
+                <text className="ds-cols-total" x={left(i) + band / 2} y={y(heights[i]) - 7} textAnchor="middle">
+                  {formatTick(c.total)}
+                </text>
+              )}
+              <text className={`ch-tick ds-cols-label${c.key === selected ? ' ch-tick-active' : ''}`} x={left(i) + band / 2} y={top + height + 16} textAnchor="middle">
+                {c.label}
+              </text>
+            </g>
+          );
+        })}
+        {finite(usual) && usual > 0 && <line className="ds-cols-usual" x1={AXIS_W} x2={width - PAD_RIGHT} y1={y(usual)} y2={y(usual)} />}
+      </svg>
+      {columns.map((c, i) => (
+        <button
+          key={c.key}
+          type="button"
+          className="ds-cols-hit"
+          aria-pressed={c.key === selected}
+          aria-label={`${c.name}, ${format(c.total)}`}
+          style={{ left: left(i), width: band, height: top + height + X_AXIS_H }}
+          onClick={() => onSelect(c)}
+          onPointerEnter={() => setOver(i)}
+          onPointerLeave={() => setOver(null)}
+          onFocus={() => setOver(i)}
+          onBlur={() => setOver(null)}
+        />
+      ))}
+      <div className="ds-tip" hidden={!tip} style={tip ? (over > count / 2 ? { right: width - left(over) + 6 } : { left: left(over + 1) + 6 }) : undefined}>
+        {tip && (
+          <>
+            <b>{tip.name}</b>
+            {[...drawn[over]].sort((a, b) => b.value - a.value).map((p) => (
+              <span key={p.key} className="ds-tip-row">
+                <span>
+                  <i style={{ background: p.colour }} />
+                  {p.name}
+                </span>
+                <strong>{format(p.value)}</strong>
+              </span>
+            ))}
+            {drawn[over].length !== 1 && (
+              <span className="ds-tip-row ds-tip-total">
+                <span>{drawn[over].length ? 'In all' : 'Nothing recorded'}</span>
+                <strong>{drawn[over].length ? format(tip.total) : ''}</strong>
+              </span>
+            )}
           </>
         )}
       </div>

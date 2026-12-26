@@ -96,6 +96,6 @@ describe('HomeCash', () => {
   });
   it("keeps a bill's native amount out of the name that may be cut short", () => {
     show([due('Annual insurance renewal with a long name', -4591, 25, { native_amount: -1250, currency: 'USD' })]);
-    expect(screen.getByText(/\$1,250/).closest('.hm-item-name')).toBeNull();
+    expect(screen.getByText(/\$1,250/).closest('.gr-item-name')).toBeNull();
   });
 });

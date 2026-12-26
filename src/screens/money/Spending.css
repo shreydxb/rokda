@@ -1,0 +1,82 @@
+/* Money -> Spending (the redesign, December 2026). */
+.sp {
+  margin-top: 20px;
+}
+.sp-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+.sp-year,
+.sp-days {
+  grid-column: span 7;
+}
+.sp-where,
+.sp-shops {
+  grid-column: span 5;
+}
+.sp-cal {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+.sp-cal-week {
+  padding: 0 2px 2px;
+  font-size: 12px;
+  color: var(--ink3);
+}
+.sp-day {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  min-height: 72px;
+  padding: 7px 9px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--raised);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.sp-day:hover:not(:disabled) {
+  border-color: var(--rule2);
+}
+.sp-day[aria-pressed='true'] {
+  border-color: var(--ink);
+}
+.sp-day:disabled {
+  background: none;
+  border-color: var(--rule-soft);
+  color: var(--ink3);
+  cursor: default;
+}
+.sp-day-n {
+  font-size: 12px;
+}
+.sp-day[data-today] .sp-day-n {
+  padding: 0 6px;
+  margin-left: -6px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--ground);
+}
+.sp-day-v {
+  max-width: 100%;
+  font-size: 13.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.gr-item.sp-item-still {
+  cursor: default;
+}
+.gr-item.sp-item-still:hover {
+  background: none;
+}
+
+@container (max-width: 1080px) {
+  .sp-grid > * {
+    grid-column: span 12;
+  }
+}

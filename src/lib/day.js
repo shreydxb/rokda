@@ -140,3 +140,6 @@ export function householdYearMonth(now = new Date(), timeZone = HOUSEHOLD_TIME_Z
 export function householdDay(now = new Date(), timeZone = HOUSEHOLD_TIME_ZONE) {
   return parseDay(householdToday(now, timeZone));
 }
+
+// 1st, 2nd, 23rd, 11th.
+export const ordinal = (n) => `${n}${[11, 12, 13].includes(n % 100) ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;

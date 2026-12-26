@@ -1,14 +1,10 @@
-import { isoDay, isPosted, parseDay } from './day';
+import { isPosted, parseDay } from './day';
 import { scopedValue } from './scope';
-import { applyToIncomeSpend } from './transactionKind';
 
-// The arithmetic behind Activity's list, its summary line and its calendar.
-// It is the same arithmetic Overview and Budget use: a member's
-// view counts their own records in full and half of each shared one
-// (scopedValue), and a refund nets against spend rather than counting as
-// income (transactionKind.js). The calendar used to add up raw signed amounts,
-// so under Me a shared expense of 100 and a shared refund of 20 read as 100
-// spent and 20 earned, while the list above it said 40 out and nothing in.
+// The arithmetic behind Activity's list and its summary line. It is the same
+// arithmetic Home and Budget use: a member's view counts their own records in
+// full and half of each shared one (scopedValue), and a refund nets against
+// spend rather than counting as income (transactionKind.js).
 
 // Which records Activity counts: posted (dated today or earlier), scheduled
 // (dated after today), or both. Totals on every other screen are posted-only;
@@ -34,22 +30,6 @@ export function shareOf(row, scopeMemberId, amount = row.amount) {
 }
 
 const wholeAmount = (row) => row.amount;
-
-// The calendar's days: each day's records with its income and net spend,
-// worked out exactly as the summary line works out the whole list, so the
-// days of a month add up to the list's totals for that month. Net spend can
-// be negative on a day that only had a refund.
-export function dayTotals(rows, scopeMemberId, amountOf = wholeAmount) {
-  const byDay = new Map();
-  for (const row of rows) {
-    const key = isoDay(parseDay(row.occurred_at));
-    if (!byDay.has(key)) byDay.set(key, { income: 0, spend: 0, items: [] });
-    const day = byDay.get(key);
-    applyToIncomeSpend(row, shareOf(row, scopeMemberId, amountOf(row)), day);
-    day.items.push(row);
-  }
-  return byDay;
-}
 
 // The summary line's figures: income, and spending split into what was bought
 // and what came back, so "net spend" can be seen to be purchases less refunds.

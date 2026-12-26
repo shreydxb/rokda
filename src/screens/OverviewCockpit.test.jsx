@@ -312,7 +312,7 @@ describe('Overview cockpit: Latest', () => {
     ];
     await open();
     const recent = screen.getByRole('region', { name: 'Latest' });
-    const rows = recent.querySelectorAll('.hm-item');
+    const rows = recent.querySelectorAll('.gr-item');
     expect(rows[0].textContent).toContain('Groceries, Dining out');
     expect(rows[0].textContent).not.toContain('Uncategorised');
     expect(rows[1].textContent).toContain('Needs review');

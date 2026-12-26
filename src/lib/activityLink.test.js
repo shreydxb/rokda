@@ -30,7 +30,7 @@ describe('activityHref and readActivityFilters', () => {
     const href = activityHref({ categoryId: 'c1', ...monthRange(2026, 9) });
     expect(href).toBe('/money?tab=activity&cat=c1&from=2026-09-01&to=2026-09-30');
     const filters = readActivityFilters(new URL(href, 'http://x').searchParams);
-    expect(filters).toMatchObject({ categoryId: 'c1', from: '2026-09-01', to: '2026-09-30', dateBasis: 'posted', view: 'list', search: '', needsReview: false });
+    expect(filters).toMatchObject({ categoryId: 'c1', from: '2026-09-01', to: '2026-09-30', dateBasis: 'posted', search: '', needsReview: false });
   });
 
   it('leaves defaults out of the address', () => {
@@ -38,8 +38,8 @@ describe('activityHref and readActivityFilters', () => {
   });
 
   it('ignores malformed values rather than showing a state the controls cannot', () => {
-    const filters = readActivityFilters(new URLSearchParams('from=yesterday&dates=sometimes&view=grid'));
-    expect(filters).toMatchObject({ from: null, dateBasis: 'posted', view: 'list' });
+    const filters = readActivityFilters(new URLSearchParams('from=yesterday&dates=sometimes'));
+    expect(filters).toMatchObject({ from: null, dateBasis: 'posted' });
   });
 });
 
@@ -102,9 +102,9 @@ describe('tabHref', () => {
 });
 
 describe('withoutFilters', () => {
-  it('clears the filters that narrow the list, keeping the view and the sort', () => {
-    const params = new URLSearchParams('tab=activity&cat=c1&from=2026-09-01&to=2026-09-30&view=calendar&sort=largest&acct=a1');
-    expect(withoutFilters(params).toString()).toBe('tab=activity&view=calendar&sort=largest');
+  it('clears the filters that narrow the list, keeping the sort', () => {
+    const params = new URLSearchParams('tab=activity&cat=c1&from=2026-09-01&to=2026-09-30&sort=largest&acct=a1');
+    expect(withoutFilters(params).toString()).toBe('tab=activity&sort=largest');
   });
 });
 
