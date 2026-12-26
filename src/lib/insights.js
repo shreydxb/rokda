@@ -1,6 +1,7 @@
 import { scopedValue } from './scope';
 import { monthActualsByCategory } from './budget';
-import { isPosted, parseDay } from './day';
+import { isPosted, monthKey, parseDay } from './day';
+import { thinMonthKeys } from './thinMonths';
 import { isSpendRow, isTransfer, spendDelta } from './transactionKind';
 import { amountInCategory, inCategory } from './splits';
 
@@ -13,16 +14,22 @@ import { amountInCategory, inCategory } from './splits';
 export function trailingAverageByCategory(transactions, year, month, monthsBack, scopeMemberId) {
   const totals = new Map();
   let monthsWithData = 0;
+  // Records by month, every one before (year, month), so a thin month is
+  // judged against the household's habit and not only against the window.
+  const counts = new Map();
+  const before = monthKey(new Date(year, month - 1, 1));
+  for (const t of transactions) {
+    if (isTransfer(t) || scopedValue(t.amount, t, scopeMemberId) === 0) continue;
+    const key = monthKey(parseDay(t.occurred_at));
+    if (key < before) counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const thin = thinMonthKeys(counts);
   for (let i = 1; i <= monthsBack; i++) {
     const d = new Date(year, month - 1 - i, 1);
     const y = d.getFullYear();
     const m = d.getMonth() + 1;
-    const hasAny = transactions.some((t) => {
-      if (isTransfer(t) || scopedValue(t.amount, t, scopeMemberId) === 0) return false;
-      const td = parseDay(t.occurred_at);
-      return td.getFullYear() === y && td.getMonth() + 1 === m;
-    });
-    if (!hasAny) continue;
+    const key = monthKey(d);
+    if (!counts.has(key) || thin.has(key)) continue;
     monthsWithData++;
     const catTotals = monthActualsByCategory(transactions, y, m, scopeMemberId);
     for (const [catId, amt] of catTotals) {

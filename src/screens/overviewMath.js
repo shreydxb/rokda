@@ -7,6 +7,7 @@ import { isAwaitingFirstValuation } from '../lib/valuation';
 import { applyToIncomeSpend, isSpendRow, isTransfer } from '../lib/transactionKind';
 import { upcomingItems } from '../lib/recurring';
 import { daysUntilDue, nextDueDate } from '../lib/creditCard';
+import { thinMonthKeys } from '../lib/thinMonths';
 
 const LIABILITY_TYPES = new Set(['credit_card', 'loan']);
 
@@ -153,6 +154,7 @@ export function buildChartColumns(transactions, kind, scopeMemberId, now = new D
 // skew the average.
 export function runwaySummary(transactions, accounts, scopeMemberId, now = new Date()) {
   const monthly = new Map();
+  const counts = new Map();
   const currentMonth = monthKey(now);
   for (const t of transactions) {
     if (!visibleToScope(t, scopeMemberId)) continue;
@@ -166,11 +168,14 @@ export function runwaySummary(transactions, accounts, scopeMemberId, now = new D
     // month's spend rather than being ignored — the same netting
     // periodSummary applies (SHR-252).
     monthly.set(key, (monthly.get(key) ?? 0) + -v);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   // Newest six *by month*, not by arrival order. Transactions come back
   // newest-first from the API, so taking the last six entries of insertion
   // order kept the six oldest months (QA-06).
-  const series = [...monthly.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([, total]) => total).slice(-6);
+  // A month nobody kept up with is left out (lib/thinMonths.js).
+  const thin = thinMonthKeys(counts);
+  const series = [...monthly.entries()].filter(([key]) => !thin.has(key)).sort((a, b) => a[0].localeCompare(b[0])).map(([, total]) => total).slice(-6);
   if (series.length < 2) return { available: false, monthsOfHistory: series.length };
   const avgMonthlySpend = series.reduce((a, b) => a + b, 0) / series.length;
   const liquid = liquidAssets(accounts, scopeMemberId);
