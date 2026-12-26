@@ -41,8 +41,8 @@
   width: 26px;
   height: 26px;
   border-radius: 7px;
-  background: var(--ink);
-  color: var(--ground);
+  background: var(--accent);
+  color: var(--accent-ink);
   display: grid;
   place-items: center;
 }
@@ -111,18 +111,19 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 34px;
-  padding: 0 10px;
-  border-radius: 8px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
   color: var(--ink2);
-  font-size: 14px;
+  font-size: 14.5px;
+  font-weight: 500;
   transition:
     background var(--ease),
     color var(--ease);
 }
 .om-nav svg {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   flex: none;
 }
 .om-nav:hover {

@@ -36,7 +36,7 @@ export function monthPace(year, month, now = new Date()) {
 // (QA-06). A refund counts here too (SHR-252): it must net against spend,
 // which means being present in the same rollup as the expense it offsets,
 // not silently excluded because its stored amount is positive.
-function monthSpendRows(transactions, year, month, scopeMemberId, now) {
+export function monthSpendRows(transactions, year, month, scopeMemberId, now) {
   return transactions.filter((t) => {
     const d = parseDay(t.occurred_at);
     if (d.getFullYear() !== year || d.getMonth() + 1 !== month) return false;

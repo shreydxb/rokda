@@ -104,8 +104,27 @@ function fromGoals(goalsShort) {
   }));
 }
 
+// Several balances to enter or check are one job, done on one sheet
+// (screens/wealth/BalancesSheet.jsx), not a row each.
+function fromBalances(items) {
+  const unset = items.filter((i) => i.severity === 'warn').length;
+  const old = items.length - unset;
+  return [
+    {
+      id: 'balances',
+      group: 'Today',
+      title: unset > 0 ? `${unset} balance${unset === 1 ? '' : 's'} to enter` : `${old} balances to check`,
+      status: unset > 0 && old > 0 ? `and ${old} getting old` : unset > 0 ? 'Net worth needs them' : 'Getting old',
+      tone: unset > 0 ? 'warn' : 'neutral',
+      action: { kind: 'balances', label: unset > 0 ? 'Enter balances' : 'Update balances' },
+    },
+  ];
+}
+
 export function buildTodo({ attention = [], statements = [], dividendQuestions = [], holdings = [], goalsShort = [] } = {}) {
-  const rows = [...attention.map(fromAttention).filter(Boolean), ...fromStatements(statements), ...fromDividends(dividendQuestions, holdings), ...fromGoals(goalsShort)];
+  const balances = attention.filter((i) => i.kind === 'balance_unset');
+  const rest = balances.length > 1 ? attention.filter((i) => i.kind !== 'balance_unset') : attention;
+  const rows = [...(balances.length > 1 ? fromBalances(balances) : []), ...rest.map(fromAttention).filter(Boolean), ...fromStatements(statements), ...fromDividends(dividendQuestions, holdings), ...fromGoals(goalsShort)];
   // Groups in order, the most pressing first within each, otherwise as built.
   return rows
     .map((r, i) => ({ r, i }))

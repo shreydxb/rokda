@@ -53,6 +53,12 @@ describe.each([
     for (const g of [...grounds, resolve(vars, 'raised'), resolve(vars, 'active')]) expect(contrast(resolve(vars, name), g)).toBeGreaterThanOrEqual(4.5);
   });
 
+  // A group's colour always sits beside its icon, name and figure, so it need
+  // not stand at 3:1 alone; it must still be seen.
+  it.each(['k0', 'k1', 'k2', 'k3', 'k4', 'k5', 'k6', 'k7', 'k8'])('%s shows on the page', (name) => {
+    for (const g of grounds) expect(contrast(resolve(vars, name), g)).toBeGreaterThanOrEqual(1.9);
+  });
+
   it('keeps three chart series that are not the same colour', () => {
     const s = ['series-1', 'series-2', 'series-3'].map((n) => resolve(vars, n));
     expect(new Set(s).size).toBe(3);

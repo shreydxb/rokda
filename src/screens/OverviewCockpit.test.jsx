@@ -62,6 +62,8 @@ const THIS_MONTH = [tx('t1', '2026-11-10', -400, 'g'), tx('t2', '2026-11-11', -1
 // A bill due on the 5th that has not posted: To do offers Mark paid.
 const BILL = { id: 'r1', name: 'Gym', amount: -250, cadence: 'monthly', interval_count: 1, next_due_date: '2026-11-05', active: true, autopay: false, is_shared: true, account_id: 'a1', category_id: 'd' };
 
+const NIGHTS = ['2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13', '2026-11-14'].map((day, i) => ({ day, assets: 19000 + i * 100, liabilities: 0 }));
+
 const state = {};
 function reset() {
   Object.assign(state, {
@@ -70,6 +72,7 @@ function reset() {
     recurring: [BILL],
     budgets: [{ category_id: 'g', year: 2026, month: 11, amount: 1000 }],
     statementReconciliations: [],
+    netWorthDays: [],
     errors: {},
   });
   questions.list = [];
@@ -155,24 +158,25 @@ describe('Overview cockpit', () => {
     expect(screen.getByRole('region', { name: 'Data quality' })).toBeTruthy();
   });
 
-  it("opens a category's transactions for the month from Where it went", async () => {
+  // Choosing a group draws its own line, and offers its records.
+  it("draws a group's own line from Where it went, and opens its records", async () => {
     await open();
-    const where = screen.getByRole('region', { name: 'Where it went' });
-    fireEvent.click(within(where).getByRole('button', { name: /Groceries/ }));
+    const row = within(screen.getByRole('region', { name: 'Where it went' })).getByRole('button', { name: /Groceries/ });
+    fireEvent.click(row);
+    expect(row.getAttribute('aria-pressed')).toBe('true');
+    const days = screen.getByRole('region', { name: 'Groceries day by day' });
+    expect(within(days).getByRole('group', { name: 'Groceries so far in November, against the usual month' })).toBeTruthy();
+    fireEvent.click(within(days).getByRole('link', { name: 'See these records →' }));
     const at = screen.getByTestId('where').textContent;
-    expect(at).toMatch(/^\/money\?/);
     expect(at).toContain('cat=g');
     expect(at).toContain('from=2026-11-01');
   });
 
-  // The fresh review: What changed used a full month's average against a
-  // month to date. It shows Needs attention's own pace check, as decided.
-  it('says under What changed a category running ahead of its usual pace', async () => {
+  it('says which group is running high against its usual pace, and only that one', async () => {
     await open();
     const where = screen.getByRole('region', { name: 'Where it went' });
-    const changed = within(where).getByRole('link', { name: /Groceries/ });
-    expect(changed.textContent).toMatch(/^\+\d+% vs usual pace/);
-    expect(within(where).queryByText(/Dining out ·/)).toBeNull();
+    expect(within(where).getByRole('button', { name: /Groceries/ }).textContent).toMatch(/Usually 300 by now · running high/);
+    expect(within(where).getByRole('button', { name: /Dining out/ }).textContent).not.toMatch(/running high/);
   });
 
   it('opens each plan tile on its page', async () => {
@@ -186,21 +190,26 @@ describe('Overview cockpit', () => {
     expect(hrefs).toEqual(['/planning?tab=plan', '/planning?tab=goals', '/planning?tab=goals', '/planning?tab=goals']);
   });
 
-  it('counts To do in the title, all of it', async () => {
+  it('says how the month is going in its title, and offers all that needs doing', async () => {
     questions.list = Array.from({ length: 8 }, (_, i) => ({ kind: 'one_off', holdingId: 'x', eventId: `e${i}` }));
     await open();
-    const n = Number(screen.getByRole('region', { name: 'To do' }).textContent.match(/(\d+) open/)[1]);
-    expect(n).toBeGreaterThan(6);
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(`${n} things need a decision`);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('You’ve spent AED 200 more than usual this November');
+    const todo = screen.getByRole('region', { name: 'To do' });
+    expect(within(todo).getAllByRole('listitem')).toHaveLength(3);
+    fireEvent.click(within(todo).getByRole('button', { name: /^Show all \d+$/ }));
+    expect(within(todo).getAllByRole('listitem').length).toBeGreaterThan(8);
   });
 
-  // The review of the revamp, phase 3: the goals short of cash join To do
-  // once Planning's records arrive, and the title's count rose as they did.
-  it("waits for Planning's records before counting in the title", async () => {
+  // The goals short of cash join To do once Planning's records arrive, so
+  // until then an empty list is not "all clear".
+  it("waits for Planning's records before saying all is clear", async () => {
+    state.recurring = [];
+    state.accounts = [];
+    state.transactions = [tx('t9', '2026-11-14', -10, 'd')];
     planningOver.loading = true;
     try {
       await open();
-      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Checking what needs a decision…');
+      expect(screen.getByRole('region', { name: 'To do' }).textContent).toBe('Checking what needs you…');
     } finally {
       delete planningOver.loading;
     }
@@ -228,7 +237,7 @@ describe('Overview cockpit', () => {
     state.accounts = [];
     state.transactions = [tx('t9', '2026-11-14', -10, 'd')];
     await open();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('All clear');
+    expect(screen.getByRole('region', { name: 'To do' }).textContent).toBe('All clear. Nothing needs you today.');
   });
 });
 
@@ -236,6 +245,10 @@ describe('Overview cockpit: one person', () => {
   // The fresh review: the household's closed months joined one person's
   // today, which drew a false drop.
   it('draws no net worth trend for one person', async () => {
+    state.netWorthDays = NIGHTS;
+    await open();
+    expect(screen.getByRole('group', { name: /Net worth over/ })).toBeTruthy();
+    document.body.innerHTML = '';
     asMe();
     await open();
     expect(screen.queryByRole('group', { name: /Net worth over/ })).toBeNull();
@@ -267,7 +280,7 @@ describe('Overview cockpit: one person', () => {
     asMe();
     await open();
     const next = screen.getByRole('region', { name: 'Next 30 days' });
-    expect(next.textContent).toMatch(/household/);
+    expect(next.textContent).toMatch(/household’s cash/);
   });
 });
 
@@ -289,7 +302,7 @@ describe('Overview cockpit: records that never loaded', () => {
   });
 });
 
-describe('Overview cockpit: Recent', () => {
+describe('Overview cockpit: Latest', () => {
   // The fresh review: a split record has no category of its own, and was
   // marked Uncategorised though each line is filed.
   it("names a split record's categories, and says when one needs review", async () => {
@@ -298,8 +311,8 @@ describe('Overview cockpit: Recent', () => {
       tx('s2', '2026-11-13', -20, 'd', { merchant: 'Kiosk', needs_review: true }),
     ];
     await open();
-    const recent = screen.getByRole('region', { name: 'Recent' });
-    const rows = recent.querySelectorAll('.ov-recent-row');
+    const recent = screen.getByRole('region', { name: 'Latest' });
+    const rows = recent.querySelectorAll('.hm-item');
     expect(rows[0].textContent).toContain('Groceries, Dining out');
     expect(rows[0].textContent).not.toContain('Uncategorised');
     expect(rows[1].textContent).toContain('Needs review');

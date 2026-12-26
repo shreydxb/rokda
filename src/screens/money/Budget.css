@@ -370,3 +370,15 @@ button.bud-name:focus-visible {
 .bud-year .bud-col-active {
   background: var(--accent-soft);
 }
+
+/* Last month's budget, offered to a month with none. */
+.bud-carry {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0 24px 40px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--ink3);
+}

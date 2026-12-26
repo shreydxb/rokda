@@ -729,3 +729,29 @@ describe('Budget: the month’s outlook, track record and what is not budgeted',
     expect(within(dialog).getByDisplayValue('600')).toBeTruthy();
   });
 });
+
+// A new year began with no budget at all, and every limit to type again.
+describe('Budget: a month with none', () => {
+  const CATS = [{ id: 'food', name: 'Food', kind: 'expense', parent_id: null }];
+  const draw = (budgets, reload = vi.fn(async () => {})) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2027, 0, 1, 9));
+    renderScreen(<Budget household={{ id: 'h' }} me={{ id: 'm1' }} members={[{ id: 'm1', display_name: 'Alex' }]} loading={false} data={{ categories: CATS, budgets, transactions: [], accounts: [], recurring: [], errors: {}, loaded: {}, reload }} />);
+    return reload;
+  };
+  afterEach(() => vi.useRealTimers());
+  it('carries the last month’s limits over in one click', async () => {
+    upserts.length = 0;
+    const reload = draw([{ id: 'b', household_id: 'h', category_id: 'food', year: 2026, month: 12, amount: 900, alerts_enabled: true }]);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Use December’s budget' })));
+    expect(upserts).toHaveLength(1);
+    expect(upserts[0]).toHaveLength(12);
+    expect(upserts[0][0]).toEqual({ household_id: 'h', category_id: 'food', year: 2027, month: 1, amount: 900, alerts_enabled: true });
+    expect(reload).toHaveBeenCalled();
+  });
+  it('offers nothing to carry when there is none', () => {
+    draw([]);
+    expect(screen.getByText('No budget set')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /budget$/ , hidden: false })?.textContent).not.toMatch(/^Use/);
+  });
+});

@@ -8142,4 +8142,46 @@ begin
   raise notice 'sms capture ok: one entry a message, once, across phones; codes counted only; a full day stops';
 end $$;
 
+-- Net worth by night: the app's own sum, once a day, and only when all of it
+-- is known.
+insert into households (id, name, inr_per_aed) values ('da000000-0000-0000-0000-000000000001', 'Nights', 25), ('da000000-0000-0000-0000-000000000002', 'Half entered', 25), ('da000000-0000-0000-0000-000000000003', 'No accounts', 25);
+insert into accounts (household_id, name, type, currency, balance, balance_as_of) values
+  ('da000000-0000-0000-0000-000000000001', 'Bank', 'checking', 'AED', 1000, now()),
+  ('da000000-0000-0000-0000-000000000001', 'Rupees', 'savings', 'INR', 2500, now()),
+  ('da000000-0000-0000-0000-000000000001', 'Card', 'credit_card', 'AED', 300, now()),
+  ('da000000-0000-0000-0000-000000000001', 'Card in credit', 'credit_card', 'AED', -50, now()),
+  ('da000000-0000-0000-0000-000000000001', 'Loan', 'loan', 'AED', 400, now()),
+  ('da000000-0000-0000-0000-000000000002', 'Bank', 'checking', 'AED', 1000, now()),
+  ('da000000-0000-0000-0000-000000000002', 'Cash', 'cash', 'AED', 0, null);
+insert into accounts (household_id, name, type, currency, balance, archived_at) values ('da000000-0000-0000-0000-000000000001', 'Closed, never entered', 'checking', 'AED', 77, now());
+insert into accounts (household_id, name, type, currency, principal, interest_rate_pct, compounding, opened_date, maturity_date) values ('da000000-0000-0000-0000-000000000001', 'Deposit', 'fd', 'AED', 500, 0, 'simple', '2026-01-01', '2030-01-01');
+insert into holdings (household_id, name, asset_class, value_aed, priced_at) values ('da000000-0000-0000-0000-000000000001', 'Fund', 'us_equity', 2000, now());
+do $$
+declare
+  one constant uuid := 'da000000-0000-0000-0000-000000000001';
+  r net_worth_days; n int;
+begin
+  perform private.record_net_worth_days();
+  select * into r from net_worth_days where household_id = one;
+  -- 1000 + 2500/25 + 500 + 2000, less 300 - 50 + 400.
+  if (r.assets <> 3600 or r.liabilities <> 650 or r.day <> household_today()) is not false then raise exception 'net worth night FAILED: recorded %', r; end if;
+  if ((r.parts #>> '{accounts,checking}')::numeric <> 1000 or (r.parts #>> '{holdings,us_equity}')::numeric <> 2000) is not false then raise exception 'net worth night FAILED: made of %', r.parts; end if;
+  select count(*) into n from net_worth_days where household_id <> one and household_id::text like 'da%';
+  if (n <> 0) is not false then raise exception 'net worth night FAILED: % recorded with a balance never entered, or nothing at all', n; end if;
+
+  update accounts set balance = 1500 where household_id = one and name = 'Bank';
+  perform private.record_net_worth_days();
+  select count(*) into n from net_worth_days where household_id = one and assets = 4100;
+  if (n <> 1) is not false then raise exception 'net worth night FAILED: a second run the same day left % right rows', n; end if;
+
+  delete from net_worth_days where household_id = one;
+  insert into holdings (household_id, name, asset_class) values (one, 'Not priced yet', 'us_equity');
+  perform private.record_net_worth_days();
+  if (exists (select 1 from net_worth_days where household_id = one)) is not false then raise exception 'net worth night FAILED: recorded with a holding never priced'; end if;
+
+  select count(*) into n from schedule_all_jobs('https://test-ref.supabase.co') j where j.jobname = 'nightly-net-worth' and j.schedule = '50 19 * * *';
+  if (n <> 1) is not false then raise exception 'net worth night FAILED: a rebuilt project would not schedule it'; end if;
+  raise notice 'net worth night ok: the app''s own sum, once a day, and only when all of it is known';
+end $$;
+
 rollback;

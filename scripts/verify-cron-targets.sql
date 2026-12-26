@@ -29,7 +29,7 @@ select set_config('rokda.expected_base_url', :'base_url', false);
 do $$
 declare
   v_base text := rtrim(current_setting('rokda.expected_base_url'), '/');
-  expected text[] := array['daily-dividend-refresh', 'daily-fd-accrual', 'daily-recurring-nudge-check', 'evening-price-refresh', 'weekday-price-refresh'];
+  expected text[] := array['daily-dividend-refresh', 'daily-fd-accrual', 'daily-recurring-nudge-check', 'evening-price-refresh', 'nightly-net-worth', 'weekday-price-refresh'];
   name text;
   cmd text;
   is_active boolean;
@@ -41,6 +41,15 @@ begin
     if cmd is null then
       raise warning 'MISSING: % is not scheduled at all', name;
       problems := problems + 1;
+      continue;
+    end if;
+
+    -- The net worth job runs inside the database: no address, no secret.
+    if name = 'nightly-net-worth' then
+      if position('private.record_net_worth_days()' in cmd) = 0 or not coalesce(is_active, false) then
+        raise warning 'WRONG JOB: % does not record net worth, or is switched off', name;
+        problems := problems + 1;
+      end if;
       continue;
     end if;
 
@@ -99,5 +108,5 @@ begin
       using hint = 'Retarget with: select schedule_all_jobs(''<https://project-ref.supabase.co>''); create the scheduler secret as docs/backup-restore.md §5 says.';
   end if;
 
-  raise notice 'verify-cron-targets: ok — all five jobs are active, authenticated, and aimed at %, and the scheduler and Telegram secrets are set', v_base;
+  raise notice 'verify-cron-targets: ok — all six jobs are active, authenticated, and aimed at %, and the scheduler and Telegram secrets are set', v_base;
 end $$;

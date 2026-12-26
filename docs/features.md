@@ -11,7 +11,7 @@ here, because this repository is public.
 - The look follows `design/prototype/`: graphite and iris, in dark or light
   (a first visit follows the device; the choice is remembered), with Geist.
 - The sidebar: "Showing: Both / Me / Partner" at the top, which applies
-  throughout; Overview, Inbox (with how many wait), Money, Wealth, Planning
+  throughout; Home, Inbox (with how many wait), Money, Wealth, Planning
   and Settings; and the account at the foot, whose menu holds the display
   currency, light or dark, and sign-out.
 - Each screen opens with its name as a title, and labels are in sentence
@@ -40,56 +40,67 @@ here, because this repository is public.
   app opens once the new one is saved. A link that has expired or was already
   used opens **Reset password** instead, saying so.
 
-## Overview (`/`)
+## Home (`/`)
 
-The cockpit (the revamp, November 2026; `design/prototype/`): what needs
-doing, how the period is going, what the household is worth and whether the
-plan holds.
+How the month is going, what the household is worth and what is coming, with
+whatever needs a decision first (the redesign, December 2026).
 
-- The header: the date, a "Data: N to check" chip that opens the four data
-  checks in place, the title ("N things need a decision", or "All clear"),
-  then Month / Quarter / Year, **+ Transaction** (the editor opens here) and
-  refresh.
-- **Net worth**: today's figure, its change this month (or, with last
-  month not closed, since the close it reaches back to, as Wealth says), a
-  trend of the closed months (up to twelve; pick a month to read it), and Provisional or
-  Incomplete when a balance is not confirmed or a value not converted, in
-  words and as chips.
-- **This month** (or quarter, or year): income (with any pay still
-  expected), spent and saved with the rate, the number of transactions
-  (opening them in Activity; a payment covering several months counts once,
-  on its day, as Activity lists it), the display rate when not in dirhams, and in a
-  month, for both of you, the budget's track against how far through the
-  month it is.
-- **To do**: the one list of everything waiting, in Today / Month end /
-  Planning, six rows then "Show all". A record to review is categorised or
-  marked reviewed in place; a late bill or an unconfirmed autopay is
-  **Mark paid** (**Mark received** for pay; the editor opens filled from the
-  bill, dated the day it was due); a balance to confirm,
-  a card payment due, a holding to reprice, a dividend question, the latest
-  statement to check on each card (with how many older ones wait), a month
-  not closed, a backup due, a goal due within 3 years short of cash, and a
-  yearly check each open their own place.
-- **Next 30 days**: a dated strip of every bill and pay day (late or not
-  confirmed on today), the next five as rows and the rest on request, rupee
-  amounts in rupees as well, and whether the household's cash on hand covers
-  what falls due from today, bills and cards included (never "Covered" when a
-  bill has no dirham amount).
+- The header: the date, one line on the month ("You've spent AED 400 less than
+  usual this January", or "A clean page for January" on a month's first days),
+  **+ Transaction** (the editor opens here) and refresh.
+- **To do**: the three most pressing things waiting, each with the button that
+  settles it, and "Show all" for the rest in Today / Month end / Planning. A
+  record to review is categorised or marked reviewed in place; a late bill or
+  an unconfirmed autopay is **Mark paid** (**Mark received** for pay; the
+  editor opens filled from the bill, dated the day it was due); several
+  balances to check are one row that opens the balances sheet; a card payment
+  due, a holding to reprice, a dividend question, the latest statement to check
+  on each card, a month not closed, a backup due, a goal due within 3 years
+  short of cash, and a yearly check each open their own place.
+- **Net worth**: today's figure, its change over the days shown and since
+  when, a line of every night recorded (1M / 3M / 1Y / All once there are
+  enough), and a bar of what it is made of: cash, world shares, India shares
+  and funds, deposits and PPF, gold and commodities, money waiting at brokers,
+  everything else, and what is owed. While a balance has never been entered it
+  is "so far", says how many are missing, and offers **Enter balances**.
+  Incomplete when a value is not converted. One person's view has no line: the
+  nights are the household's.
+- **The balances sheet** (Enter balances, or Update balances): every open
+  account whose balance a person has to say, in Bank and cash, Cards and loans,
+  Cash at brokers and Everything else, each with its currency and what it last
+  was. Type what you know, skip the rest, choose the day, save once. What fails
+  to save stays on the sheet and says so. Fixed deposits and PPF accounts are
+  worked out, so they are not asked for.
+- **This month**: what came in (with any pay still expected), what went out
+  (its transactions open in Activity), what was kept and its share of income,
+  and, for both of you, what is safe to spend a day with the budget's track. A
+  month with no budget offers the last one: "Use December's budget".
+- **The month day by day**: spending so far as a line against the usual month
+  (the average of up to six finished months, day by day, a nearly empty month
+  left out), with how far above or below it is today.
+- **Where it went**: each group of spending with its icon, colour, amount, a
+  mark at its usual whole month and what it usually is by now; "running high"
+  when it is a fifth and 50 dirhams over. Choosing a group draws its own line,
+  with a link to its records. A month with nothing recorded shows what a usual
+  month takes instead.
+- **Next 30 days**: the household's cash as a line, down with each bill and
+  card and up with pay, the lowest it gets and when, or by how much it falls
+  short; then the next five as rows (late or not confirmed marked, a foreign
+  amount shown as well) and the rest on request. A bill charged to a card
+  counts when the card is paid. With a bank or cash balance never entered
+  there is no line, only when things are due.
+- **Latest**: the seven newest transactions (a split one with its lines'
+  categories, one needing review marked; under Me or Partner a shared one
+  shows the person's share, with the whole under it), each opening in its
+  editor, with a link to every record in Activity.
 - **Income and spending** over six months, four quarters or five years:
   income and spent as columns, saved as a line, with an axis; a period with
   no records says so; pick one to read its figures.
-- **Where it went**: this month's five biggest categories, net of refunds,
-  each with a tick at its usual month (the six-month average Budget's Usual shows), and up to three
-  running ahead of their usual pace (What changed); each opens the month's
-  transactions in that category.
 - **Plan**: when work can stop (Baseline and Conservative), the goals for the
   next 3 years in cash, the debts and when they clear, and the cash reserve
   in months of spending, in dirhams, each opening its Planning page; the same
   figures and warnings as Planning → Plan.
-- **Recent**: the five newest transactions (a split one with its lines'
-  categories, one needing review marked; under Me or Partner a shared one
-  shows the person's share, with the whole under it, as Activity does), each
-  opening in its editor, with a link to every record in Activity (All dates).
+- **Data: N to check**, at the foot, opens the four data checks in place.
 - The Both / Me / Partner scope in the sidebar applies throughout (shared rows
   split evenly between the two individual scopes).
 - **First run**: a household with nothing recorded yet sees one card,
@@ -961,6 +972,7 @@ once, whichever phone sent them, and a phone can send 200 a day.
 | `weekday-price-refresh` | 23:00 Sun–Fri (3:00 Mon–Sat in Dubai) | Prices, and the rupee rate that re-values holdings, rupee accounts and rupee reminders (`price-refresh`) |
 | `evening-price-refresh` | 14:00 Mon–Fri (18:00 in Dubai) | The day's Indian close: the rupee rate, then only the holdings priced from Yahoo (`price-refresh`) |
 | `daily-fd-accrual` | 23:00 daily | Re-values fixed deposits and PPF accounts for the Dubai day (`fd-accrual`) |
+| `nightly-net-worth` | 19:50 daily (23:50 in Dubai) | Records the household's net worth for the day (`private.record_net_worth_days`), when every balance and price in it is known |
 | `daily-dividend-refresh` | 01:30 daily | What each followed share pays (Yahoo for Indian shares, with what NSE adds; Alpha Vantage for US-listed ones), then what each holding earned (`dividend-refresh`) |
 
 `fd-accrual` and `dividend-refresh` run only for their jobs, which send the vault's scheduler secret.

@@ -181,6 +181,9 @@ export const data = {
 
   transaction_edits: [],
 
+  // Three nights of net worth, so Home has a line to draw.
+  net_worth_days: [1, 2, 3].map((n) => ({ household_id: HH, day: iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - n)), assets: 150000 - n * 400, liabilities: 3000 })),
+
   capture_phones: [
     { id: 'c1c1c1c1-0000-4000-8000-000000000001', household_id: HH, member_id: ME, name: 'A phone with a long name that has to wrap', created_at: ts(monthsAgo(1)), last_message_at: ts(twoDaysAgo), kept: 12, left_out: 3 },
     { id: 'c1c1c1c1-0000-4000-8000-000000000002', household_id: HH, member_id: PARTNER, name: 'Partner’s iPhone', created_at: ts(twoDaysAgo), last_message_at: null, kept: 0, left_out: 0 },

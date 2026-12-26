@@ -64,13 +64,13 @@ vi.mock('./useOverviewData', async (importOriginal) => ({
 }));
 
 function attentionRows(container) {
-  return [...container.querySelectorAll('#ov-todo-list .ov-todo-row')].map((r) => r.querySelector('.ov-todo-text')?.textContent ?? '');
+  return [...container.querySelectorAll('.hm-need')].map((r) => [...r.querySelector('.hm-need-text').children].map((c) => c.textContent).join(' · '));
 }
 
 // The revamp (phase 3): Needs attention is To do, the one list, six rows
 // first and the rest on request, the most pressing first.
 describe('To do', () => {
-  it('shows the most pressing six first, and the rest on request', async () => {
+  it('shows the most pressing three first, and the rest on request', async () => {
     const { default: Overview } = await import('./Overview');
     const { container } = renderScreen(
       <MemoryRouter>
@@ -79,9 +79,8 @@ describe('To do', () => {
     );
 
     let rows = attentionRows(container);
-    expect(rows).toHaveLength(6);
+    expect(rows).toHaveLength(3);
     expect(rows[0]).toMatch(/^Bank card · Payment due today/);
-    expect(container.textContent).toContain('7 open');
 
     const more = screen.getByRole('button', { name: 'Show all 7' });
     expect(more.getAttribute('aria-expanded')).toBe('false');
@@ -93,7 +92,7 @@ describe('To do', () => {
     const fewer = screen.getByRole('button', { name: 'Show fewer' });
     expect(fewer.getAttribute('aria-expanded')).toBe('true');
     await act(async () => fewer.click());
-    expect(attentionRows(container)).toHaveLength(6);
+    expect(attentionRows(container)).toHaveLength(3);
   });
 
   it('names each button for what it does', async () => {

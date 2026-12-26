@@ -8,8 +8,8 @@ import { renderScreen } from '../test/renderScreen';
 
 vi.mock('../lib/supabaseClient', () => ({ supabase: {} }));
 
-const { default: OverviewTodo } = await import('./overview/OverviewTodo');
-const { default: OverviewRecent } = await import('./overview/OverviewRecent');
+const { default: HomeNeeds } = await import('./home/HomeNeeds');
+const { default: HomeRecent } = await import('./home/HomeRecent');
 const { default: DuplicateNotice } = await import('./money/DuplicateNotice');
 const { default: Inbox } = await import('./money/Inbox');
 
@@ -21,13 +21,13 @@ beforeEach(() => vi.stubEnv('TZ', 'America/New_York'));
 afterEach(() => vi.unstubAllEnvs());
 
 it('dates a record to review in To do by its own day', () => {
-  show(<OverviewTodo rows={[{ id: 'r', group: 'Today', tone: 'warn', title: 'Grocer', status: 'Needs review', action: { kind: 'review', tx: TX } }]} money={money} categories={[]} />);
-  expect(document.querySelector('.ov-todo-status').textContent).toContain('5 Oct');
+  show(<HomeNeeds rows={[{ id: 'r', group: 'Today', tone: 'warn', title: 'Grocer', status: 'Needs review', action: { kind: 'review', tx: TX } }]} money={money} categories={[]} />);
+  expect(document.querySelector('.hm-need-status').textContent).toContain('5 Oct');
 });
 
-it('dates a record in Recent by its own day', () => {
-  show(<OverviewRecent recent={[TX]} money={money} categories={[]} accounts={[]} onOpen={() => {}} />);
-  expect(document.querySelector('.ov-recent-date').textContent).toBe('5 Oct');
+it('dates a record in Latest by its own day', () => {
+  show(<HomeRecent recent={[TX]} money={money} categories={[]} accounts={[]} onOpen={() => {}} />);
+  expect(document.querySelector('.hm-item-sub').textContent).toMatch(/^5 Oct/);
 });
 
 it('dates the record a new one looks like by its own day', () => {

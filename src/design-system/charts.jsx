@@ -1,6 +1,6 @@
 import { Axis } from '../charts/Charts';
 import { handleKey, pointerHandlers } from '../charts/interaction';
-import { niceTicks, yScale } from '../charts/scale';
+import { closeTicks, niceTicks, yScale } from '../charts/scale';
 import { useChartWidth } from '../charts/useChartWidth';
 import '../charts/charts.css';
 import './charts.css';
@@ -331,6 +331,109 @@ export function DatedStrip({ days = 30, marks, ariaLabel, height = 52 }) {
           );
         })}
       </svg>
+    </div>
+  );
+}
+
+// Lines over days (the redesign, December 2026): this month against the usual
+// one, net worth day by day, cash ahead. `lines` is [{ key, values, colour?,
+// quiet?, wash?, step? }], each drawn as far as it has values; `quiet` is what
+// the first is set against, dashed and grey. `ticks` is [{ i, label }] along
+// the bottom, `marks` [{ i, value, label }] points worth naming, and `tip(i)`
+// the words for a day: { title, rows: [{ label, value, colour? }] }, shown
+// beside the pointer and said by the arrow keys. `level` fits the axis to the
+// line rather than to zero.
+export function DayLines({ lines, count, height = 220, formatTick = String, ticks = [], marks = [], tip, level = false, activeIndex = null, onActiveChange = () => {}, restIndex = null, ariaLabel }) {
+  const [ref, width] = useChartWidth();
+  const plotW = Math.max(40, width - AXIS_W - PAD_RIGHT);
+  const values = lines.flatMap((l) => l.values).filter(finite);
+  const lo = Math.min(...values, level ? Infinity : 0);
+  const hi = Math.max(...values, level ? -Infinity : 0);
+  const { min, max, ticks: levels } = level ? closeTicks(lo, hi) : niceTicks(lo, hi, 3);
+  const scale = yScale(min, max, height);
+  const y = (v) => PAD_TOP + scale(v);
+  const band = plotW / Math.max(1, count);
+  const x = (i) => AXIS_W + band * (i + 0.5);
+  const path = (line) => {
+    let d = '';
+    line.values.forEach((v, i) => {
+      if (!finite(v)) return;
+      if (d === '') d = `M${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+      else d += line.step ? ` H${x(i).toFixed(1)} V${y(v).toFixed(1)}` : ` L${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+    });
+    return d;
+  };
+  const colourOf = (line) => (line.quiet ? 'var(--ink3)' : (line.colour ?? 'var(--accent)'));
+  const floor = y(Math.max(min, Math.min(0, max)));
+  const active = activeIndex !== null && activeIndex < count ? activeIndex : null;
+  const words = active !== null && tip ? tip(active) : null;
+  const wide = width > 480;
+  return (
+    <div
+      ref={ref}
+      className="ch ds-days"
+      role="group"
+      aria-roledescription="chart"
+      aria-label={ariaLabel}
+      tabIndex={0}
+      onKeyDown={(e) => handleKey(e, activeIndex, count, onActiveChange, restIndex)}
+      onBlur={() => onActiveChange(null)}
+    >
+      <svg width={width} height={PAD_TOP + height + X_AXIS_H} aria-hidden="true">
+        <Axis ticks={levels} y={y} width={width} formatTick={formatTick} />
+        {lines.map((line) => {
+          const d = path(line);
+          if (!d) return null;
+          const last = line.values.reduce((at, v, i) => (finite(v) ? i : at), 0);
+          const first = line.values.findIndex(finite);
+          return (
+            <g key={line.key}>
+              {line.wash && last > first && <path d={`${d} L${x(last).toFixed(1)},${(level ? PAD_TOP + height : floor).toFixed(1)} L${x(first).toFixed(1)},${(level ? PAD_TOP + height : floor).toFixed(1)} Z`} fill={colourOf(line)} opacity="0.12" />}
+              <path className={line.quiet ? 'ds-days-quiet' : 'ds-days-line'} d={d} stroke={colourOf(line)} />
+              {!line.quiet && !line.step && <circle className="ds-days-end" cx={x(last)} cy={y(line.values[last])} r={4.5} fill={colourOf(line)} />}
+            </g>
+          );
+        })}
+        {marks.map((m) => (
+          <g key={`${m.i}-${m.label}`}>
+            <circle className="ds-days-mark" cx={x(m.i)} cy={y(m.value)} r={4.5} />
+            {(wide || m.always) && (
+              <text className="ds-days-name" x={x(m.i)} y={y(m.value) + (m.below ? 20 : -11)} textAnchor={m.i < count * 0.12 ? 'start' : m.i > count * 0.88 ? 'end' : 'middle'}>
+                {m.label}
+              </text>
+            )}
+          </g>
+        ))}
+        {ticks.map((t) => (
+          <text key={t.i} className="ch-tick" x={x(t.i)} y={PAD_TOP + height + 16} textAnchor={t.i === 0 ? 'start' : t.i === count - 1 ? 'end' : 'middle'}>
+            {t.label}
+          </text>
+        ))}
+        {active !== null && (
+          <g pointerEvents="none">
+            <line className="ds-days-cross" x1={x(active)} x2={x(active)} y1={PAD_TOP} y2={PAD_TOP + height} />
+            {lines.map((line) => finite(line.values[active]) && <circle key={line.key} className="ds-days-pick" cx={x(active)} cy={y(line.values[active])} r={4.5} fill={colourOf(line)} />)}
+          </g>
+        )}
+        <rect className="ch-hit" x={AXIS_W} y={0} width={plotW} height={PAD_TOP + height + X_AXIS_H} {...pointerHandlers(count, onActiveChange)} />
+      </svg>
+      {/* Beside the day, on whichever side has room. */}
+      <div className="ds-tip" role="status" hidden={!words} style={words ? (x(active) > width / 2 ? { right: width - x(active) + 12 } : { left: x(active) + 12 }) : undefined}>
+        {words && (
+          <>
+            <b>{words.title}</b>
+            {words.rows.map((r) => (
+              <span key={r.label} className="ds-tip-row">
+                <span>
+                  {r.colour && <i style={{ background: r.colour }} />}
+                  {r.label}
+                </span>
+                <strong>{r.value}</strong>
+              </span>
+            ))}
+          </>
+        )}
+      </div>
     </div>
   );
 }

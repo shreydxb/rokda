@@ -174,3 +174,82 @@
   stroke-width: 1.5;
   stroke-dasharray: 3 3;
 }
+
+/* Lines over days (the redesign, December 2026). */
+.ds-days {
+  margin-top: 8px;
+}
+.ds-days-line,
+.ds-days-quiet {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.ds-days-quiet {
+  stroke-width: 1.5;
+  stroke-dasharray: 5 5;
+}
+.ds-days-end,
+.ds-days-pick {
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.ds-days-mark {
+  fill: var(--surface);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.ds-days-name {
+  font: 500 12px var(--font-ui);
+  fill: var(--ink2);
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 4px;
+}
+.ds-days-cross {
+  stroke: var(--ink3);
+}
+.ds-tip {
+  position: absolute;
+  top: 6px;
+  z-index: 3;
+  min-width: 150px;
+  max-width: 240px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--ground);
+  box-shadow: var(--shadow);
+  font-size: 12.5px;
+  pointer-events: none;
+}
+.ds-tip[hidden] {
+  display: none;
+}
+.ds-tip b {
+  display: block;
+  margin-bottom: 3px;
+  font-weight: 500;
+  opacity: 0.75;
+}
+.ds-tip-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.ds-tip-row > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ds-tip-row i {
+  width: 10px;
+  height: 3px;
+  border-radius: 2px;
+}
+.ds-tip-row strong {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
