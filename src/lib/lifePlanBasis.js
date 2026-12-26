@@ -96,8 +96,9 @@ export function afterWorkReturn(assumptions, sets, selected) {
 // Everything the life plan runs on, built from the household's saved data one
 // way for every screen that shows it -- the Life plan tab, the Plan summary and
 // Goals -- so they cannot disagree about when work can stop. `fcSet`,
-// `stopOverride` and `spendKind` are the Life plan tab's what-ifs; the other
-// screens leave them unset and so read the saved plan.
+// `stopOverride`, `spendKind`, `saving` (a month), `spend` (a year after work)
+// and `returnPct` (before inflation) are Plan's what-ifs; the other screens
+// leave them unset and so read the saved plan.
 //
 // `stopping` is spendThatStops: when some of today's spending will have
 // stopped by then, spending after work stops leaves it out unless a figure has
@@ -116,7 +117,10 @@ export function afterWorkReturn(assumptions, sets, selected) {
 // `start` is planStart: the cash held today, which stays cash at the cash
 // rate (Planning audit, 4.19), and what is held in rupees, for the rupee
 // drift case.
-export function lifePlanBasis({ people, assumptions, inputs, startNetWorth, start = { cash: 0, rupees: 0 }, goals = [], incomes = [], costs = [], household = null, stopping = null, loans = [], startYear, now = null, fcSet = 'baseline', stopOverride = null, spendKind = null }) {
+export function lifePlanBasis({ people, inputs, startNetWorth, start = { cash: 0, rupees: 0 }, goals = [], incomes = [], costs = [], household = null, stopping = null, loans = [], startYear, now = null, fcSet = 'baseline', stopOverride = null, spendKind = null, saving = null, spend = null, returnPct = null, assumptions: savedAssumptions }) {
+  // A return being tried stands in for the saved one, so every scenario moves
+  // with it as it would once saved.
+  const assumptions = returnPct === null ? savedAssumptions : { ...savedAssumptions, nominal_return_pct: returnPct };
   const endYear = planEndYear(people);
   const sets = scenarioSets(assumptions);
   const selected = sets[fcSet] ?? sets.baseline;
@@ -142,7 +146,7 @@ export function lifePlanBasis({ people, assumptions, inputs, startNetWorth, star
     { key: 'today', label: inputs.source === 'budget' ? 'Budgeted' : "Today's", value: inputs.annualSpend },
     ...(leanSpend ? [{ key: 'lean', label: 'Essentials', value: leanSpend }] : []),
   ];
-  const spendChoice = spendOptions.find((o) => o.key === spendKind) ?? spendOptions[0];
+  const spendChoice = spend !== null ? { key: 'custom', label: 'Being tried', value: spend } : (spendOptions.find((o) => o.key === spendKind) ?? spendOptions[0]);
   const survivorPct = assumptions?.survivor_spend_pct != null ? Number(assumptions.survivor_spend_pct) : 100;
   const timelineGoals = goalsOnTimeline(goals, startYear, inflationPct);
   const fromStop = incomesFromStop(incomes, household).map((r) => ({ ...r, inr: r.currency === 'INR' }));
@@ -162,6 +166,7 @@ export function lifePlanBasis({ people, assumptions, inputs, startNetWorth, star
   });
   const owedOnLoans = loans.filter((l) => l.inNetWorth).reduce((s, l) => s + l.balance, 0);
   const afterWork = costsAfterWork(costs, household, startYear);
+  const freedByStop = freed.filter((l) => l.year < stopYear).reduce((s, l) => s + l.perYear, 0);
   const startPot = startNetWorth + owedOnLoans;
 
   return {
@@ -176,6 +181,10 @@ export function lifePlanBasis({ people, assumptions, inputs, startNetWorth, star
     stopAssumed: stopOverride === null && savedStop === null ? stopBy : null,
     spendOptions,
     spendChoice,
+    // What it comes to a year once work stops, the loans in today's spending
+    // cleared by then left out: where Plan's slider starts, so that moving it
+    // a little moves the answer a little.
+    spendAtStop: Math.max(0, spendChoice.value - (spendChoice.key === 'today' ? freedByStop : 0)),
     survivorPct,
     stopping,
     goals: timelineGoals,
@@ -201,7 +210,7 @@ export function lifePlanBasis({ people, assumptions, inputs, startNetWorth, star
       people,
       retireYear: stopYear,
       startPot,
-      annualSaving: inputs.monthlySaving * 12,
+      annualSaving: (saving ?? inputs.monthlySaving) * 12,
       preRate,
       postRate,
       retireSpend: spendChoice.value,

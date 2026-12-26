@@ -1,22 +1,136 @@
 /* Planning -> Plan (the revamp, phase 6; design/prototype css/planning.css). */
 
 
-/* The strip: the basis, then the scenario, the spending and the rates. */
-.pl-strip {
-  margin-top: 20px;
+.pl {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+/* The answer: the earliest year, and two to set beside it. */
+.pl-hero {
+  display: flex;
+  align-items: flex-end;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px 20px;
-  padding: 9px 18px;
+  gap: 20px 40px;
+  padding: 24px 26px;
+  background: linear-gradient(160deg, color-mix(in oklab, var(--accent) 11%, var(--surface)), var(--surface) 58%);
+}
+.pl-answer {
+  flex: 1 1 380px;
+  min-width: 0;
+}
+.pl-earliest {
+  margin: 2px 0 8px;
+  font-size: clamp(38px, 5vw, 58px);
+  line-height: 1.05;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+.pl-moved {
+  min-height: 20px;
+  margin-top: 6px;
+}
+.pl-moved.ds-pos,
+.pl-moved.ds-neg {
+  font-weight: 600;
+}
+.pl-beside dd.ds-pos {
+  color: var(--pos);
+}
+.pl-beside dd.ds-neg {
+  color: var(--neg);
+}
+.pl-if {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.pl-beside {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 40px;
+  margin: 0;
+}
+.pl-beside dt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--ink3);
+}
+.pl-beside dd {
+  margin: 2px 0 0;
+  font-size: 27px;
+  line-height: 34px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.pl-beside dd.pl-sub {
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+/* The sliders. */
+.pl-sliders {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px 44px;
+  padding: 6px 0 4px;
+}
+.pl-kinds {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.pl-kinds button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink3);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--rule2);
+  text-underline-offset: 3px;
+}
+.pl-kinds button:hover,
+.pl-kinds button[aria-pressed='true'] {
+  color: var(--ink);
+}
+.pl-kinds button[aria-pressed='true'] {
+  font-weight: 500;
+  text-decoration-color: var(--accent);
+}
+.pl-keep {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--raised);
   font-size: 13px;
 }
-.pl-strip-row {
+.pl-keep-btn {
+  margin-left: auto;
+}
+/* What the sliders start from. */
+.pl-strip {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule-soft);
+  font-size: 12.5px;
 }
 .pl-basis {
   display: inline-flex;
@@ -30,20 +144,16 @@
 .pl-ink2 {
   color: var(--ink2);
 }
-.pl-rates {
-  white-space: nowrap;
-  font-size: 12.5px;
-}
 
-/* When can we stop? The answer beside the chart. */
+/* The year chosen, beside its chart. */
 .pl-warns {
   display: grid;
   gap: 8px;
-  padding: 14px 18px 0;
 }
 .pl-stop-grid {
   display: grid;
-  grid-template-columns: 320px minmax(0, 1fr);
+  grid-template-columns: 290px minmax(0, 1fr);
+  border-top: 1px solid var(--rule-soft);
 }
 .pl-stop-l {
   display: flex;
@@ -54,12 +164,7 @@
 }
 .pl-stop-r {
   min-width: 0;
-}
-.pl-stop-r .ds-card-title h3 {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ink2);
+  padding: 4px 18px 18px;
 }
 .pl-label {
   margin-bottom: 4px;
@@ -98,30 +203,6 @@
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
-.pl-stop-row {
-  margin-top: auto;
-  padding-top: 14px;
-  border-top: 1px solid var(--rule-soft);
-}
-.pl-stepper {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-.pl-stepper .pl-sub {
-  margin: 0;
-  color: var(--ink2);
-}
-.pl-unsaved {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 10px;
-}
-.pl-grow {
-  flex: 1;
-}
 .pl-legend {
   margin: 0;
 }
@@ -159,15 +240,15 @@
 }
 
 /* The folds under the chart: years and goals. */
-.pl-stop > .ds-fold {
+.pl-stop > .ds-card-body > .ds-fold {
   display: block;
   border-top: 1px solid var(--rule-soft);
 }
-.pl-stop > .ds-fold > summary {
+.pl-stop > .ds-card-body > .ds-fold > summary {
   padding-left: 18px;
   padding-right: 18px;
 }
-.pl-stop > .ds-fold > .ds-fold-body {
+.pl-stop > .ds-card-body > .ds-fold > .ds-fold-body {
   padding: 0 0 8px;
 }
 .pl-num {
@@ -217,42 +298,17 @@
   font-size: 12.5px;
 }
 
-/* What would it take? */
-.pl-lasts {
+/* What would make it last, each tried in one press. */
+.pl-levers {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 14px 18px;
-  font-size: 13.5px;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule-soft);
 }
-.pl-fig-s {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.pl-earliest {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 18px 14px;
-  font-size: 12.5px;
-}
-.pl-goal-short {
-  margin: 0;
-  padding: 14px 18px;
-  font-size: 13.5px;
-  line-height: 1.6;
-}
-.pl-kpi-try {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.pl-unit {
-  font-size: 13px;
-  font-weight: 400;
-  letter-spacing: 0;
-  color: var(--ink3);
+.pl-levers .ds-btn {
+  justify-content: flex-start;
 }
 
 /* What could go wrong? */
@@ -283,6 +339,7 @@
 }
 
 @media (max-width: 1000px) {
+  .pl-sliders,
   .pl-stop-grid,
   .pl-risks {
     grid-template-columns: minmax(0, 1fr);

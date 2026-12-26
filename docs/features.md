@@ -637,40 +637,48 @@ went: Overview's Plan strip and To do say what it said.
 - **Plan** (it was the Life plan): the household's whole financial life on
   one timeline, in dirhams, whoever is selected (a Household chip says so in
   one person's view). Edit plan sits in the page header.
-  - **The strip**: the basis in a few words with its figures ("recorded
-    months · spending 4,000 · saving 6,000 a month") and Change, which
-    chooses the budget or the recorded months and the month records count
-    from, saved for the household; why that basis and since when are behind
-    its (i). A choice not in effect yet stays in view ("Recorded months: 1
-    of 3 ended"). Then the scenario (Baseline, Conservative, Optimistic), the
-    spending after work (Planned, Less what stops, Today's or Budgeted,
-    Essentials, each with its figure) and the rates, with what the plan
-    assumes (cash at its own return, loans counted once, the costs after
-    work, sums paid in a set year) behind their (i). The scenario and the
-    spending are what-ifs, never saved.
-  - **When can we stop?**: the stop year (saved, being tried, or assumed)
-    with the ages then; Baseline and Conservative at that year as chips;
-    Pot in that year, Needed then, Goals on the way, and Short by (what is
-    needed then less what the pot holds; for a goal the pot can't pay while
-    still working, that goal's gap) or Left at the end. A stepper tries
-    another year: "Not saved", Reset and Make this the plan. Warning rows
-    say who isn't in the plan, what the start leaves out or hasn't
-    confirmed, and income not counted for want of a rate. Beside it the pot
-    year by year: a bar a year, paler once work stops, a grey band from
-    Conservative to Optimistic, the stop year, the year the money runs out
+  - **The answer**: the earliest year work could stop, with the ages then and
+    how long the money lasts, and beside it the earliest if markets do worse,
+    and the plan's own year (saved, being tried, or assumed) with whether the
+    money lasts. A line under it says how many years sooner or later that is
+    than as things stand, once a slider has moved. With no year that works it
+    says why. Warnings above it say who isn't in the plan, what the start
+    leaves out or hasn't confirmed, and income not counted for want of a rate.
+  - **Try it**: four sliders, each with a mark where the plan stands and the
+    way back to it. Save each month (to at least what comes in), Spend each
+    month after work (with the figures the plan has: Planned, Less what stops,
+    Today's or Budgeted, Essentials), Investments grow by (before inflation,
+    with what that is above prices), and Stop working in. The whole page follows
+    as they move. Nothing is saved until **Make this the plan**, which keeps
+    the year, and the spending and the growth when they were tried. What is
+    saved a month comes from the records or the budget, so it is never stored:
+    the page says so and points to Budget's savings target. Put everything back
+    undoes it all. What the plan assumes (weaker markets, cash at its own
+    return, loans counted once, the costs after work, sums paid in a set year)
+    is behind the (i). Under the sliders, what today's figures come from
+    ("recorded months · spending 4,000 · saving 6,000 a month") and Change,
+    which chooses the budget or the recorded months and the month records count
+    from, saved for the household. A choice not in effect yet stays in view
+    ("Recorded months: 1 of 3 ended").
+  - **The pot, year by year**, at the year chosen: whether it lasts as expected
+    and with weaker markets; Pot in that year, Needed then, Goals on the way,
+    and Short by (what is needed then less what the pot holds; for a goal the
+    pot can't pay while still working, that goal's gap) or Left at the end.
+    When it doesn't last, the ways that would make it, each a button that sets
+    its slider: stop in a later year, save a figure a month (said rather than
+    offered when it is more than comes in), or spend at most a figure a month.
+    Beside it a bar a year, paler once work stops, a grey band from weaker to
+    stronger markets, the stop year, the year the money runs out
     and a diamond for each goal the pot pays, with a readout of the year
     picked. Year by year folds every fifth year and the stop year;
     Goals on the timeline folds each open goal with how the plan pays it
     (Paid, From cash, Kept, No date, or Short), each opening the goal.
-  - **What would it take?**: when the money runs short, stop in a later
-    year, or save more a month, or spend at most a figure a year, each from
-    the plan's own solver, the year with Try. When it lasts, "Nothing more
-    is needed" with what is left, and how early work could stop, with Try.
   - **What could go wrong?**: a two-year market fall the year work stops,
     and, when anything is in rupees, the rupee losing 3% a year against the
-    dirham. Each is on Baseline whatever scenario is shown, with its
+    dirham. Each is as expected otherwise, with its
     verdict, one line against the steady plan, how it is tested behind its
-    (i), and its path against the steady one under "Show the path".
+    (i), and its path against the steady one under "Show the path". They follow
+    the sliders too.
   - With not enough to project it lists what is missing, item by item, with
     where to add it; with no ages it asks who the plan is for; with everyone
     past the age the plan runs to, it asks for a later age.

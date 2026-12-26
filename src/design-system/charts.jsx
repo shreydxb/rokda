@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Axis } from '../charts/Charts';
 import { handleKey, pointerHandlers } from '../charts/interaction';
 import { closeTicks, niceTicks, yScale } from '../charts/scale';
@@ -209,10 +209,11 @@ export function MonthBars({ months, height = 160, formatTick = String, activeInd
 // cautious scenario to the hopeful one; a line at the year work stops, a red
 // dot at the year the money runs out, and a diamond for each goal the pot
 // pays. A year still owing (a loan larger than the accounts) is drawn below
-// the line. The band's top is held to 1.8 times the tallest bar, so a
-// hopeful edge that runs away doesn't flatten the bars. `years` is
+// the line. The axis stops at 1.8 times the tallest bar, so a
+// hopeful edge that runs away leaves the chart rather than flatten the bars. `years` is
 // [{ key, year, value, after, low?, high?, goal? }].
 export function PlanBars({ years, stopYear = null, runsOutYear = null, height = 220, formatTick = String, activeIndex = null, onActiveChange = () => {}, ariaLabel }) {
+  const clip = useId();
   const [ref, width] = useChartWidth();
   const count = years.length;
   const plotW = Math.max(40, width - AXIS_W - PAD_RIGHT);
@@ -229,7 +230,7 @@ export function PlanBars({ years, stopYear = null, runsOutYear = null, height = 
   const cx = (i) => AXIS_W + band * (i + 0.5);
   const at = (year) => years.findIndex((r) => r.year === year);
   const bandPath = banded
-    ? `${years.map((r, i) => `${i === 0 ? 'M' : 'L'}${cx(i).toFixed(1)},${y(capped(r.high)).toFixed(1)}`).join(' ')} ${years
+    ? `${years.map((r, i) => `${i === 0 ? 'M' : 'L'}${cx(i).toFixed(1)},${y(r.high).toFixed(1)}`).join(' ')} ${years
         .map((r, i) => `L${cx(i).toFixed(1)},${y(Math.max(min, r.low)).toFixed(1)}`)
         .reverse()
         .join(' ')} Z`
@@ -248,7 +249,15 @@ export function PlanBars({ years, stopYear = null, runsOutYear = null, height = 
     >
       <svg width={width} height={PAD_TOP + height + X_AXIS_H} aria-hidden="true">
         <Axis ticks={ticks} y={y} width={width} formatTick={formatTick} />
-        {bandPath && <path className="ds-pb-band" d={bandPath} />}
+        {/* Past the top of the chart it runs off it, rather than along it. */}
+        {bandPath && (
+          <>
+            <clipPath id={clip}>
+              <rect x={AXIS_W} y={PAD_TOP} width={plotW} height={height} />
+            </clipPath>
+            <path className="ds-pb-band" d={bandPath} clipPath={`url(#${clip})`} />
+          </>
+        )}
         {activeIndex !== null && <rect className="ch-band" x={AXIS_W + band * activeIndex} y={PAD_TOP} width={band} height={height} />}
         {years.map((r, i) => {
           if (!finite(r.value) || r.value === 0) return null;

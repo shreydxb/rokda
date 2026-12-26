@@ -5,19 +5,18 @@ import { MemoryRouter } from 'react-router';
 import { renderScreen } from '../../test/renderScreen';
 import Plan from './Plan';
 
-// Planning -> Plan, like the prototype (the revamp, phase 6): a strip with the
-// basis and the scenario, then When can we stop?, What would it take? and
-// What could go wrong? It was the Life plan; what it says is the Life plan's
-// own sums (lib/lifePlan.js), now drawn from the kit.
+// Planning -> Plan (docs/decisions.md, "Plan answers as you drag"): the
+// earliest year work could stop, four sliders that move it, the pot at the year
+// chosen, and what could go wrong. What it says is lib/lifePlan.js's sums.
 
 // Every write the screen makes, by table.
-const calls = vi.hoisted(() => ({ upserts: [], updates: [] }));
+const calls = vi.hoisted(() => ({ upserts: [], updates: [], fail: null }));
 vi.mock('../../lib/supabaseClient', () => ({
   supabase: {
     from: (table) => ({
       upsert: async (row) => {
         calls.upserts.push({ table, row });
-        return { error: null };
+        return { error: calls.fail };
       },
       update: (patch) => ({
         eq: async (column, value) => {
@@ -86,6 +85,11 @@ function renderPlan({ data = {}, ...props } = {}) {
 
 const stopYear = () => document.querySelector('.pl-stop-year').textContent;
 const verdicts = () => [...document.querySelectorAll('.pl-verdicts .ds-chip')].map((c) => c.textContent);
+// A slider, and dragging one.
+const slider = (name) => screen.getByRole('slider', { name });
+const drag = (name, value) => fireEvent.change(slider(name), { target: { value: String(value) } });
+const says = (name) => slider(name).getAttribute('aria-valuetext');
+const earliest = () => document.querySelector('.pl-earliest').textContent;
 // The four figures under the stop year, by label.
 const figure = (label) => {
   const dt = [...document.querySelectorAll('.pl-figs dt')].find((d) => d.querySelector('span').textContent === label);
@@ -109,6 +113,7 @@ const thisYear = new Date().getFullYear();
 beforeEach(() => {
   calls.upserts.length = 0;
   calls.updates.length = 0;
+  calls.fail = null;
 });
 afterEach(() => localStorage.clear());
 
@@ -172,21 +177,17 @@ describe('Plan: in dirhams', () => {
 });
 
 describe('Plan: the strip', () => {
-  it('gives the basis and its figures, the scenario, the spending and the rates on one line', () => {
+  it('gives the basis the sliders start from, with its figures', () => {
     renderPlan();
-    expect(strip().textContent).toMatch(/Basisrecorded months · spending 4,000 · saving 6,000 a month/);
-    expect(screen.getByRole('combobox', { name: 'Scenario' }).value).toBe('baseline');
-    expect([...screen.getByRole('combobox', { name: 'Scenario' }).options].map((o) => o.textContent)).toEqual(['Baseline', 'Conservative', 'Optimistic']);
-    expect(screen.getByRole('combobox', { name: 'Spending after work' }).selectedOptions[0].textContent).toBe("Today's · 48K a year");
-    expect(strip().textContent).toMatch(/6\.0% return · 2\.5% inflation/);
+    expect(strip().textContent).toMatch(/Today’s figures from\s*recorded months · spending 4,000 · saving 6,000 a month/);
     // Why that basis is behind its (i).
     expect(about('the basis')).toMatch(/The average of the last 3 ended months: spending AED 4,000 and saving AED 6,000 a month\./);
   });
 
-  it('keeps what the plan assumes behind the rates\' (i)', () => {
+  it('keeps what the plan assumes behind the sliders\' (i)', () => {
     renderPlan();
     const text = about('the assumptions');
-    expect(text).toMatch(/Baseline: 6\.0% a year before work stops and 5\.0% after, less 2\.5% inflation\./);
+    expect(text).toMatch(/Investments grow 6\.0% a year before work stops and 5\.0% after, less 2\.5% inflation\./);
     expect(text).toMatch(/held in cash and deposits today stays cash at 3\.0% a year; the rest earns the return\./);
   });
 
@@ -198,13 +199,13 @@ describe('Plan: the strip', () => {
     ];
     const budget = (category_id, amount) => ({ year: now.getFullYear(), month: now.getMonth() + 1, category_id, amount });
     renderPlan({ categories, budgets: [budget('food', 2000), budget('save', 8000)], data: { assumptions: { planning_basis: 'budget' } } });
-    expect(strip().textContent).toMatch(/Basisyour budget · spending 2,000 · saving 8,000 a month/);
+    expect(strip().textContent).toMatch(/your budget · spending 2,000 · saving 8,000 a month/);
     expect(screen.queryByText(/Your budget beside the records/)).toBeNull();
     cleanup();
     const last = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const from = `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, '0')}-01`;
     renderPlan({ categories, budgets: [budget('food', 2000), budget('save', 8000)], data: { assumptions: { planning_basis: 'recorded', records_from: from } } });
-    expect(strip().textContent).toMatch(/Basisyour budget, for now/);
+    expect(strip().textContent).toMatch(/your budget, for now/);
     expect(within(strip()).getByText('Recorded months: 1 of 3 ended')).toBeTruthy();
   });
 
@@ -220,13 +221,12 @@ describe('Plan: the strip', () => {
     });
     renderPlan({ transactions: [...tx, ...rent], categories });
     // 48,000 a year spent, 36,000 of it rent: 12,000 left once work stops.
-    expect(screen.getByRole('combobox', { name: 'Spending after work' }).selectedOptions[0].textContent).toBe('Less what stops · 12K a year');
-  });
-
-  it('switches the scenario the plan is shown on', () => {
-    renderPlan();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Scenario' }), { target: { value: 'optimistic' } });
-    expect(strip().textContent).toMatch(/8\.0% return · 1\.5% inflation/);
+    expect(says('Spend each month after work')).toBe('AED 1,000');
+    const kinds = within(screen.getByRole('group', { name: 'Spending after work' }));
+    expect(kinds.getByRole('button', { name: 'Less what stops' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(kinds.getByRole('button', { name: "Today's" }));
+    expect(says('Spend each month after work')).toBe('AED 4,000');
+    expect(screen.getByText('Not saved')).toBeTruthy();
   });
 });
 
@@ -236,7 +236,7 @@ describe('Plan: when can we stop?', () => {
     // 200,000 plus 72,000 a year at 3.4% real, spending 48,000 a year from 60: it lasts.
     expect(stopYear()).toBe('2054');
     expect(screen.getByText('Alex 60 · Sam 60 · assumed: the year Alex turns 60')).toBeTruthy();
-    expect(verdicts()).toEqual(['Baseline: lasts to 2079', 'Conservative: lasts to 2079']);
+    expect(verdicts()).toEqual(['As expected: lasts to 2079', 'Weaker markets: lasts to 2079']);
     expect(money(figure('Pot in 2054'))).toBeGreaterThan(0);
     expect(money(figure('Left in 2079'))).toBeGreaterThan(0);
     expect(figure('Short by')).toBeNull();
@@ -247,31 +247,31 @@ describe('Plan: when can we stop?', () => {
 
   it('runs out when work stops too soon, and is short by the gap between what is needed and what the pot holds then', () => {
     renderPlan({ data: { assumptions: { retirement_year: thisYear + 1, retirement_annual_spend: 150000 } } });
-    expect(verdicts()[0]).toMatch(/^Baseline: runs out \d{4}$/);
+    expect(verdicts()[0]).toMatch(/^As expected: runs out \d{4}$/);
     const need = money(figure(`Needed then`));
     const pot = money(figure(`Pot in ${thisYear + 1}`));
     expect(money(figure('Short by'))).toBeCloseTo(need - pot, -1);
     expect(figure('Left in 2079')).toBeNull();
   });
 
-  it('steps the stop year, says it isn\'t saved, and puts it back', () => {
+  it('tries another stop year, says it isn\'t saved, and puts it back', () => {
     renderPlan({ data: { assumptions: { retirement_year: 2054 } } });
     expect(screen.queryByText('Not saved')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Previous year' }));
+    drag('Stop working in', 2053);
     expect(stopYear()).toBe('2053');
     expect(screen.getByText(/trying it: your plan says 2054/)).toBeTruthy();
     expect(screen.getByText('Not saved')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Stop working in: back to 2054' }));
     expect(stopYear()).toBe('2054');
     expect(screen.queryByText('Not saved')).toBeNull();
   });
 
   it('saves a stop year tried on the screen as the plan', async () => {
     const { reload } = renderPlan();
-    fireEvent.click(screen.getByRole('button', { name: 'Previous year' }));
+    drag('Stop working in', 2053);
     fireEvent.click(screen.getByRole('button', { name: 'Make this the plan' }));
     await waitFor(() => expect(reload).toHaveBeenCalled());
-    expect(calls.upserts).toEqual([{ table: 'planning_assumptions', row: expect.objectContaining({ household_id: 'h', retirement_year: 2053 }) }]);
+    expect(calls.upserts).toEqual([{ table: 'planning_assumptions', row: { household_id: 'h', retirement_year: 2053 } }]);
   });
 
   // The fresh review of 6a: the old year came back as "your plan" while the
@@ -280,7 +280,7 @@ describe('Plan: when can we stop?', () => {
     let finish;
     const reload = vi.fn(() => new Promise((resolve) => (finish = resolve)));
     renderPlan({ data: { reload } });
-    fireEvent.click(screen.getByRole('button', { name: 'Previous year' }));
+    drag('Stop working in', 2053);
     fireEvent.click(screen.getByRole('button', { name: 'Make this the plan' }));
     await waitFor(() => expect(reload).toHaveBeenCalled());
     expect(stopYear()).toBe('2053');
@@ -361,41 +361,122 @@ describe('Plan: the pot, year by year', () => {
   });
 });
 
-describe('Plan: what would it take?', () => {
-  it('gives three ways to make the money last, each tried in one press', () => {
-    renderPlan({ data: { assumptions: { retirement_year: thisYear + 1, retirement_annual_spend: 150000 } } });
-    const levers = document.querySelector('.pl-levers');
-    const labels = [...levers.querySelectorAll('dt')].map((d) => d.textContent);
-    expect(labels).toEqual(['Stop in', 'or save', 'or spend at most']);
-    expect(levers.textContent).toMatch(/more a month/);
-    const earliest = levers.querySelector('.ds-kpi-value .ds-fig').textContent;
-    fireEvent.click(within(levers).getByRole('button', { name: 'Try' }));
-    expect(stopYear()).toBe(earliest);
+describe('Plan: the earliest year, and the sliders', () => {
+  const SAVED = { data: { assumptions: { retirement_year: 2054, nominal_return_pct: 6, inflation_pct: 2.5 } } };
+
+  it('leads with the earliest year, a later one if markets do worse, and the plan', () => {
+    renderPlan(SAVED);
+    const hero = screen.getByRole('region', { name: 'When you could stop working' });
+    expect(hero.textContent).toMatch(/^The earliest you could stop working\d{4}Alex \d+ · Sam \d+\. The money then lasts to 2079, with nothing to spare\.As things stand today/);
+    const years = [...hero.querySelectorAll('.pl-beside dd:not(.pl-sub)')].map((d) => Number(d.textContent));
+    expect(years[0]).toBeGreaterThan(Number(earliest()));
+    expect(years[1]).toBe(2054);
+    expect(hero.textContent).toMatch(/Your plan2054the money lasts to 2079$/);
   });
 
-  it('says nothing more is needed when the money lasts, and how early work could stop', () => {
+  it('moves the year with each slider the way it should, and says by how much', () => {
+    renderPlan(SAVED);
+    const asIs = Number(earliest());
+    const moved = () => document.querySelector('.pl-moved').textContent;
+    drag('Save each month', 9000);
+    expect(Number(earliest())).toBeLessThan(asIs);
+    expect(moved()).toBe(`${asIs - Number(earliest())} years sooner than as things stand`);
+    fireEvent.click(screen.getByRole('button', { name: 'Save each month: back to AED 6,000' }));
+    expect(earliest()).toBe(String(asIs));
+    drag('Spend each month after work', 7000);
+    expect(Number(earliest())).toBeGreaterThan(asIs);
+    expect(moved()).toMatch(/years later than as things stand/);
+    fireEvent.click(screen.getByRole('button', { name: 'Put everything back' }));
+    drag('Investments grow by', 9);
+    expect(Number(earliest())).toBeLessThan(asIs);
+    expect(screen.getByText('6.3% above prices rising 2.5%')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Put everything back' }));
+    // The year chosen is where the pot is drawn; it doesn't move the earliest.
+    drag('Stop working in', 2060);
+    expect(earliest()).toBe(String(asIs));
+    expect(moved()).toBe('The same year as things stand');
+  });
+
+  // A line that came and went above them moved the slider from under the finger.
+  it('keeps a line for how far the year moved, whether or not it has', () => {
+    renderPlan(SAVED);
+    expect(document.querySelector('.pl-moved').textContent).toBe('As things stand today');
+  });
+
+  it('saves the spending and the growth tried with the year, and marks the growth as chosen', async () => {
+    const { reload } = renderPlan(SAVED);
+    drag('Spend each month after work', 5000);
+    drag('Investments grow by', 7);
+    expect(screen.getByText('Stop in 2054, spend AED 5,000 a month after work, grow 7.0% a year.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Make this the plan' }));
+    await waitFor(() => expect(reload).toHaveBeenCalled());
+    expect(calls.upserts).toEqual([{ table: 'planning_assumptions', row: { household_id: 'h', retirement_year: 2054, retirement_annual_spend: 60000, nominal_return_pct: 7, assumptions_saved_at: expect.any(String) } }]);
+  });
+
+  it('goes back to spending as today by clearing the planned figure', async () => {
+    const { reload } = renderPlan({ data: { assumptions: { retirement_year: 2054, retirement_annual_spend: 90000 } } });
+    expect(says('Spend each month after work')).toBe('AED 7,500');
+    fireEvent.click(within(screen.getByRole('group', { name: 'Spending after work' })).getByRole('button', { name: "Today's" }));
+    expect(says('Spend each month after work')).toBe('AED 4,000');
+    fireEvent.click(screen.getByRole('button', { name: 'Make this the plan' }));
+    await waitFor(() => expect(reload).toHaveBeenCalled());
+    expect(calls.upserts[0].row).toEqual({ household_id: 'h', retirement_year: 2054, retirement_annual_spend: null });
+  });
+
+  // Saving is what the records say: there is nothing in the plan to keep it in.
+  it('never saves a saving figure, and says where it can be aimed for', () => {
+    renderPlan(SAVED);
+    drag('Save each month', 8000);
+    expect(screen.queryByRole('button', { name: 'Make this the plan' })).toBeNull();
+    expect(screen.queryByText('Not saved')).toBeNull();
+    expect(screen.getByRole('link', { name: /savings target in Budget/ }).getAttribute('href')).toBe('/money?tab=budget');
+  });
+
+  it('says why when the plan could not be saved', async () => {
+    calls.fail = { message: 'offline' };
     renderPlan();
-    const levers = document.querySelector('.pl-levers');
-    expect(levers.textContent).toMatch(/Lasts to 2079Nothing more is needed on Baseline\./);
-    expect(levers.textContent).toMatch(/Could stop as early as \d{4}/);
+    fireEvent.click(screen.getByRole('button', { name: 'Make this the plan' }));
+    expect((await screen.findByRole('alert')).textContent).toBe("The plan wasn't saved: offline");
+  });
+});
+
+describe('Plan: what would make it last', () => {
+  it('gives the ways, each tried in one press, and each makes it last', () => {
+    renderPlan({ data: { assumptions: { retirement_year: 2040, retirement_annual_spend: 72000 } } });
+    expect(verdicts()[0]).toMatch(/runs out/);
+    const ways = () => [...document.querySelectorAll('.pl-levers button')].map((b) => b.textContent);
+    expect(ways()).toEqual([expect.stringMatching(/^Stop in \d{4}$/), expect.stringMatching(/^Save [\d,]+ a month$/), expect.stringMatching(/^Spend at most [\d,]+ a month$/)]);
+    for (const i of [0, 1, 2]) {
+      fireEvent.click(document.querySelectorAll('.pl-levers button')[i]);
+      expect(verdicts()[0]).toBe('As expected: lasts to 2079');
+      expect(document.querySelector('.pl-levers')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Put everything back' }));
+    }
+  });
+
+  it('doesn\'t offer to save more than comes in', () => {
+    renderPlan({ data: { assumptions: { retirement_year: thisYear + 2, retirement_annual_spend: 150000 } } });
+    expect(document.querySelector('.pl-levers').textContent).toMatch(/Saving alone would take [\d,]+ a month, more than comes in\./);
+    expect(within(document.querySelector('.pl-levers')).queryByRole('button', { name: /^Save/ })).toBeNull();
   });
 
   it('names the goal the pot can\'t pay while still working', () => {
     const goals = [{ id: 'g1', name: 'Villa', target_amount: '5000000', target_date: `${thisYear + 1}-06-01`, counts_in_life_plan: true }];
     renderPlan({ data: { goals } });
-    expect(verdicts()[0]).toBe(`Baseline: short ${thisYear + 1}`);
-    expect(document.querySelector('.pl-levers').textContent).toMatch(new RegExp(`^The pot is [\\d,]+ short for Villa in ${thisYear + 1}\\. Move it later or make it smaller`));
+    expect(verdicts()[0]).toBe(`As expected: short ${thisYear + 1}`);
+    expect(earliest()).toBe('No year works yet');
+    expect(screen.getByText(`Villa in ${thisYear + 1} costs more than you would have by then.`)).toBeTruthy();
+    expect(document.querySelector('.pl-levers').textContent).toMatch(new RegExp(`^The pot is [\\d,]+ short for Villa in ${thisYear + 1}\\. Move it later, make it smaller, or`));
   });
 });
 
 describe('Plan: what could go wrong?', () => {
-  it('puts the plan through a market fall the year work stops, on Baseline, against the steady plan', () => {
+  it('puts the plan through a market fall the year work stops, as expected otherwise, against the steady plan', () => {
     renderPlan();
     const card = screen.getByRole('region', { name: 'If markets fall' });
     expect(card.textContent).toMatch(/A two-year fall from 2054 · steady plan lasts to 2079/);
     expect(card.textContent).not.toMatch(/ten years in/);
-    fireEvent.change(screen.getByRole('combobox', { name: 'Scenario' }), { target: { value: 'conservative' } });
-    expect(about('If markets fall')).toMatch(/Always on Baseline, so caution is not counted twice\./);
+    expect(about('If markets fall')).toMatch(/Never on top of weaker markets as well, which would count caution twice\./);
     const details = [...card.querySelectorAll('details')][0];
     details.open = true;
     fireEvent(details, new Event('toggle'));
@@ -458,7 +539,6 @@ describe('Plan: changing the plan', () => {
 describe('Plan: the bands', () => {
   it('names each band by its heading alone', () => {
     renderPlan();
-    expect([...document.querySelectorAll('.pl-band-h')].map((h) => h.textContent)).toEqual(['When can we stop?', 'What would it take?', 'What could go wrong?']);
-    expect(screen.queryAllByRole('region', { name: /^(When can we stop\?|What would it take\?)$/ })).toEqual([]);
+    expect([...document.querySelectorAll('.pl-band-h')].map((h) => h.textContent)).toEqual(['What could go wrong?']);
   });
 });

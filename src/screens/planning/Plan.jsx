@@ -4,15 +4,16 @@ import { useNow } from '../../lib/useNow';
 import { useScope } from '../../lib/ScopeContext';
 import { resolveScopeMemberId } from '../../lib/scope';
 import { supabase } from '../../lib/supabaseClient';
-import { incomesWithoutRate } from '../../lib/forecast';
+import { incomesWithoutRate, realReturn } from '../../lib/forecast';
 import { agesIn, earliestStop, extraSavingNeeded, lifePlan, maxRetirementSpend, planEndYear, potNeededAt } from '../../lib/lifePlan';
 import { agesLabel, costsText, DEFAULT_STOP_AGE, leftOutText, loansText, membersLeftOut, rupeeDrift, stopRange, stressTest } from '../../lib/lifePlanBasis';
-import { planBand, runsOutYear, shortAtStop, timelineChip, yearRows } from '../../lib/planView';
+import { planBand, runsOutYear, shortAtStop, sliderMax, timelineChip, yearRows } from '../../lib/planView';
 import { planningModel } from '../../lib/planningModel';
 import { formatBalance, formatCompact, formatMoney, formatSigned } from '../../lib/money';
 import { neverLoaded } from '../../lib/loadState';
 import { isDone } from '../../lib/goals';
-import { Chip, EmptyState, Fold, InfoButton, KpiStrip, MonthStepper, WarningRow } from '../../design-system/kit';
+import { Card, Chip, EmptyState, Fold, InfoButton, WarningRow } from '../../design-system/kit';
+import Slider from '../../design-system/Slider';
 import { PlanBars } from '../../design-system/charts';
 import { Tools } from '../PageTools';
 import PlanStrip from './PlanStrip';
@@ -23,19 +24,15 @@ import { projectionInputs } from './planningSources';
 import Withheld from './Withheld';
 import './Plan.css';
 
-// Planning -> Plan (the revamp, phase 6; design/prototype screens-planning.js):
-// the whole of a household's financial life on one timeline, what an
-// adviser's "cash adequacy" sheet shows, from the household's own figures. A
-// strip with the basis, the scenario and the spending; then When can we
-// stop?, What would it take? and What could go wrong? The stop year, the
-// scenario and the spending here are what-ifs; the saved plan is changed with
-// "Make this the plan" or Edit plan. It was the Life plan, and its sums are
-// still lib/lifePlan.js's.
+// Planning -> Plan (docs/decisions.md, "Plan answers as you drag"): when work
+// could stop at the earliest, four sliders that move it, the pot year by year
+// at the year chosen, and what could go wrong. The sliders are what-ifs on the
+// household's own plan; nothing is saved until "Make this the plan". The sums
+// are lib/lifePlan.js's.
 
-// The scenarios the plan is shown on. Custom went with the revamp: it was
-// never used, and Growth under Edit plan sets Baseline, which the other two
-// move from.
-const SCENARIOS = ['baseline', 'conservative', 'optimistic'];
+// Nothing being tried: every slider where the plan stands. `kind` is one of
+// the spending figures the plan already has, `spend` one of its own (a year).
+const AS_IS = { saving: null, spend: null, kind: null, returnPct: null, stop: null };
 
 // Planning is in dirhams whatever the display currency, as the AED note above
 // it says (Planning.jsx): the plan is entered in dirhams, and converting it
@@ -70,11 +67,10 @@ export default function Plan({
   const householdOnly = resolveScopeMemberId(scope, me, members) !== null;
   // The plan's drawer, open at one of its sections, or null.
   const [editing, setEditing] = useState(null);
-  const [fcSet, setFcSet] = useState('baseline');
-  const [stopOverride, setStopOverride] = useState(null);
-  const [spendKind, setSpendKind] = useState(null); // null follows the saved plan
+  const [tries, setTries] = useState(AS_IS);
+  const attempt = (change) => setTries((was) => ({ ...was, ...change }));
   const [activeYear, setActiveYear] = useState(null);
-  const [saving, setSaving] = useState(false);
+  const [savingPlan, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
 
   // The planning model, built in one place for every tab (lib/planningModel.js;
@@ -106,29 +102,38 @@ export default function Plan({
   // The plan and the answers built on it, worked out once for each change of
   // input rather than on every step along the chart (Planning audit, 0b-E).
   // Null while there is no plan to work out; the states below say why.
+  const planned = inputs.ready && people.length > 0 && planEndYear(people) >= startYear;
   const worked = useMemo(() => {
-    if (!inputs.ready || !people.length || planEndYear(people) < startYear) return null;
-    const whatIfs = { fcSet, stopOverride, spendKind };
-    const basis = model.basis(whatIfs);
+    if (!planned) return null;
+    const whatIfs = { stopOverride: tries.stop, spendKind: tries.kind, saving: tries.saving, spend: tries.spend, returnPct: tries.returnPct };
+    const on = (fcSet) => model.basis({ ...whatIfs, fcSet });
+    const basis = on('baseline');
     const result = lifePlan(basis.args);
-    const onBaseline = model.basis({ ...whatIfs, fcSet: 'baseline' });
     return {
       basis,
       result,
       need: potNeededAt(basis.args),
       earliest: earliestStop(basis.args),
+      careful: earliestStop(on('conservative').args),
       extra: result.lasts ? 0 : extraSavingNeeded(basis.args),
-      mostSpend: maxRetirementSpend(basis.args),
-      // Baseline and Conservative at this stop year (Planning audit, 3.12).
-      range: stopRange((key) => model.basis({ ...whatIfs, fcSet: key })),
-      // The chart's band, Conservative to Optimistic at this stop year.
-      band: planBand((key) => model.basis({ ...whatIfs, fcSet: key })),
-      // A market fall and a weaker rupee, both on Baseline: on top of
-      // Conservative they would count caution twice (3.14, 4.19).
-      stress: stressTest(onBaseline),
-      drift: rupeeDrift(onBaseline),
+      // As a figure of its own, which is how the slider would try it.
+      mostSpend: result.lasts ? null : maxRetirementSpend({ ...basis.args, freedFromSpend: false }),
+      // As expected and with weaker markets at this stop year (Planning
+      // audit, 3.12), and the chart's band from weaker to stronger.
+      range: stopRange(on),
+      band: planBand(on),
+      // A market fall and a weaker rupee, both as expected otherwise: on top
+      // of weaker markets they would count caution twice (3.14, 4.19).
+      stress: stressTest(basis),
+      drift: rupeeDrift(basis),
     };
-  }, [model, inputs, people, startYear, fcSet, stopOverride, spendKind]);
+  }, [model, planned, tries]);
+  // The plan as it stands, to say how far a slider has moved the answer.
+  const still = useMemo(() => {
+    if (!planned) return null;
+    const basis = model.basis({});
+    return { basis, earliest: earliestStop(basis.args) };
+  }, [model, planned]);
 
   if (loading) return <div className="ov-skel" aria-busy="true" />;
   const missing = neverLoaded(sources, projectionInputs(inputs));
@@ -156,8 +161,7 @@ export default function Plan({
       onClose={() => setEditing(null)}
       onSaved={async () => {
         setEditing(null);
-        setStopOverride(null);
-        setSpendKind(null);
+        setTries(AS_IS);
         // The editor also marks which categories stop when work does, and
         // categories are the household's records rather than the plan's, so
         // both are read again.
@@ -219,14 +223,14 @@ export default function Plan({
     );
   }
 
-  const { basis, result, need, earliest, extra, mostSpend, range, band, stress, drift } = worked;
-  const { endYear, sets, selected, inflationPct, postNominal, savedStop, stopYear, spendOptions, spendChoice, survivorPct, goals, incomes, inflows } = basis;
+  const { basis, result, need, earliest, careful, extra, mostSpend, range, band, stress, drift } = worked;
+  const { endYear, selected, inflationPct, postNominal, savedStop, stopYear, spendOptions, spendChoice, survivorPct, goals, incomes, inflows } = basis;
   const aed = (v) => `${money.code} ${money.fmt(v)}`;
   const agesText = (year) => agesLabel(agesIn(people, year));
   // While working the pot can be below zero: debt the saving is repaying
   // (lib/lifePlan.js). Said as what is owed, never as money held.
-  // Figures are in dirhams without the code, as the prototype draws them;
-  // the AED note above says so when the display currency is another.
+  // Figures are in dirhams without the code; the AED note above says so when
+  // the display currency is another.
   const potText = (value) => (value < 0 ? `${money.fmt(value)} still owed` : money.fmtBalance(value));
   const rows = result.rows;
   const shortRow = result.shortYear !== null ? rows.find((r) => r.year === result.shortYear) : null;
@@ -234,40 +238,72 @@ export default function Plan({
   const uncounted = incomesWithoutRate([...(data.independenceIncome ?? []), ...(data.afterWorkCosts ?? [])], household);
   const short = shortAtStop({ result, need });
 
+  // The sliders, each beside where the plan stands.
+  const nowSaving = inputs.monthlySaving;
+  const saving = tries.saving ?? nowSaving;
+  const nowSpend = still.basis.spendAtStop / 12;
+  const spend = basis.spendAtStop / 12;
+  const spendTried = tries.spend !== null || (tries.kind !== null && tries.kind !== still.basis.spendChoice.key);
+  const nowReturn = still.basis.selected.nominalPct;
+  const returnTried = tries.returnPct !== null && tries.returnPct !== nowReturn;
+  const stopTried = tries.stop !== null && tries.stop !== still.basis.stopYear;
+  const savingTried = tries.saving !== null && Math.abs(tries.saving - nowSaving) >= 0.5;
+  const moved = spendTried || returnTried || stopTried || savingTried;
+  // What there is to save: saving is what the records or the budget say, so it
+  // is tried here and never stored.
+  const toSave = spendTried || returnTried || stopYear !== savedStop;
+  const sooner = moved && earliest !== null && still.earliest !== null ? still.earliest - earliest : 0;
+
+  const movedText = !moved
+    ? 'As things stand today'
+    : earliest === null || still.earliest === null
+      ? still.earliest === null
+        ? earliest === null
+          ? 'As things stand, no year works either'
+          : 'As things stand, no year works'
+        : `As things stand: ${still.earliest}`
+      : sooner === 0
+        ? 'The same year as things stand'
+        : `${Math.abs(sooner)} year${Math.abs(sooner) === 1 ? '' : 's'} ${sooner > 0 ? 'sooner' : 'later'} than as things stand`;
+
   async function makeThePlan() {
     setSaving(true);
     setSaveError('');
-    const { error } = await supabase.from('planning_assumptions').upsert({ household_id: household.id, retirement_year: stopYear }, { onConflict: 'household_id' });
+    const row = { household_id: household.id, retirement_year: stopYear };
+    if (spendTried) row.retirement_annual_spend = plannedSpend(basis);
+    // From now on the growth is the household's, not the default
+    // (lib/planningDefaults.js).
+    if (returnTried) Object.assign(row, { nominal_return_pct: tries.returnPct, assumptions_saved_at: new Date().toISOString() });
+    const { error } = await supabase.from('planning_assumptions').upsert(row, { onConflict: 'household_id' });
     setSaving(false);
     if (error) {
-      setSaveError(`The stop year wasn't saved: ${error.message}`);
+      setSaveError(`The plan wasn't saved: ${error.message}`);
       return;
     }
-    // The year tried stays until the saved plan is read again, so the old
-    // one doesn't come back as "your plan" meanwhile (review of 6a).
+    // What was tried stays until the saved plan is read again, so the old one
+    // doesn't come back as "your plan" meanwhile (review of 6a). Saving isn't
+    // part of the plan, so a figure being tried for it stays.
     await data.reload();
-    setStopOverride(null);
+    setTries({ ...AS_IS, saving: tries.saving });
   }
 
   // Where the year comes from: the one saved, one being tried, or the one
-  // assumed until a year is chosen, never the zero-margin earliest year,
-  // which is a lever below (Planning audit, 3.12).
-  const trying = stopOverride !== null && stopYear !== savedStop;
-  const yearSource = trying
-    ? savedStop !== null
-      ? `trying it: your plan says ${savedStop}`
-      : 'trying it: no year saved yet'
-    : savedStop !== null
-      ? 'your plan'
-      : basis.stopAssumed && stopYear === basis.stopAssumed.birthYear + DEFAULT_STOP_AGE
-        ? `assumed: the year ${basis.stopAssumed.name} turns ${DEFAULT_STOP_AGE}`
-        : 'assumed until you choose a year';
+  // assumed until a year is chosen (Planning audit, 3.12).
+  const yearSource =
+    tries.stop !== null && stopYear !== savedStop
+      ? savedStop !== null
+        ? `trying it: your plan says ${savedStop}`
+        : 'trying it: no year saved yet'
+      : savedStop !== null
+        ? 'your plan'
+        : basis.stopAssumed && stopYear === basis.stopAssumed.birthYear + DEFAULT_STOP_AGE
+          ? `assumed: the year ${basis.stopAssumed.name} turns ${DEFAULT_STOP_AGE}`
+          : 'assumed until you choose a year';
 
-  // What the plan assumes beyond the rates, behind their (i): the Life plan's
-  // Assumptions paragraph.
+  // What the plan assumes beyond the sliders, behind their (i).
   const assumptionsText = [
-    `${selected.label}: ${selected.nominalPct.toFixed(1)}% a year before work stops and ${postNominal.toFixed(1)}% after, less ${inflationPct.toFixed(1)}% inflation.`,
-    `Saving is ${money.code} ${money.fmtBalance(inputs.monthlySaving)} a month${inputs.source === 'budget' ? ', your savings target in the budget' : `, the average of the last ${inputs.monthCount} ended months`}, kept the same in today's money until work stops.`,
+    `Investments grow ${selected.nominalPct.toFixed(1)}% a year before work stops and ${postNominal.toFixed(1)}% after, less ${inflationPct.toFixed(1)}% inflation. Weaker markets are two points lower with prices rising a point faster.`,
+    `Saving is ${money.code} ${money.fmtBalance(saving)} a month, ${savingTried ? 'the figure you are trying' : inputs.source === 'budget' ? 'your savings target in the budget' : `the average of the last ${inputs.monthCount} ended months`}, kept the same in today's money until work stops.`,
     basis.cashPot > 0 && `The ${aed(basis.cashPot)} held in cash and deposits today stays cash at ${basis.cashNominal.toFixed(1)}% a year; the rest earns the return.`,
     loansText(basis.loans, basis.owedOnLoans, aed),
     people.length > 1 && survivorPct !== 100 && `Once one person remains, spending is ${survivorPct}% of the couple's.`,
@@ -306,50 +342,182 @@ export default function Plan({
   return (
     <div className="pl">
       {tools}
-      <PlanStrip
-        inputs={inputs}
-        householdId={household?.id}
-        assumptions={assumptions}
-        onSaved={data.reload}
-        money={money}
-        scenarios={SCENARIOS.map((key) => ({ key, label: sets[key].label }))}
-        scenario={fcSet}
-        onScenario={setFcSet}
-        spendOptions={spendOptions}
-        spendKey={spendChoice.key}
-        onSpend={setSpendKind}
-        rates={`${selected.nominalPct.toFixed(1)}% return · ${inflationPct.toFixed(1)}% inflation`}
-        assumptionsText={assumptionsText}
-        householdOnly={householdOnly}
-      />
+      {(warnings.length > 0 || saveError) && (
+        <div className="pl-warns">
+          {warnings.map((w) => (
+            <WarningRow key={w.key} action={w.action}>
+              {w.text}
+            </WarningRow>
+          ))}
+          {saveError && (
+            <WarningRow tone="neg">
+              <span role="alert">{saveError}</span>
+            </WarningRow>
+          )}
+        </div>
+      )}
 
-      {/* Each band is named by its heading alone: the card under it named the
-          same again, so a screen reader heard it twice (SHR-387). */}
-      <h2 className="pl-band-h">When can we stop?</h2>
-      <section className="ds-card pl-stop">
-        {(warnings.length > 0 || saveError) && (
-          <div className="pl-warns">
-            {warnings.map((w) => (
-              <WarningRow key={w.key} action={w.action}>
-                {w.text}
-              </WarningRow>
-            ))}
-            {saveError && (
-              <WarningRow tone="neg">
-                <span role="alert">{saveError}</span>
-              </WarningRow>
+      <section className="ds-card pl-hero" aria-label="When you could stop working">
+        <div className="pl-answer" aria-live="polite">
+          <div className="pl-label">{earliest === null ? 'With these figures' : 'The earliest you could stop working'}</div>
+          <div className="pl-earliest">{earliest ?? 'No year works yet'}</div>
+          <div className="pl-ink2">
+            {earliest === null
+              ? shortRow?.working
+                ? `${shortRow.goals.map((g) => g.name).join(', ')} in ${shortRow.year} costs more than you would have by then.`
+                : 'Save more a month, or spend less once work stops, to see a year.'
+              : `${agesText(earliest)}. The money then lasts to ${endYear}, with nothing to spare.`}
+          </div>
+          {/* Always a line, so the sliders below stay under the finger. */}
+          <div className={`pl-moved ${sooner > 0 ? 'ds-pos' : sooner < 0 ? 'ds-neg' : 'ds-muted'}`}>{movedText}</div>
+        </div>
+        <dl className="pl-beside">
+          <div>
+            <dt>
+              If markets do worse{' '}
+              <InfoButton about="If markets do worse">The same plan with investments growing two points a year less and prices rising a point faster. A safer year to have in mind than the earliest.</InfoButton>
+            </dt>
+            <dd>{careful ?? 'No year'}</dd>
+            <dd className="pl-sub">{careful === null ? 'saving more or spending less would give one' : agesText(careful)}</dd>
+          </div>
+          <div>
+            <dt>{savedStop === null && tries.stop === null ? 'Until you choose a year' : tries.stop !== null && stopYear !== savedStop ? 'The year you are trying' : 'Your plan'}</dt>
+            <dd>{stopYear}</dd>
+            <dd className={`pl-sub ${result.lasts ? 'ds-pos' : 'ds-neg'}`}>{result.lasts ? `the money lasts to ${endYear}` : shortRow?.working ? `short for a goal in ${result.shortYear}` : `the money runs out in ${result.shortYear}`}</dd>
+          </div>
+        </dl>
+      </section>
+
+      <Card
+        title="Try it"
+        className="pl-try"
+        info={<InfoButton about="the assumptions">{assumptionsText}</InfoButton>}
+        right={moved ? <button type="button" className="gr-link" onClick={() => setTries(AS_IS)}>Put everything back</button> : <span className="ds-muted">Drag to see the year move. Nothing is saved until you say so.</span>}
+      >
+        <div className="pl-sliders">
+          <Slider
+            label="Save each month"
+            value={saving}
+            now={nowSaving}
+            min={Math.min(0, Math.floor(nowSaving / 500) * 500)}
+            max={sliderMax(Math.max(inputs.avgMonthlySpend + nowSaving, nowSaving * 1.5, saving))}
+            step={100}
+            format={(v) => `${money.code} ${money.fmtBalance(v)}`}
+            changed={savingTried}
+            onChange={(v) => attempt({ saving: v })}
+            onReset={() => attempt({ saving: null })}
+          >
+            in today&rsquo;s money, until work stops
+          </Slider>
+          <Slider
+            label="Spend each month after work"
+            value={spend}
+            now={nowSpend}
+            min={0}
+            max={sliderMax(Math.max(nowSpend * 1.8, spend))}
+            step={100}
+            format={(v) => `${money.code} ${money.fmt(v)}`}
+            changed={spendTried}
+            onChange={(v) => attempt({ spend: v * 12, kind: null })}
+            onReset={() => attempt({ spend: null, kind: null })}
+          >
+            {spendOptions.length > 1 ? (
+              <span className="pl-kinds" role="group" aria-label="Spending after work">
+                {spendOptions.map((o) => (
+                  <button key={o.key} type="button" aria-pressed={spendChoice.key === o.key} onClick={() => attempt({ spend: null, kind: o.key })}>
+                    {o.label}
+                  </button>
+                ))}
+              </span>
+            ) : (
+              <>in today&rsquo;s money</>
+            )}
+          </Slider>
+          <Slider
+            label="Investments grow by"
+            value={selected.nominalPct}
+            now={nowReturn}
+            min={0}
+            max={Math.max(12, nowReturn)}
+            step={0.5}
+            format={(v) => `${v.toFixed(1)}% a year`}
+            changed={returnTried}
+            onChange={(v) => attempt({ returnPct: v })}
+            onReset={() => attempt({ returnPct: null })}
+          >
+            {`${(realReturn(selected.nominalPct, inflationPct) * 100).toFixed(1)}% above prices rising ${inflationPct.toFixed(1)}%`}
+          </Slider>
+          <Slider
+            label="Stop working in"
+            value={stopYear}
+            now={still.basis.stopYear}
+            min={startYear}
+            max={endYear}
+            step={1}
+            format={String}
+            changed={stopTried}
+            onChange={(v) => attempt({ stop: v })}
+            onReset={() => attempt({ stop: null })}
+          >
+            {`${agesText(stopYear)} · ${yearSource}`}
+          </Slider>
+        </div>
+        {(toSave || savingTried) && (
+          <div className="pl-keep">
+            {toSave && (
+              <>
+                <Chip tone="warn">Not saved</Chip>
+                <span>
+                  {[`Stop in ${stopYear}`, spendTried && `spend ${aed(spend)} a month after work`, returnTried && `grow ${tries.returnPct.toFixed(1)}% a year`].filter(Boolean).join(', ')}.
+                </span>
+              </>
+            )}
+            {savingTried && (
+              <span className="ds-muted">
+                What you save comes from your {inputs.source === 'budget' ? 'budget' : 'records'}, so it isn&rsquo;t part of the plan. To aim for {aed(saving)}, <Link to="/money?tab=budget">set it as a savings target in Budget</Link>.
+              </span>
+            )}
+            {toSave && (
+              <button type="button" className="ds-btn ds-btn-primary pl-keep-btn" onClick={makeThePlan} disabled={savingPlan}>
+                {savingPlan ? 'Saving…' : 'Make this the plan'}
+              </button>
             )}
           </div>
         )}
+        <PlanStrip inputs={inputs} householdId={household?.id} assumptions={assumptions} onSaved={data.reload} money={money} householdOnly={householdOnly} />
+      </Card>
+
+      <Card
+        title="The pot, year by year"
+        className="pl-stop"
+        flush
+        info={
+          <InfoButton about="The pot, year by year">
+            Today&rsquo;s money, at the start of each year, with work stopping in the year above. The grey band runs from weaker markets to stronger ones. A diamond marks a goal the pot pays in its year.
+          </InfoButton>
+        }
+        right={
+          <ul className="ds-legend pl-legend">
+            <li>
+              <span className="ds-swatch pl-sw-working" />
+              Working
+            </li>
+            <li>
+              <span className="ds-swatch pl-sw-after" />
+              After work
+            </li>
+            <li>
+              <span className="ds-swatch pl-sw-range" />
+              Weaker to stronger markets
+            </li>
+          </ul>
+        }
+      >
         <div className="pl-stop-grid">
           <div className="pl-stop-l">
-            <div>
-              <div className="pl-label">Stopping in</div>
-              <div className="ds-hero pl-stop-year">{stopYear}</div>
-              <div className="pl-sub">
-                {agesText(stopYear)} · {yearSource}
-              </div>
-            </div>
+            <h3 className="pl-if">
+              If you stop in <span className="pl-stop-year">{stopYear}</span>
+            </h3>
             <div className="pl-verdicts">{range.map(verdict)}</div>
             <dl className="pl-figs">
               <dt>
@@ -381,107 +549,56 @@ export default function Plan({
                 </>
               )}
             </dl>
-            <div className="pl-stop-row">
-              <div className="pl-stepper">
-                <span className="pl-sub">Stop working</span>
-                <MonthStepper
-                  label={String(stopYear)}
-                  unit="year"
-                  onPrev={() => setStopOverride(stopYear - 1)}
-                  onNext={() => setStopOverride(stopYear + 1)}
-                  prevDisabled={stopYear <= startYear}
-                  nextDisabled={stopYear >= endYear}
-                />
-              </div>
-              {stopYear !== savedStop && (
-                <div className="pl-unsaved">
-                  <Chip tone="warn">Not saved</Chip>
-                  <span className="pl-grow" />
-                  {stopOverride !== null && (
-                    <button type="button" className="ds-link" onClick={() => setStopOverride(null)}>
-                      Reset
-                    </button>
-                  )}
-                  <button type="button" className="ds-btn ds-btn-sm" onClick={makeThePlan} disabled={saving}>
-                    {saving ? 'Saving…' : 'Make this the plan'}
-                  </button>
-                </div>
-              )}
-            </div>
+            {!result.lasts && <Levers shortRow={shortRow} earliest={earliest} extra={extra} mostSpend={mostSpend} saving={saving} comesIn={inputs.avgMonthlySpend + nowSaving} money={money} onTry={attempt} />}
           </div>
           <div className="pl-stop-r">
-            <div className="ds-card-head">
-              <div className="ds-card-title">
-                <h3>The pot, year by year</h3>
-                <InfoButton about="The pot, year by year">
-                  Today&rsquo;s money, at the start of each year, on the scenario chosen above. The grey band runs from Conservative to Optimistic. A diamond marks a goal the pot pays in
-                  its year.
-                </InfoButton>
-              </div>
-              <ul className="ds-legend pl-legend">
-                <li>
-                  <span className="ds-swatch pl-sw-working" />
-                  Working
-                </li>
-                <li>
-                  <span className="ds-swatch pl-sw-after" />
-                  After work
-                </li>
-                <li>
-                  <span className="ds-swatch pl-sw-range" />
-                  Range
-                </li>
-              </ul>
-            </div>
-            <div className="ds-card-body">
-              <PlanBars
-                years={rows.map((r, i) => ({
-                  key: r.year,
-                  year: r.year,
-                  value: r.start,
-                  after: !r.working,
-                  low: band.low[i],
-                  high: band.high[i],
-                  goal: r.goals.length ? r.goals.map((g) => g.name).join(', ') : null,
-                }))}
-                stopYear={stopYear}
-                runsOutYear={runsOutYear(result)}
-                height={250}
-                formatTick={money.fmtCompact}
-                activeIndex={activeIdx}
-                onActiveChange={setActiveYear}
-                ariaLabel={`The pot at the start of each year from ${startYear} to ${endYear}, work stopping in ${stopYear}. Use the arrow keys to move between years.`}
-              />
-              <div className="pl-readout" aria-live="polite">
-                <span className="ds-fig">{active.year}</span>
-                <span>{agesText(active.year)}</span>
+            <PlanBars
+              years={rows.map((r, i) => ({
+                key: r.year,
+                year: r.year,
+                value: r.start,
+                after: !r.working,
+                low: band.low[i],
+                high: band.high[i],
+                goal: r.goals.length ? r.goals.map((g) => g.name).join(', ') : null,
+              }))}
+              stopYear={stopYear}
+              runsOutYear={runsOutYear(result)}
+              height={290}
+              formatTick={money.fmtCompact}
+              activeIndex={activeIdx}
+              onActiveChange={setActiveYear}
+              ariaLabel={`The pot at the start of each year from ${startYear} to ${endYear}, work stopping in ${stopYear}. Use the arrow keys to move between years.`}
+            />
+            <div className="pl-readout" aria-live="polite">
+              <span className="ds-fig">{active.year}</span>
+              <span>{agesText(active.year)}</span>
+              <span>
+                Pot <b>{money.fmtBalance(active.start)}</b>
+              </span>
+              <span>
+                Between <b>{money.fmtCompact(band.low[activeIdx])}</b> and <b>{money.fmtCompact(band.high[activeIdx])}</b>
+              </span>
+              {active.working ? (
                 <span>
-                  Pot <b>{money.fmtBalance(active.start)}</b>
+                  Saved <b>{money.fmtBalance(active.saving)}</b>
                 </span>
+              ) : (
                 <span>
-                  Range <b>{money.fmtCompact(band.low[activeIdx])}</b> to <b>{money.fmtCompact(band.high[activeIdx])}</b>
+                  Spent <b>{money.fmt(active.spend)}</b>
                 </span>
-                {active.working ? (
-                  <span>
-                    Saved <b>{money.fmtBalance(active.saving)}</b>
-                  </span>
-                ) : (
-                  <span>
-                    Spent <b>{money.fmt(active.spend)}</b>
-                  </span>
-                )}
-                {active.income > 0 && (
-                  <span>
-                    Other income <b>{money.fmt(active.income)}</b>
-                  </span>
-                )}
-                {active.goals.length > 0 && (
-                  <span>
-                    {active.goals.map((g) => g.name).join(', ')} <b>{money.fmt(active.goalOutflow)}</b>
-                  </span>
-                )}
-                {active.short > 0 && <span className="ds-neg">Short by {money.fmt(active.short)}</span>}
-              </div>
+              )}
+              {active.income > 0 && (
+                <span>
+                  Other income <b>{money.fmt(active.income)}</b>
+                </span>
+              )}
+              {active.goals.length > 0 && (
+                <span>
+                  {active.goals.map((g) => g.name).join(', ')} <b>{money.fmt(active.goalOutflow)}</b>
+                </span>
+              )}
+              {active.short > 0 && <span className="ds-neg">Short by {money.fmt(active.short)}</span>}
             </div>
           </div>
         </div>
@@ -539,23 +656,7 @@ export default function Plan({
             </div>
           )}
         </Fold>
-      </section>
-
-      <h2 className="pl-band-h">What would it take?</h2>
-      <Levers
-        result={result}
-        shortRow={shortRow}
-        earliest={earliest}
-        extra={extra}
-        mostSpend={mostSpend}
-        stopYear={stopYear}
-        endYear={endYear}
-        costs={basis.costs}
-        scenarioLabel={selected.label}
-        agesText={agesText}
-        money={money}
-        onTry={setStopOverride}
-      />
+      </Card>
 
       <h2 className="pl-band-h">What could go wrong?</h2>
       <PlanRisks stress={stress} drift={drift} money={money} />
@@ -565,89 +666,44 @@ export default function Plan({
   );
 }
 
-// What would make the money last (design/prototype leversCard): stop later,
-// save more or spend less, each found by the plan's own solver. When it
-// already lasts, how early work could stop. A goal the pot can't pay while
-// still working is its own answer: stopping later doesn't help.
-function Levers({ result, shortRow, earliest, extra, mostSpend, stopYear, endYear, costs, scenarioLabel, agesText, money, onTry }) {
-  const aed = (v) => money.fmt(v);
-  const tryButton = (year) => (
-    <button type="button" className="ds-btn ds-btn-sm" onClick={() => onTry(year)}>
-      Try
-    </button>
-  );
-  if (result.lasts) {
-    return (
-      <section className="ds-card pl-levers">
-        <div className="pl-lasts">
-          <Chip tone="pos">{`Lasts to ${endYear}`}</Chip>
-          <span className="pl-ink2">{`Nothing more is needed on ${scenarioLabel}.`}</span>
-          <span className="pl-grow" />
-          <span className="ds-muted">Left at the end</span>
-          <span className="pl-fig-s">{money.fmtBalance(result.left)}</span>
-        </div>
-        {earliest !== null && earliest < stopYear && (
-          <div className="pl-earliest">
-            <span className="ds-muted">{`Could stop as early as ${earliest} (${agesText(earliest)}), with nothing to spare`}</span>
-            {tryButton(earliest)}
-          </div>
-        )}
-      </section>
-    );
-  }
-  if (shortRow?.working) {
-    return (
-      <section className="ds-card pl-levers">
-        <p className="pl-goal-short">
-          {`The pot is ${aed(shortRow.short)} short for ${shortRow.goals.map((g) => g.name).join(', ')} in ${shortRow.year}. Move it later or make it smaller`}
-          {extra !== null && <span className="ds-muted">{` · or save ${aed(extra / 12)} more a month from now`}</span>}
-        </p>
-      </section>
-    );
-  }
+// The spending being tried as the plan stores it: a figure of its own, or none
+// when it is the one the plan would use anyway.
+function plannedSpend(basis) {
+  const usual = basis.spendOptions.find((o) => o.key !== 'planned');
+  return basis.spendChoice.key === usual?.key ? null : Math.round(basis.spendAtStop);
+}
+
+// What would make the money last at this stop year: stop later, save more or
+// spend less, each found by the plan's own solver and tried in one press. A
+// goal the pot can't pay while still working is its own answer: stopping later
+// doesn't help.
+function Levers({ shortRow, earliest, extra, mostSpend, saving, comesIn, money, onTry }) {
+  // To the next round figure that still does it.
+  const more = extra === null ? null : Math.ceil((saving + extra / 12) / 100) * 100;
+  const most = mostSpend === null ? null : Math.floor(mostSpend / 12 / 100) * 100;
+  const goal = shortRow?.working ? shortRow : null;
+  // Nobody can save more than comes in, so that is said and not offered.
+  const possible = more !== null && more <= comesIn;
   return (
-    <section className="ds-card pl-levers">
-      <KpiStrip
-        items={[
-          {
-            label: 'Stop in',
-            value: earliest !== null ? String(earliest) : '—',
-            sub:
-              earliest !== null ? (
-                <span className="pl-kpi-try">
-                  <span>{agesText(earliest)}</span>
-                  {tryButton(earliest)}
-                </span>
-              ) : (
-                'No stop year makes it last'
-              ),
-          },
-          {
-            label: 'or save',
-            value:
-              extra !== null ? (
-                <>
-                  {aed(extra / 12)} <span className="pl-unit">more a month</span>
-                </>
-              ) : (
-                '—'
-              ),
-            sub: extra !== null ? `from now until ${stopYear}` : 'Saving alone is not enough',
-          },
-          {
-            label: 'or spend at most',
-            value:
-              mostSpend !== null ? (
-                <>
-                  {aed(mostSpend)} <span className="pl-unit">a year</span>
-                </>
-              ) : (
-                '—'
-              ),
-            sub: mostSpend !== null ? `after ${stopYear}${costs.length ? ', besides the costs that start then' : ''}` : 'No level of spending lasts',
-          },
-        ]}
-      />
-    </section>
+    <div className="pl-levers">
+      <div className="pl-label">{goal ? `The pot is ${money.fmt(goal.short)} short for ${goal.goals.map((g) => g.name).join(', ')} in ${goal.year}. Move it later, make it smaller, or` : 'To make it last'}</div>
+      {!goal && earliest !== null && (
+        <button type="button" className="ds-btn" onClick={() => onTry({ stop: earliest })}>
+          {`Stop in ${earliest}`}
+        </button>
+      )}
+      {possible && (
+        <button type="button" className="ds-btn" onClick={() => onTry({ saving: more })}>
+          {`Save ${money.fmt(more)} a month`}
+        </button>
+      )}
+      {!goal && most !== null && (
+        <button type="button" className="ds-btn" onClick={() => onTry({ spend: most * 12, kind: null })}>
+          {`Spend at most ${money.fmt(most)} a month`}
+        </button>
+      )}
+      {more !== null && !possible && <span className="pl-sub">{`Saving alone would take ${money.fmt(more)} a month, more than comes in.`}</span>}
+      {(goal ? more === null : earliest === null && more === null && most === null) && <span className="pl-sub">{goal ? 'save for it for longer.' : 'No single change does it on its own.'}</span>}
+    </div>
   );
 }

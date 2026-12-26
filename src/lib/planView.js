@@ -72,3 +72,10 @@ export function timelineChip(goal, { now = new Date(), result }) {
   if (result && !row) return { label: 'Beyond the plan', tone: 'neutral' };
   return row && row.short > 0 ? { label: `Short ${year}`, tone: 'warn' } : { label: `Paid ${year}`, tone: 'pos' };
 }
+
+// Where a slider of amounts ends: the next round figure past what it has to
+// reach, so its end is a number people think in.
+export function sliderMax(reach) {
+  const size = 10 ** Math.floor(Math.log10(Math.max(1000, reach)));
+  return [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map((m) => m * size).find((v) => v >= reach) ?? 10 * size;
+}
