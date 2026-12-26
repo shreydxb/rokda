@@ -1,0 +1,180 @@
+/* What Home, Spending and Budget share (the redesign, December 2026): a
+   group's icon, the rows that list groups and records, and the figure over a
+   chart. */
+.gr-code {
+  margin-right: 0.35em;
+  font-size: 0.42em;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--ink3);
+}
+.gr-note {
+  margin: 12px 0 0;
+  font-size: 12.5px;
+  color: var(--ink3);
+}
+.gr-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.gr-link:hover {
+  color: var(--accent-hover);
+}
+.gr-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.gr-mid {
+  font-size: 30px;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.gr-gap {
+  color: var(--ink2);
+}
+.gr-groups {
+  margin: 0 -8px;
+  padding: 0;
+  list-style: none;
+}
+.gr-group,
+.gr-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.gr-item,
+.gr-item:hover {
+  color: var(--ink);
+}
+.gr-group:hover,
+.gr-item:hover {
+  background: var(--raised);
+}
+.gr-group[aria-pressed='true'] {
+  background: var(--active);
+}
+.gr-ic {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  flex: none;
+  color: #fff;
+}
+.gr-ic[data-colour='k4'] {
+  color: #0b0b0b;
+}
+.gr-ic svg {
+  width: 19px;
+  height: 19px;
+}
+.gr-group-main,
+.gr-item-main {
+  flex: 1;
+  min-width: 0;
+}
+.gr-group-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.gr-group-name,
+.gr-item-name {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gr-item-name {
+  display: block;
+}
+.gr-group-amount,
+.gr-item-amount {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.gr-item-amount {
+  text-align: right;
+  flex: none;
+}
+.gr-bar {
+  position: relative;
+  display: block;
+  height: 6px;
+  margin: 5px 0 4px;
+  border-radius: 4px;
+  background: var(--active);
+}
+.gr-bar span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 4px;
+}
+.gr-bar i {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 12px;
+  margin-left: -1px;
+  background: var(--ink);
+}
+.gr-group-sub,
+.gr-item-sub {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--ink3);
+}
+.gr-item-main .gr-item-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gr-group-sub strong {
+  font-weight: 500;
+}
+.gr-list {
+  margin: 0 -8px;
+  padding: 0;
+  list-style: none;
+}
+.gr-why {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  color: var(--ink2);
+}
+.gr-lines {
+  margin: 0 8px 6px 58px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--ink2);
+}
+.gr-lines li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  border-top: 1px solid var(--rule-soft);
+  font-variant-numeric: tabular-nums;
+}
+.gr-lines li:first-child {
+  border-top: 0;
+}

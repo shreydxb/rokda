@@ -97,7 +97,7 @@ export default function HomeCash({ items, ahead, missingCash = 0, money, now, ho
         unread.length > 0 ? null : <div className="ov-muted">{hasRecurring ? 'Nothing due in the next 30 days.' : 'No recurring bills or income set up yet.'}</div>
       ) : (
         <>
-          <ul className="hm-list hm-due" role="list" id="hm-due">
+          <ul className="gr-list hm-due" role="list" id="hm-due">
             {(all ? items : items.slice(0, ROWS)).map((it) => {
               // The native amount sits with the amount, never in the name that
               // may be cut short.
@@ -109,22 +109,22 @@ export default function HomeCash({ items, ahead, missingCash = 0, money, now, ho
                     <b>{it.dueDate.getDate()}</b>
                     {it.dueDate.toLocaleDateString('en-GB', { month: 'short' }).slice(0, 3)}
                   </span>
-                  <span className="hm-item-main">
-                    <span className="hm-item-name">{it.name}</span>
-                    <span className="hm-item-sub">{Number(it.amount) > 0 ? 'expected' : it.autopay ? 'autopay' : 'you pay this one'}</span>
+                  <span className="gr-item-main">
+                    <span className="gr-item-name">{it.name}</span>
+                    <span className="gr-item-sub">{Number(it.amount) > 0 ? 'expected' : it.autopay ? 'autopay' : 'you pay this one'}</span>
                   </span>
                   {status === 'late' && <Chip tone="neg">Late</Chip>}
                   {status === 'unconfirmed' && <Chip tone="warn">Not confirmed</Chip>}
-                  <span className={`hm-item-amount${Number(it.amount) > 0 ? ' ds-pos' : ''}`}>
+                  <span className={`gr-item-amount${Number(it.amount) > 0 ? ' ds-pos' : ''}`}>
                     {amountText(it)}
-                    {native && <span className="hm-item-sub">{native}</span>}
+                    {native && <span className="gr-item-sub">{native}</span>}
                   </span>
                 </li>
               );
             })}
           </ul>
           {items.length > ROWS && (
-            <button type="button" className="hm-link" aria-expanded={all} aria-controls="hm-due" onClick={() => setAll((v) => !v)}>
+            <button type="button" className="gr-link" aria-expanded={all} aria-controls="hm-due" onClick={() => setAll((v) => !v)}>
               {all ? 'Show fewer' : `Show all ${items.length}`}
             </button>
           )}

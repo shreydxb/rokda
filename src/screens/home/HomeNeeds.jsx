@@ -47,7 +47,7 @@ export default function HomeNeeds({ rows, money, categories, categorise, markRev
             })}
           <div className="hm-needs-foot">
             {rows.length > SHOWN && (
-              <button type="button" className="hm-link" aria-expanded={all} onClick={() => setAll((v) => !v)}>
+              <button type="button" className="gr-link" aria-expanded={all} onClick={() => setAll((v) => !v)}>
                 {all ? 'Show fewer' : `Show all ${rows.length}`}
               </button>
             )}

@@ -11,6 +11,8 @@ import { billsInMonth, monthOutlook, notBudgeted, suggestedLimit, trackRecord } 
 import { UNCATEGORISED } from '../../lib/activityLink';
 import { rowDateLabel } from '../../lib/activity';
 import { Avatar, Card, Chip, EmptyState, InfoButton, MonthStepper, ProgressBar, Segmented } from '../../design-system/kit';
+import { categoryLook } from '../../lib/categoryLook';
+import GroupIcon from '../../design-system/GroupIcon';
 import BudgetEditor from './BudgetEditor';
 import CarryBudget from './CarryBudget';
 import { budgetToCarry } from '../../lib/budgetCarry';
@@ -173,19 +175,23 @@ function MonthView({ year, month, budgets, allBudgets = budgets, recurring = [],
     <>
       {rows.length === 0 ? (
         <Card>
-          <EmptyState title="No budget set" body={`Nothing budgeted for ${monthLabel} yet.`} action={{ label: 'Set a budget', onClick: () => onEdit(null) }} />
-          {carry && (
-            <div className="bud-carry">
-              <CarryBudget carry={carry} onSaved={reload} />
-              <span>
-                {carry.lines} limits{carry.until && `, for every month left in ${carry.until}`}. You can change any of them after.
-              </span>
-            </div>
+          {carry ? (
+            <>
+              <EmptyState title={`No budget for ${monthLabel} yet`} body={`Start from ${carry.fromLabel}’s: ${carry.lines} limit${carry.lines === 1 ? '' : 's'}${carry.until ? `, for every month left in ${carry.until}` : ''}. You can change any of them after.`} />
+              <div className="bud-carry">
+                <CarryBudget carry={carry} onSaved={reload} />
+                <button type="button" className="gr-link" onClick={() => onEdit(null)}>
+                  Set a budget from nothing
+                </button>
+              </div>
+            </>
+          ) : (
+            <EmptyState title="No budget set" body={`Nothing budgeted for ${monthLabel} yet.`} action={{ label: 'Set a budget', onClick: () => onEdit(null) }} />
           )}
         </Card>
       ) : (
         <>
-          <Hero spent={track.spent} limit={track.budgeted} pace={pace} scoped={scopeMemberId !== null} outlook={outlook} bills={bills} />
+          <Hero parts={table.sections.map(partOf)} spent={track.spent} limit={track.budgeted} pace={pace} scoped={scopeMemberId !== null} outlook={outlook} bills={bills} />
           <BudgetLines
             table={table}
             members={members}
@@ -217,9 +223,16 @@ function MonthView({ year, month, budgets, allBudgets = budgets, recurring = [],
   );
 }
 
-// The spent of budget, the month's tick and its verdict (design/prototype
-// bud-hero).
-function Hero({ spent, limit, pace, scoped, outlook, bills }) {
+// A section of the table in the group's colour, as Home and Spending show it.
+const colourOf = (name) => `var(--${categoryLook(name).colour})`;
+const partOf = (section) => {
+  const first = section.group ?? section.lines[0];
+  return { key: first.id, colour: colourOf(section.name), value: first.spent };
+};
+
+// The spent of budget, by what it went on, the month's tick and its verdict,
+// then what is left of it.
+function Hero({ parts, spent, limit, pace, scoped, outlook, bills }) {
   const verdict = paceVerdict(spent, limit, pace);
   const used = limit > 0 ? spent / limit : 0;
   return (
@@ -228,6 +241,7 @@ function Hero({ spent, limit, pace, scoped, outlook, bills }) {
         <div className="bud-hero-fig">
           <div className="bud-label">Spent of budget</div>
           <div className="bud-big">
+            <span className="gr-code">AED</span>
             {formatBalance(spent)} <span className="bud-of">of {formatMoney(limit)}</span>
           </div>
         </div>
@@ -241,7 +255,7 @@ function Hero({ spent, limit, pace, scoped, outlook, bills }) {
               {verdict && <Chip tone={verdict.tone}>{verdict.label}</Chip>}
             </span>
           </div>
-          <ProgressBar label="Spent of budget" value={spent} max={limit} tick={pace.isPast ? null : pace.elapsedFraction * limit} tone={spent > limit ? 'neg' : 'accent'} format={formatMoney} />
+          <ProgressBar label="Spent of budget" value={spent} max={limit} parts={parts} tick={pace.isPast ? null : pace.elapsedFraction * limit} format={formatMoney} />
         </div>
       </div>
       {outlook && (
@@ -328,23 +342,25 @@ function BudgetLines({ table, members, catById, categories, transactions, year, 
     );
   // Each bar is named for its line: every one was "Spent of limit", so a
   // screen reader could not tell them apart (the review of the revamp, 4b).
-  const paceCell = (spent, limit, name) =>
+  // In its group's colour, and red once over.
+  const paceCell = (spent, limit, name, colour) =>
     limit ? (
       <div className="bud-pace">
         <div className="bud-pace-bar">
-          <ProgressBar label={`${name}: spent of limit`} value={spent} max={limit} tick={pace.isPast ? null : pace.elapsedFraction * limit} tone={spent > limit ? 'neg' : 'accent'} format={formatMoney} />
+          <ProgressBar label={`${name}: spent of limit`} value={spent} max={limit} tick={pace.isPast ? null : pace.elapsedFraction * limit} tone={spent > limit ? 'neg' : 'accent'} colour={spent > limit ? undefined : colour} format={formatMoney} />
         </div>
         {spent > limit + 0.005 && <Chip tone="neg">{`Over by ${formatMoney(spent - limit)}`}</Chip>}
       </div>
     ) : null;
 
-  const lineRow = (line) => {
+  const lineRow = (line, section) => {
     const isOpen = open === line.id;
     const canOpen = line.recordsCategoryId != null;
     return [
-      <tr key={line.id} className={`bud-line${isOpen ? ' bud-open' : ''}`} onClick={canOpen ? () => setOpen(isOpen ? null : line.id) : undefined}>
+      <tr key={line.id} className={`bud-line${section.group ? ' bud-under' : ' bud-alone'}${isOpen ? ' bud-open' : ''}`} onClick={canOpen ? () => setOpen(isOpen ? null : line.id) : undefined}>
         <td>
           <span className="bud-name-cell">
+            {!section.group && <GroupIcon name={section.name} />}
             {canOpen && <span className="bud-caret" data-on={isOpen || undefined} aria-hidden="true" />}
             {canOpen ? (
               <button type="button" className="bud-name" aria-expanded={isOpen} onClick={(e) => (e.stopPropagation(), setOpen(isOpen ? null : line.id))}>
@@ -373,7 +389,7 @@ function BudgetLines({ table, members, catById, categories, transactions, year, 
           )}
         </td>
         <td className="ds-num bud-usual">{usualCell(line.spent, line.usual)}</td>
-        <td className="bud-pace-cell">{paceCell(line.spent, line.limit, line.name)}</td>
+        <td className="bud-pace-cell">{paceCell(line.spent, line.limit, line.name, colourOf(section.name))}</td>
       </tr>,
       isOpen && (
         <tr key={`${line.id}-records`} className="bud-records-row">
@@ -422,6 +438,7 @@ function BudgetLines({ table, members, catById, categories, transactions, year, 
                   <td>
                     {/* Whose the group is, as each line shows (the review of the revamp, 4b). */}
                     <span className="bud-name-cell">
+                      <GroupIcon name={section.name} />
                       <span className="bud-name">{section.group.name}</span>
                       {owner(section.group.id)}
                     </span>
@@ -429,10 +446,10 @@ function BudgetLines({ table, members, catById, categories, transactions, year, 
                   <td className="ds-num">{formatBalance(section.group.spent)}</td>
                   <td className="ds-num bud-lim-total">{formatMoney(section.group.limit)}</td>
                   <td className="ds-num bud-usual">{usualCell(section.group.spent, section.group.usual)}</td>
-                  <td className="bud-pace-cell" />
+                  <td className="bud-pace-cell">{paceCell(section.group.spent, section.group.limit, section.group.name, colourOf(section.name))}</td>
                 </tr>
               ),
-              ...section.lines.flatMap(lineRow),
+              ...section.lines.flatMap((line) => lineRow(line, section)),
             ])}
             <tr className="bud-total">
               <td>

@@ -3,8 +3,8 @@ import { stubSupabase, txn, dayThisMonth, ids, pickInShell } from './fixtures.js
 
 // The same money reads the same way on every view (product review, 15
 // October). The reviewer's case: a shared expense of 100 and a shared refund
-// of 20. Under Me that is 40 spent and nothing earned, in the list and on the
-// calendar alike; the calendar used to say 100 spent and 20 of income.
+// of 20. Under Me that is 40 spent and nothing earned, in Activity's list and
+// all over Spending alike: its month, its day, its group and its shop.
 
 const pad = (n) => String(n).padStart(2, '0');
 const now = new Date();
@@ -32,7 +32,7 @@ async function openMoney(page, tab) {
   if (tab) await page.locator('.mn-tabs').getByRole('button', { name: tab }).click();
 }
 
-test('Activity and its calendar agree under Me, net of the refund', async ({ page }) => {
+test('Activity and Spending agree under Me, net of the refund', async ({ page }) => {
   await openMoney(page);
   await pickInShell(page, 'Household scope', 'Me');
 
@@ -46,24 +46,24 @@ test('Activity and its calendar agree under Me, net of the refund', async ({ pag
   await page.getByRole('button', { name: 'About these totals' }).click();
   await expect(page.getByRole('note')).toContainText('Spent is purchases 50 less refunds 10.');
 
-  await page.getByRole('button', { name: 'Calendar' }).click();
-  const first = page.locator('.cal-cell').filter({ has: page.locator('.cal-daynum', { hasText: /^1$/ }) });
-  await expect(first.locator('.cal-spend')).toHaveText('−40');
-  await expect(first.locator('.cal-income')).toHaveCount(0);
+  await page.locator('.mn-tabs').getByRole('button', { name: 'Spending' }).click();
+  await expect(page.locator('.sp-year .gr-mid')).toHaveText(/^AED40$/);
+  await expect(page.locator('.ds-cols-hit[aria-pressed="true"]')).toHaveAccessibleName(/so far, 40$/);
+  await expect(page.locator('.sp-day').first()).toHaveAccessibleName(/^1 \w+, 40$/);
+  await expect(page.locator('.sp-where .gr-group-amount')).toHaveText('40');
+  await expect(page.locator('.sp-shops .gr-item').filter({ hasText: 'Grocer' })).toContainText('40');
 });
 
-// Insights' top merchants are Activity's Merchants view (the revamp, phase
-// 4b): the month the stepper shows, net of refunds.
-test("Activity's Merchants follows the month the stepper shows", async ({ page }) => {
-  await openMoney(page);
-  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Merchants' }).click();
-  const card = page.getByRole('region', { name: /^Merchants · / });
-  await expect(card.locator('.ds-bl-row').filter({ hasText: 'Grocer' })).toContainText('80');
-  await expect(card.locator('.ds-bl-row').filter({ hasText: 'Old shop' })).toHaveCount(0);
+// The month the stepper shows, net of refunds, with nothing dated ahead.
+test('Spending follows the month the stepper shows', async ({ page }) => {
+  await openMoney(page, 'Spending');
+  const shops = page.locator('.sp-shops .gr-item');
+  await expect(shops.filter({ hasText: 'Grocer' })).toContainText('80');
+  await expect(shops).toHaveCount(1);
 
   await page.getByRole('button', { name: 'Previous month' }).click();
-  await expect(card.locator('.ds-bl-row').filter({ hasText: 'Old shop' })).toContainText('500');
-  await expect(card.locator('.ds-bl-row').filter({ hasText: 'Grocer' })).toHaveCount(0);
+  await expect(shops.filter({ hasText: 'Old shop' })).toContainText('500');
+  await expect(shops).toHaveCount(1);
 });
 
 test('Money says its amounts are AED when another display currency is picked', async ({ page }) => {

@@ -27,7 +27,7 @@ it('dates a record to review in To do by its own day', () => {
 
 it('dates a record in Latest by its own day', () => {
   show(<HomeRecent recent={[TX]} money={money} categories={[]} accounts={[]} onOpen={() => {}} />);
-  expect(document.querySelector('.hm-item-sub').textContent).toMatch(/^5 Oct/);
+  expect(document.querySelector('.gr-item-sub').textContent).toMatch(/^5 Oct/);
 });
 
 it('dates the record a new one looks like by its own day', () => {

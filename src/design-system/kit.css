@@ -27,9 +27,9 @@
 }
 .ds-card-title h2 {
   margin: 0;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ink2);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
 }
 .ds-card-right {
   display: flex;
@@ -538,6 +538,17 @@ a.ds-btn {
   position: absolute;
   inset: 0 auto 0 0;
   border-radius: 3px;
+}
+.ds-bar-parts {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: 2px;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.ds-bar-parts span {
+  flex: none;
 }
 .ds-bar-accent {
   background: var(--accent);

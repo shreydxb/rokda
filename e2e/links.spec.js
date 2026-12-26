@@ -22,15 +22,14 @@ test("Overview's Recurring link opens the Recurring tab, and Back returns", asyn
   await expect(page).toHaveURL(/\/$/);
 });
 
-// Insights is gone (the revamp, phase 4b): an old link opens Activity's
-// Merchants for its month, and a merchant opens its records.
-test("an old Insights link opens Activity's Merchants for its month", async ({ page }) => {
+// Insights, and Activity's Merchants after it, are Spending now: an old link
+// opens it, a shop opens its records, and Back returns to the page.
+test('an old Insights link opens Spending, and a shop opens its records', async ({ page }) => {
   await open(page, '/money?tab=insights');
-  await expect(page).toHaveURL(/\/money\?tab=activity&view=merchants$/);
-  await expect(activeTab(page)).toHaveText('Activity');
-  const merchants = page.getByRole('region', { name: /^Merchants · / });
-  await merchants.getByRole('button', { name: /^Landlord/ }).click();
-  await expect(page).toHaveURL(/tab=activity&q=Landlord$/);
+  await expect(page).toHaveURL(/\/money\?tab=spending$/);
+  await expect(activeTab(page)).toHaveText('Spending');
+  await page.getByRole('region', { name: 'Biggest shops' }).getByRole('link', { name: /^Landlord/ }).click();
+  await expect(page).toHaveURL(/tab=activity&q=Landlord&from=\d{4}-\d{2}-01&to=/);
   await expect(page.getByRole('region', { name: '1 transaction' })).toBeVisible();
 });
 

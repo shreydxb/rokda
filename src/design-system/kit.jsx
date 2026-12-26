@@ -442,17 +442,27 @@ const pct = (v) => `${Math.round(Math.max(0, Math.min(1, v)) * 1000) / 10}%`;
 // A bar filled to a share, with an optional tick at an amount (the month's
 // pace, a usual amount). Over full draws full and says by how much: ARIA
 // keeps the value within its range, so the words carry the over (fresh
-// review of the kit). A value it cannot read draws nothing.
-export function ProgressBar({ label, value, max, tick, tone = 'accent', format = (n) => String(n) }) {
+// review of the kit). A value it cannot read draws nothing. `parts`
+// ({ key, colour, value }) fills it in pieces, over a maximum passed as well.
+export function ProgressBar({ label, value, max, tick, tone = 'accent', colour, parts, format = (n) => String(n) }) {
   const v = Number.isFinite(value) ? value : 0;
   const m = Number.isFinite(max) && max > 0 ? max : 0;
   const share = m > 0 ? v / m : 0;
   const over = m > 0 && v > m ? v - m : 0;
+  const whole = Math.max(m, v, 1);
   const text = `${format(v)} of ${format(m)}${over > 0 ? `, ${format(over)} over` : ''}`;
   return (
     <div className="ds-bar" role="progressbar" aria-label={label} aria-valuenow={Math.max(0, Math.min(v, m))} aria-valuemin={0} aria-valuemax={m} aria-valuetext={text}>
-      <span className={`ds-bar-fill ds-bar-${tone}`} style={{ width: pct(share) }} />
-      {tick != null && Number.isFinite(tick) && m > 0 && <span className="ds-bar-tick" style={{ left: pct(tick / m) }} />}
+      {parts ? (
+        <span className="ds-bar-parts">
+          {parts.filter((p) => p.value > 0).map((p) => (
+            <span key={p.key} style={{ width: pct(p.value / whole), background: p.colour }} />
+          ))}
+        </span>
+      ) : (
+        <span className={`ds-bar-fill ds-bar-${tone}`} style={{ width: pct(share), background: colour }} />
+      )}
+      {tick != null && Number.isFinite(tick) && m > 0 && <span className="ds-bar-tick" style={{ left: pct(tick / (parts ? whole : m)) }} />}
     </div>
   );
 }

@@ -110,9 +110,8 @@ whatever needs a decision first (the redesign, December 2026).
 
 ## Money (`/money`)
 
-- **Activity**: every transaction, as a table, a calendar or by merchant
-  (List / Calendar / Merchants in the page header, beside the month stepper
-  and + Transaction). It shows this month unless the address names another;
+- **Activity**: every transaction, as a table, with the month stepper and
+  + Transaction in the page header. It shows this month unless the address names another;
   the Dates filter also offers All dates and a custom range (both ends
   cleared is All dates), and a link's range that is one whole month is that
   month. Posted / Scheduled / All
@@ -129,20 +128,37 @@ whatever needs a decision first (the redesign, December 2026).
   the owner's initial sits beside the account, and a record with no category
   gets one chosen in place, saved only while it still has none and written to
   its history. Under Me or the partner's name, totals are that person's share
-  and a shared row shows their half with the whole beneath. The calendar
-  follows the month stepper and adds up the same way; for a longer range it
-  shows the range's latest month up to today, says so, and the stepper names
-  that month; a payment covering
-  several months is marked "Covers N months" (see Budget); a day chosen opens its
-  records in a dialog in the middle of the screen (the day, how many, what was
-  spent and earned, then every record, scrolling inside the dialog), closed
-  with ×, Escape or a click outside; opening a record closes it for the
-  editor. Merchants is the month's (or the range's) spending by merchant, net of
-  refunds, with how many payments each, how many merchants were paid and the
-  top three's share; a merchant opens its records over the same dates (the
-  month, the range or All dates). The list shows 200 rows
+  and a shared row shows their half with the whole beneath. A
+  payment covering several months is marked "Covers N months" (see Budget).
+  The search looks in the merchant, the note and the amount, and finds a shop
+  typed with other capitals, dots or spaces. The list shows 200 rows
   at a time; the totals cover everything matching. The month is shared with
   Budget: switching tab keeps it.
+- **Spending**: twelve months of it by group, the chosen month by day, and the
+  shops. A month (its column, or the stepper), a group and a day are each one
+  click; a month or a group changes the whole page, and both are in the
+  address, so Back from a list of records returns to the same view.
+  - The month's figure against the usual one, by today in the running month
+    and whole in a finished one, and the one or two groups that made most of
+    the difference.
+  - **Twelve months** as columns stacked by group in the groups' colours, the
+    grey ones as one part ("Smaller groups"), with a dashed line at the usual
+    month. Hovering a column lists its groups. The last twelve months stay in
+    place while one is chosen; an earlier month brings the twelve before it.
+  - **Where it went**: the groups as on Home. Choosing one draws its own
+    twelve months, days and shops, and lists its categories under it.
+  - **By day**: the month as a calendar, a day's colour stronger the more it
+    spent (full at three times the middle spending day), with the biggest day
+    and how many had nothing spent. A day chosen lists its records beside the
+    calendar; each opens its editor there.
+  - **Biggest shops** over the month or the twelve on the chart, net of
+    refunds, with how many payments and about how much each. A shop typed in
+    several ways (capitals, dots, spaces) is one. Each opens its records in
+    Activity over the same dates.
+  - It shows this month at the latest, as nothing has been spent in one still
+    to come. A month with nothing recorded shows what a usual one takes. Old
+    links to Insights, and to Activity's Calendar and Merchants, open it for
+    their month.
 - **Remember this merchant**: moving an ordinary expense to another category
   offers, unticked, a household rule for its merchant. Ticked, it shows the
   rule before saving: the pattern (the whole merchant name to begin with),
@@ -210,7 +226,8 @@ whatever needs a decision first (the redesign, December 2026).
 - **Budget**: month and year views (Month / Year, the stepper and
   + Budget in the page header). Spending is budgeted by subcategory and
   rolled up to its group. The month opens with the spent of budget, its bar
-  ticked at how far through the month it is, and a verdict: over by an
+  in the colours of the groups it went on and ticked at how far through the
+  month it is, and a verdict: over by an
   amount, over pace (more than ten points ahead of the month), on pace, or
   within budget once the month is over. The current month also gives
   what is Left (and the days to go), Safe a day (what is left less the

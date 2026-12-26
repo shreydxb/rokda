@@ -464,29 +464,35 @@ test('a drawer tab starts at its top after scrolling down another', async ({ pag
   expect(await body.evaluate((b) => b.scrollTop), 'Payments starts at its top').toBe(0);
 });
 
-// Activity's calendar opens a day's records in a dialog in the middle of the
-// screen, rather than beneath the calendar where they had to be scrolled to;
-// Escape closes it and gives focus back to the day.
-test("the calendar opens a day's records in a dialog in the middle", async ({ page }, testInfo) => {
+// Spending: a month, a group and a day are each one click, and the page
+// answers to all three. It must stay inside the window, with no column or day
+// cut off.
+test('Spending follows the month, the group and the day chosen', async ({ page }, testInfo) => {
   await stubSupabase(page);
   await page.setViewportSize({ width: 1280, height: 720 });
-  await gotoReady(page, '/money?view=calendar');
-  const day = page.locator('button.cal-cell:not([data-none])').first();
+  await gotoReady(page, '/money?tab=spending');
+  await expect(page.locator('.ds-cols-hit')).toHaveCount(12);
+  await expect(page.locator('.ds-cols-hit').last()).toHaveAttribute('aria-pressed', 'true');
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(wide, 'nothing runs off the side').toBeLessThanOrEqual(0);
+  const group = page.locator('.sp-where .gr-group').first();
+  await group.click();
+  await expect(page).toHaveURL(/tab=spending&group=/);
+  await expect(page.getByRole('heading', { name: /, twelve months$/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Show all spending' }).click();
+  await expect(page).toHaveURL(/tab=spending$/);
+  const day = page.locator('.sp-day:has(.sp-day-v)').first();
   await day.click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toBeVisible();
-  await dialog.evaluate((d) => Promise.all(d.getAnimations({ subtree: true }).map((a) => a.finished)));
-  const box = await dialog.boundingBox();
-  // In the middle of the page beside the 240px sidebar, clear of the menu.
-  expect(box.x, 'clear of the sidebar').toBeGreaterThan(240);
-  expect(Math.abs(box.x + box.width / 2 - (240 + 16 + 1280 - 16) / 2), 'centred beside the sidebar').toBeLessThan(2);
-  expect(box.y, 'below the top').toBeGreaterThan(0);
-  expect(box.y + box.height, 'inside the window').toBeLessThanOrEqual(720);
-  await expect(dialog.locator('.om-tx-row').first()).toBeVisible();
-  await dialog.screenshot({ path: testInfo.outputPath('calendar-day.png') });
+  await expect(day).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('.sp-shops .gr-item').first().click();
+  await expect(page.getByRole('dialog', { name: 'Edit transaction' })).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
-  await expect(day).toBeFocused();
+  await page.screenshot({ path: testInfo.outputPath('spending.png'), fullPage: true });
+  // The month before, from its column; this month stays there to go back to.
+  await page.locator('.ds-cols-hit').nth(10).click();
+  await expect(page).toHaveURL(/month=\d{4}-\d{2}/);
+  await page.locator('.ds-cols-hit').last().click();
+  await expect(page).toHaveURL(/tab=spending$/);
 });
 
 // An editor drawer is a modal in fact: it takes focus, Tab stays inside it,

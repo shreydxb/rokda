@@ -51,7 +51,7 @@ export default function HomeNetWorth({ scope, me, members, trustworthy, money, n
             {money.rateNote && <span className="ov-muted"> · {money.rateNote}</span>}
           </div>
           <div className="hm-figure">
-            <span className="hm-code">{money.code}</span>
+            <span className="gr-code">{money.code}</span>
             {money.fmtBalance(nw.netWorth)}
           </div>
           {change && (
@@ -87,7 +87,7 @@ export default function HomeNetWorth({ scope, me, members, trustworthy, money, n
           </button>
         </div>
       )}
-      {incomplete && <div className="hm-note ds-warn-ink">Incomplete — {incomplete}</div>}
+      {incomplete && <div className="gr-note ds-warn-ink">Incomplete — {incomplete}</div>}
 
       {shown.length > 2 ? (
         <DayLines
@@ -103,7 +103,7 @@ export default function HomeNetWorth({ scope, me, members, trustworthy, money, n
           tip={(i) => ({ title: shown[i].label, rows: [{ label: 'Net worth', value: `${money.code} ${money.fmtBalance(shown[i].value)}`, colour: 'var(--accent)' }] })}
         />
       ) : (
-        scope === 'both' && missing === 0 && <p className="hm-note">Rokda now records this every night by itself, so its line grows from here.</p>
+        scope === 'both' && missing === 0 && <p className="gr-note">Rokda now records this every night by itself, so its line grows from here.</p>
       )}
 
       {total > 0 && (
